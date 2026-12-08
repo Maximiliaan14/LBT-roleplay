@@ -6888,10 +6888,11 @@ function remoteCarT(r) { if (r.d.car === -1) return r.pcar ? r.pcar.model.T : CA
 // ---------- damage ----------
 // CAR_DUR: cars (not police cars) take this many times less damage
 const CAR_DUR = 10;
-const carDmg = (c, d) => (c && c.T && c.T.police) ? d : d / CAR_DUR;
+const carDmg = (c, d) => (c && c.T && c.T.invuln) ? 0 : (c && c.T && c.T.police) ? d : d / CAR_DUR;
 const repairCost = hp => Math.ceil((100 - clamp(hp, 0, 100)) * 8);
 function damageCar(c, d) {
   if (!c || d <= 0) return;
+  if (c.model && c.model.T.invuln) { c.hp = 100; return; }
   if (c.kind === 'traffic' && !c.mv && !c.stolen) return;
   c.hp = Math.max(0, (c.hp == null ? 100 : c.hp) - d / CAR_DUR);
   if (c === PCAR) { syncPersonal(); return; }
@@ -7433,6 +7434,7 @@ function fuelRate(T) { return T.air ? 0.32 : T.boat ? 0.28 : T.bike ? 0.18 : T.f
 // burns fuel for the vehicle you drive; returns false when the tank is empty
 function useFuel(c, dt, thr) {
   if (c.T.police || c.T.human) return true;
+  if (c.T.infFuel) { c.fuel = 100; return true; }
   if (c.fuel == null) c.fuel = 100;
   c.fuel = Math.max(0, c.fuel - dt * (0.02 + fuelRate(c.T) * clamp(thr, 0, 1)));
   if (c.fuel < 15 && FUEL.warned === 0) { FUEL.warned = 1; UI.feed(`Bijna geen benzine! Ga tanken (${fuelWhere(c.T)})`, 'k'); }
@@ -8029,8 +8031,9 @@ function updatePhone() {
 const MAFIA_CODE = '1F56MH', CAR_CODE = '1F67MH', SECRET_KMH = 210, MAFIA_STEAL = 5000, MAFIA_COOLDOWN = 60000, MAFIA_ORDER_MS = 20000;
 const MAFIA = { btn: null, unlocked: false, order: null, readyAt: 0, seen: new Map(), crew: [], hunt: null, msg: '' };
 try { MAFIA.unlocked = localStorage.getItem('lbt_mafia') === '1'; } catch (e) { }
-// the secret supercar (code 1F67MH): a supercar body with a hard top speed of 210 km/h
-CAR_TYPES.secret = Object.assign({}, CAR_TYPES.super, { max: 120, vmax: SECRET_KMH / 3.6, acc: 24, name: 'Geheime supercar' });
+// the secret supercar (code 1F67MH): a supercar body with a hard top speed of 210 km/h,
+// endless fuel and it can't be damaged
+CAR_TYPES.secret = Object.assign({}, CAR_TYPES.super, { max: 120, vmax: SECRET_KMH / 3.6, acc: 24, invuln: true, infFuel: true, name: 'Geheime supercar' });
 const SECRET_COLOR = 0xffc531;
 const OUTFIT_MAFIA = [0xf1c9a5, 0xc68863, 0xe0ac83].map((skin, k) => ({ skin, hair: 0x111214, shirt: 0x15161a, pants: 0x15161a, shoes: 0x0b0b0b, shorts: false, tank: false, long: false, sleeves: true, bald: k === 2, cap: k === 0 ? 0x15161a : undefined }));
 
@@ -8193,6 +8196,9 @@ function mafiaPresenceCrew() {
   return { r: h.res, c: MAFIA.crew.map(m => [r2(m.x), r2(m.y), r2(m.z), r3(m.yaw), m.dead ? 2 : m.moving ? 1 : 0, m.aim ? 1 : 0]) };
 }
 function updateMafia(dt) {
+  // the secret supercar never breaks and never runs dry
+  if (CARSIM && CARSIM.T.invuln) { CARSIM.hp = 100; CARSIM.fuel = 100; if (CARSIM.car) CARSIM.car.hp = 100; }
+  if (PCAR && PCAR.model.T.invuln) { PCAR.hp = 100; PCAR.fuel = 100; }
   if (MAFIA.order && gameNow() > MAFIA.order.until) MAFIA.order = null;
   if (!GAME.playing) return;
   // has anyone sent the mafia after me?
@@ -8526,7 +8532,7 @@ const UI = {
     if (armed) { E.ammo.innerHTML = ME.reloadT > 0 ? '<small>HERLADEN…</small>' : `${ME.ammo} <small>/ ${WPN[ME.wp].mag}</small>`; E.weapon.textContent = WPN[ME.wp].name; }
     E.crosshair.classList.toggle('scope', ME.aim && !!WPN[ME.wp].zoom);
     E.speedo.classList.toggle('hidden', !CARSIM);
-    if (CARSIM) E.speedo.innerHTML = `${CARSIM.T.air ? `<small>HOOGTE ${Math.max(0, Math.round(CARSIM.y - Math.max(0, groundAt(CARSIM.x, CARSIM.z))))} M${CARSIM.T.air === 'plane' ? ' · GAS ' + Math.round(CARSIM.thr * 100) + '%' : ''}</small><br>` : ''}${Math.round(Math.abs(CARSIM.vF) * 3.6)} <small>KM/U</small><div class="cdmg"><i style="width:${clamp(CARSIM.hp, 0, 100)}%" class="${CARSIM.hp < 30 ? 'low' : ''}"></i></div>${CARSIM.T.police || CARSIM.T.human ? '' : `<div class="cfuel"><b>⛽</b><span><i style="width:${clamp(CARSIM.fuel == null ? 100 : CARSIM.fuel, 0, 100)}%" class="${(CARSIM.fuel == null ? 100 : CARSIM.fuel) < 15 ? 'low' : ''}"></i></span></div>`}`;
+    if (CARSIM) E.speedo.innerHTML = `${CARSIM.T.air ? `<small>HOOGTE ${Math.max(0, Math.round(CARSIM.y - Math.max(0, groundAt(CARSIM.x, CARSIM.z))))} M${CARSIM.T.air === 'plane' ? ' · GAS ' + Math.round(CARSIM.thr * 100) + '%' : ''}</small><br>` : ''}${Math.round(Math.abs(CARSIM.vF) * 3.6)} <small>KM/U</small><div class="cdmg"><i style="width:${clamp(CARSIM.hp, 0, 100)}%" class="${CARSIM.hp < 30 ? 'low' : ''}"></i></div>${CARSIM.T.infFuel ? '<div class="cfuel"><b>⛽ ∞</b></div>' : CARSIM.T.police || CARSIM.T.human ? '' : `<div class="cfuel"><b>⛽</b><span><i style="width:${clamp(CARSIM.fuel == null ? 100 : CARSIM.fuel, 0, 100)}%" class="${(CARSIM.fuel == null ? 100 : CARSIM.fuel) < 15 ? 'low' : ''}"></i></span></div>`}`;
     // prompt + progress
     let pr = '', prog = -1;
     if (ROB.kind) {

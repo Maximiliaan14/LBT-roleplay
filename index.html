@@ -5924,6 +5924,7 @@ function stepCar(c, dt, thr, brk, st, hb) {
     if (hb) a -= Math.sign(vF) * Math.min(Math.abs(vF) / dt, 6);
     a -= 0.0016 * vF * Math.abs(vF);
     a -= 9.8 * Math.sin(c.pitch) * 0.85;
+    if (T.vmax && vF + a * dt > T.vmax) a = (T.vmax - vF) / dt; // hard top speed (secret supercar)
     vF += a * dt;
     if (c.waterT > 0) vF *= Math.exp(-2.5 * dt);
     const sa = c.steer * 0.62 / (1 + sp * 0.045);
@@ -8025,9 +8026,12 @@ function updatePhone() {
 // At the lighthouse stands a pillar with a red button. Enter the secret code and you can send the
 // mafia after another player on your server. The mafia hunts them down, steals 5000 and takes them out.
 // The order travels in the presence packet as mf: [targetPeer, orderId]; the victim's own game runs the hunt.
-const MAFIA_CODE = '1F56MH', MAFIA_STEAL = 5000, MAFIA_COOLDOWN = 60000, MAFIA_ORDER_MS = 20000;
+const MAFIA_CODE = '1F56MH', CAR_CODE = '1F67MH', SECRET_KMH = 210, MAFIA_STEAL = 5000, MAFIA_COOLDOWN = 60000, MAFIA_ORDER_MS = 20000;
 const MAFIA = { btn: null, unlocked: false, order: null, readyAt: 0, seen: new Map(), crew: [], hunt: null, msg: '' };
 try { MAFIA.unlocked = localStorage.getItem('lbt_mafia') === '1'; } catch (e) { }
+// the secret supercar (code 1F67MH): a supercar body with a hard top speed of 210 km/h
+CAR_TYPES.secret = Object.assign({}, CAR_TYPES.super, { max: 120, vmax: SECRET_KMH / 3.6, acc: 24, name: 'Geheime supercar' });
+const SECRET_COLOR = 0xffc531;
 const OUTFIT_MAFIA = [0xf1c9a5, 0xc68863, 0xe0ac83].map((skin, k) => ({ skin, hair: 0x111214, shirt: 0x15161a, pants: 0x15161a, shoes: 0x0b0b0b, shorts: false, tank: false, long: false, sleeves: true, bald: k === 2, cap: k === 0 ? 0x15161a : undefined }));
 
 function buildMafiaButton() {
@@ -8044,38 +8048,62 @@ function buildMafiaButton() {
   M(new THREE.BoxGeometry(0.22, 0.05, 0.01), new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffb13a, emissiveIntensity: 0.6 }), 0, 0.8, 0.205);
   scene.add(g);
   MAFIA.btn = { x, z, y };
+  // where the secret supercar appears: a bit further inland, pointing away from the lighthouse
+  MAFIA.carSpot = { x: x + dx / dl * 7, z: z + dz / dl * 7, yaw: Math.atan2(dx, dz) };
 }
 function mafiaNear() {
   const b = MAFIA.btn; return b && !CARSIM && !ME.dead && !ME.busted && Math.hypot(ME.x - b.x, ME.z - b.z) < 2.4 && Math.abs(ME.y - b.y) < 2.5;
 }
-function mafiaPrompt() { return mafiaNear() ? (MAFIA.unlocked ? 'E · De maffia inhuren' : 'E · Geheime code invoeren') : ''; }
+function mafiaPrompt() { return mafiaNear() ? 'E · Geheime knop (code invoeren)' : ''; }
 function mafiaInput() {
   if (!INPUT.pressed.KeyE || MENU.open || !mafiaNear()) return false;
   MAFIA.msg = ''; openMenu('mafia'); return true;
 }
 
-// ---------- the menu: code first, then pick a player ----------
-function renderMafia(list, T) {
-  if (!MAFIA.unlocked) {
-    T('Geheime knop', 'Er zit een klein toetsenbord op. Voer de code in.');
-    const f = document.createElement('div'); f.className = 'field';
-    const inp = document.createElement('input'); inp.id = 'mafiaCode'; inp.maxLength = 12; inp.autocomplete = 'off'; inp.placeholder = 'Code'; inp.setAttribute('aria-label', 'Geheime code');
-    inp.style.cssText = 'text-transform:uppercase;letter-spacing:.3em;font-family:var(--cond);font-weight:700;font-size:20px;text-align:center';
-    const go = document.createElement('button'); go.className = 'btn pink'; go.textContent = 'Invoeren';
-    const msg = document.createElement('p'); msg.className = 'small'; msg.setAttribute('role', 'status'); msg.textContent = MAFIA.msg;
-    const submit = () => {
-      if (inp.value.toUpperCase().replace(/\s/g, '') === MAFIA_CODE) {
-        MAFIA.unlocked = true; try { localStorage.setItem('lbt_mafia', '1'); } catch (e) { }
-        [330, 440, 660].forEach((fq, i) => setTimeout(() => AUDIO.tone(fq, 0.14, 'square', 0.08), i * 110));
-        MAFIA.msg = ''; renderMenu();
-      } else { MAFIA.msg = 'Verkeerde code.'; msg.textContent = MAFIA.msg; AUDIO.tone(140, 0.3, 'sawtooth', 0.06); inp.select(); }
-    };
-    go.onclick = submit; inp.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
-    f.append(inp, go, msg); list.appendChild(f);
-    setTimeout(() => inp.focus(), 30);
-    return;
+// ---------- the menu: a code field, and (once unlocked) the mafia's player list ----------
+function giveSecretCar() {
+  let idx = OWN.cars.findIndex(c => c.type === 'secret');
+  if (idx < 0) {
+    if (OWN.cars.length >= MAX_CARS) return `Je garage is vol (max. ${MAX_CARS} auto's). Er is geen plek voor de supercar.`;
+    OWN.cars.push({ type: 'secret', color: SECRET_COLOR, hp: 100, fuel: 100 }); saveOwned(); idx = OWN.cars.length - 1;
   }
-  T('De maffia', `Kies een speler. Drie maffiamannen gaan de strijd met hem aan. Wint de maffia, dan steelt ze ${fmtCash(MAFIA_STEAL)}.`);
+  if (PCAR && PCAR.mine) return 'Stap eerst uit je auto.';
+  const S = MAFIA.carSpot, prev = MENU.store;
+  MENU.store = S ? { spawn: S } : null;
+  const ok = spawnPersonal(idx); MENU.store = prev;
+  if (!ok) return 'De supercar kan hier niet neergezet worden. Haal hem op bij de Garage.';
+  OWN.cars[idx].hp = 100; OWN.cars[idx].fuel = 100; PCAR.hp = 100; PCAR.fuel = 100; syncPersonal();
+  [523, 659, 784, 1046].forEach((fq, i) => setTimeout(() => AUDIO.tone(fq, 0.14, 'triangle', 0.1), i * 110));
+  UI.banner('Supercar!', `Je geheime supercar staat klaar · ${SECRET_KMH} km/u`, 'win', 3200);
+  UI.feed('Hij staat naast de vuurtoren en blijft van jou (ook in de Garage)', 'm');
+  return '';
+}
+function renderMafia(list, T) {
+  T('Geheime knop', 'Er zit een klein toetsenbord op. Voer een code in.');
+  const f = document.createElement('div'); f.className = 'field';
+  const inp = document.createElement('input'); inp.id = 'mafiaCode'; inp.maxLength = 12; inp.autocomplete = 'off'; inp.placeholder = 'Code'; inp.setAttribute('aria-label', 'Geheime code');
+  inp.style.cssText = 'text-transform:uppercase;letter-spacing:.3em;font-family:var(--cond);font-weight:700;font-size:20px;text-align:center';
+  const go = document.createElement('button'); go.className = 'btn pink'; go.textContent = 'Invoeren';
+  const msg = document.createElement('p'); msg.className = 'small'; msg.setAttribute('role', 'status'); msg.textContent = MAFIA.msg;
+  const fail = t => { MAFIA.msg = t; msg.textContent = t; AUDIO.tone(140, 0.3, 'sawtooth', 0.06); inp.select(); };
+  const submit = () => {
+    const c = inp.value.toUpperCase().replace(/\s/g, '');
+    if (c === MAFIA_CODE) {
+      const was = MAFIA.unlocked; MAFIA.unlocked = true; try { localStorage.setItem('lbt_mafia', '1'); } catch (e) { }
+      [330, 440, 660].forEach((fq, i) => setTimeout(() => AUDIO.tone(fq, 0.14, 'square', 0.08), i * 110));
+      MAFIA.msg = was ? 'De maffia stond al voor je klaar.' : 'De maffia werkt nu voor jou. Kies hieronder een speler.'; renderMenu();
+    } else if (c === CAR_CODE) {
+      const err = giveSecretCar();
+      if (err) fail(err); else { MAFIA.msg = ''; closeMenu(); }
+    } else fail('Verkeerde code.');
+  };
+  go.onclick = submit; inp.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  f.append(inp, go, msg); list.appendChild(f);
+  setTimeout(() => inp.focus(), 30);
+  if (!MAFIA.unlocked) return;
+  const h = document.createElement('p'); h.className = 'small'; h.style.marginTop = '10px';
+  h.innerHTML = `<b>De maffia</b> · kies een speler. Drie maffiamannen gaan de strijd met hem aan. Wint de maffia, dan steelt ze ${fmtCash(MAFIA_STEAL)}.`;
+  list.appendChild(h);
   const now = gameNow(), wait = MAFIA.readyAt - now;
   const players = [...REMOTE.values()].filter(r => r.pres);
   if (NET.mode === 'solo' || !players.length) {

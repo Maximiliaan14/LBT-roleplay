@@ -64,6 +64,24 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .btn:disabled{opacity:.45;cursor:not-allowed}
 #codeIn{text-transform:uppercase;letter-spacing:.3em;font-family:var(--cond);font-weight:700;font-size:20px;text-align:center}
 .note{font-size:12.5px;color:var(--muted);line-height:1.5;margin:0}
+/* ---------- avatar editor ---------- */
+.avhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.avhead h2{margin:0;font-family:var(--cond);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:12.5px;color:var(--muted)}
+#avBox{display:flex;gap:14px;align-items:stretch}
+#avCanvas{width:120px;min-height:200px;flex:none;border-radius:10px;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.10),rgba(0,0,0,.35));border:1px solid var(--line);cursor:grab;touch-action:none}
+#avCanvas:active{cursor:grabbing}
+#avOpts{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px}
+.avrow{display:flex;flex-direction:column;gap:5px}
+.avlab{font-family:var(--cond);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:11.5px;color:var(--muted)}
+.avseg{display:flex;flex-wrap:wrap;gap:4px}
+.avseg button{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:3px 8px;font-size:13.5px;font-weight:600;letter-spacing:.03em}
+.avseg button.on{background:var(--pink);border-color:transparent;color:#fff}
+.avsw{display:flex;flex-wrap:wrap;gap:5px}
+.avsw.dim{opacity:.35}
+.avsw button{width:20px;height:20px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.18)}
+.avsw button.on{border-color:#fff;box-shadow:0 0 0 2px var(--pink)}
+.avseg button:focus-visible,.avsw button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (max-width:420px){#avBox{flex-direction:column}#avCanvas{width:100%;min-height:180px}}
 .note b{color:var(--text)}
 #titleMsg{min-height:1.2em;color:var(--orange);font-size:13.5px;margin:0}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:12.5px;color:var(--muted)}
@@ -232,6 +250,14 @@ button.sw.on{border-color:#fff;box-shadow:0 0 0 2px var(--orange)}
       <p id="titleMsg" role="status"></p>
       <p class="note" id="mpnote">Vrienden spelen mee via dezelfde link: deel deze pagina met ze (Share → uitnodigen), en geef ze je servercode.</p>
       <p class="note" id="touchwarn"><b>Let op:</b> dit spel heeft een toetsenbord en muis nodig.</p>
+    </div>
+    <div class="card" id="avCard">
+      <div class="avhead"><h2>Jouw avatar</h2><span class="note">Sleep om te draaien</span></div>
+      <div id="avBox">
+        <canvas id="avCanvas" aria-label="Voorbeeld van je avatar"></canvas>
+        <div id="avOpts"></div>
+      </div>
+      <div class="row"><button class="btn ghost" id="avRandom" type="button" style="flex:1">Willekeurig</button><button class="btn ghost" id="avReset" type="button" style="flex:1">Standaard</button></div>
     </div>
     <details class="card">
       <summary>Besturing</summary>
@@ -4372,7 +4398,7 @@ function charGeos(o) {
   if (o.badge) { body.push(P(new THREE.BoxGeometry(0.06, 0.07, 0.02), 0xe8c547, 0.1, 0.36, 0.152)); body.push(P(new THREE.BoxGeometry(0.2, 0.025, 0.135), 0xe8c547, 0, 0.955, 0.0)); }
   const arm = [
     P(new THREE.CapsuleGeometry(0.056, 0.2, 3, 8), o.tank ? o.skin : o.shirt, 0, -0.15, 0),
-    P(new THREE.CapsuleGeometry(0.048, 0.2, 3, 8), (o.long && !o.tank && !o.vest) ? o.shirt : o.skin, 0, -0.4, 0),
+    P(new THREE.CapsuleGeometry(0.048, 0.2, 3, 8), (o.sleeves !== undefined ? o.sleeves : (o.long && !o.tank && !o.vest)) ? o.shirt : o.skin, 0, -0.4, 0),
     P(new THREE.SphereGeometry(0.052, 8, 6), o.vest ? 0x1a1a1a : o.skin, 0, -0.58, 0.01),
   ];
   const thigh = [P(new THREE.CapsuleGeometry(0.076, 0.28, 3, 8), o.pants, 0, -0.21, 0)];
@@ -4828,6 +4854,118 @@ function buildSpecialVehicle(m, T, type, color) {
     m.prop.add(new THREE.Mesh(mergeV([vcol(new THREE.BoxGeometry(0.14, 2.1, 0.05), 0x222428), vcol(new THREE.ConeGeometry(0.2, 0.4, 10).rotateX(Math.PI / 2), 0xd8d8d8)]), bladeMat)); m.body.add(m.prop);
   }
 }
+
+// ======================= AVATAR EDITOR (lobby) =======================
+// An avatar is a compact array, so it fits in the presence packet:
+// [skin, hair, shirt, pants, shoes, hairStyle, top, legs]
+const AV_HAIRSTYLES = ['Kort', 'Lang', 'Kaal', 'Pet'];
+const AV_TOPS = ['T-shirt', 'Lange mouw', 'Hemd'];
+const AV_LEGS = ['Lange broek', 'Korte broek'];
+const AV_PAL = {
+  skin: SKINS,
+  hair: [...HAIRS, 0xf4f4f4, 0xd8322a, 0xff5fa2, 0x3a6fd9, 0x3fb68a],
+  shirt: [...SHIRTS, 0xd8322a, 0x111214, 0x8e2f3a, 0xc9a24a],
+  pants: [...PANTS, 0x8e2f3a, 0x3fb68a, 0x7aa2ff],
+  shoes: [...SHOES, 0xffd166, 0x3fb68a, 0xff5fa2],
+};
+function cleanAvatar(a) {
+  if (!Array.isArray(a) || a.length !== 8) return null;
+  const col = v => Number.isInteger(v) && v >= 0 && v <= 0xffffff;
+  for (let k = 0; k < 5; k++) if (!col(a[k])) return null;
+  if (![0, 1, 2, 3].includes(a[5]) || ![0, 1, 2].includes(a[6]) || ![0, 1].includes(a[7])) return null;
+  return a.slice();
+}
+function avatarOutfit(a) {
+  a = cleanAvatar(a); if (!a) return null;
+  const o = { skin: a[0], hair: a[1], shirt: a[2], pants: a[3], shoes: a[4], shorts: a[7] === 1, tank: a[6] === 2, long: a[5] === 1, sleeves: a[6] === 1, bald: a[5] === 2 };
+  if (a[5] === 3) o.cap = a[1];
+  return o;
+}
+function outfitAvatar(o) {
+  return [o.skin, o.hair, o.shirt, o.pants, o.shoes, o.bald ? 2 : o.cap ? 3 : o.long ? 1 : 0, o.tank ? 2 : o.long ? 1 : 0, o.shorts ? 1 : 0];
+}
+
+const AVED = {
+  ren: null, scene: null, cam: null, hum: null, key: '', on: false, yaw: 0.5, spin: 0.6, drag: null, last: 0, built: false,
+  cur() { return cleanAvatar(SETTINGS.avatar) || outfitAvatar(outfitFor(cleanName($('nameIn').value) || SETTINGS.name || 'x')); },
+  set(a) { SETTINGS.avatar = a; saveSettings(); this.sync(); },
+  edit(k, v) { const a = this.cur(); a[k] = v; this.set(a); },
+  build() {
+    if (this.built) return; this.built = true;
+    const box = $('avOpts'); box.innerHTML = '';
+    const row = (label, seg, segIdx, pal, palIdx) => {
+      const r = document.createElement('div'); r.className = 'avrow';
+      const l = document.createElement('span'); l.className = 'avlab'; l.textContent = label; r.appendChild(l);
+      if (seg) {
+        const s = document.createElement('div'); s.className = 'avseg'; s.setAttribute('role', 'radiogroup'); s.setAttribute('aria-label', label);
+        seg.forEach((t, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.k = segIdx; b.dataset.v = i; b.setAttribute('role', 'radio'); b.onclick = () => this.edit(segIdx, i); s.appendChild(b); });
+        r.appendChild(s);
+      }
+      const w = document.createElement('div'); w.className = 'avsw'; w.setAttribute('role', 'radiogroup'); w.setAttribute('aria-label', label + ' kleur');
+      pal.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.style.background = '#' + c.toString(16).padStart(6, '0'); b.dataset.k = palIdx; b.dataset.v = c; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', label + ' kleur ' + b.style.background); b.onclick = () => this.edit(palIdx, c); w.appendChild(b); });
+      r.appendChild(w); box.appendChild(r);
+    };
+    row('Huid', null, 0, AV_PAL.skin, 0);
+    row('Haar', AV_HAIRSTYLES, 5, AV_PAL.hair, 1);
+    row('Shirt', AV_TOPS, 6, AV_PAL.shirt, 2);
+    row('Broek', AV_LEGS, 7, AV_PAL.pants, 3);
+    row('Schoenen', null, 0, AV_PAL.shoes, 4);
+    $('avRandom').onclick = () => { const o = randomOutfit(Math.random); this.set(outfitAvatar(o)); };
+    $('avReset').onclick = () => { SETTINGS.avatar = null; saveSettings(); this.sync(); };
+    $('nameIn').addEventListener('input', () => { if (!SETTINGS.avatar) this.sync(); });
+    // 3D preview
+    const cv = $('avCanvas');
+    try {
+      this.ren = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true });
+      this.ren.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      this.ren.setSize(cv.clientWidth || 130, cv.clientHeight || 190, false);
+    } catch (e) { this.ren = null; cv.style.display = 'none'; }
+    this.scene = new THREE.Scene();
+    this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a2f2a, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(2, 4, 3); this.scene.add(sun);
+    const rim = new THREE.DirectionalLight(0xff8ab4, 1.1); rim.position.set(-3, 2, -3); this.scene.add(rim);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
+    disc.rotation.x = -Math.PI / 2; this.scene.add(disc);
+    this.cam = new THREE.PerspectiveCamera(26, (cv.clientWidth || 130) / (cv.clientHeight || 190), 0.1, 30);
+    this.cam.position.set(0, 1.25, 4.6); this.cam.lookAt(0, 0.95, 0);
+    cv.addEventListener('pointerdown', e => { this.drag = e.clientX; this.spin = 0; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', e => { if (this.drag == null) return; this.yaw += (e.clientX - this.drag) * 0.015; this.drag = e.clientX; });
+    const up = () => { if (this.drag != null) { this.drag = null; this.spin = 0.6; } };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  },
+  sync() {
+    const a = this.cur();
+    for (const b of document.querySelectorAll('#avOpts button')) {
+      const on = String(a[+b.dataset.k]) === b.dataset.v;
+      b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    // the hair colour is the cap colour when wearing a cap; no colour for a bald head
+    const hairSw = document.querySelector('#avOpts .avrow:nth-child(2) .avsw'); if (hairSw) hairSw.classList.toggle('dim', a[5] === 2);
+    $('avReset').disabled = !SETTINGS.avatar;
+    const k = a.join(',');
+    if (this.scene && k !== this.key) {
+      this.key = k;
+      if (this.hum) this.scene.remove(this.hum.root);
+      this.hum = new Humanoid(avatarOutfit(a)); this.scene.add(this.hum.root);
+    }
+  },
+  open() {
+    this.build(); this.sync();
+    if (!this.on) { this.on = true; this.last = performance.now(); requestAnimationFrame(t => this.loop(t)); }
+  },
+  close() { this.on = false; },
+  loop(t) {
+    if (!this.on) return;
+    requestAnimationFrame(t2 => this.loop(t2));
+    const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
+    if (!this.ren || !this.hum || document.hidden) return;
+    const cv = this.ren.domElement, w = cv.clientWidth, h = cv.clientHeight;
+    if (w && h && (cv.width !== Math.round(w * this.ren.getPixelRatio()) || cv.height !== Math.round(h * this.ren.getPixelRatio()))) { this.ren.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    this.yaw += this.spin * dt; this.hum.root.rotation.y = this.yaw;
+    this.hum.update(dt, { anim: 'idle', speed: 0 });
+    this.ren.render(this.scene, this.cam);
+  },
+};
 
 // ======================= PATHS, PEDESTRIANS, TRAFFIC =======================
 class Path {
@@ -5442,6 +5580,8 @@ function clockTick(dt) {
   if (Math.abs(d) > 1500) GAME.clockOff = GAME.clockTarget; else GAME.clockOff += d * Math.min(1, dt * 0.8);
 }
 const outfitFor = name => randomOutfit(mulberry32(hashStr('lbt:' + (name || 'x'))));
+// a player's own avatar (chosen in the lobby) wins over the one derived from the name
+const playerOutfit = (name, av) => (av && avatarOutfit(av)) || outfitFor(name);
 const starStr = n => n > 0 ? ' ' + '★'.repeat(clamp(n | 0, 0, 5)) : '';
 
 // ---------- remote players ----------
@@ -5454,7 +5594,7 @@ class Remote {
   }
   ingest(p) {
     if (!p || p.v !== 2) return;
-    this.pres = p; this.name = cleanName(p.n) || 'Speler';
+    this.pres = p; this.name = cleanName(p.n) || 'Speler'; this.av = cleanAvatar(p.av);
     this.cash = clamp(num(p.m), 0, 1e9); this.stars = clamp(num(p.w) | 0, 0, 5); this.robs = clamp(num(p.ro) | 0, 0, 1e6);
     if (!this.announced && GAME.playing) { this.announced = true; if (!GAME.everJoined.has(this.peer)) { GAME.everJoined.add(this.peer); UI.feed(`${this.name} doet mee`, ''); } }
     if (this.peer === GAME.hostPeer && typeof p.now === 'number') clockSample(p.now);
@@ -5487,7 +5627,7 @@ class Remote {
       FX.tracer(ox, oy, oz, hx, hy, hz); FX.flash(ox, oy, oz); AUDIO.shot(ox, oy, oz, false, num(e[8], 3));
       FX.burst(ty === 1 ? 'blood' : ty === 2 ? 'spark' : 'dust', hx, hy, hz, 0, 1, 0, ty === 1 ? 8 : 6);
     });
-    this.seqList(p.hk, 1, 'lastHit', e => { if (e[0] === NET.me) applyDamage(clamp(num(e[2]), 0, 100), this.peer, e[3] === 'c' ? 'car' : 'gun'); });
+    this.seqList(p.hk, 1, 'lastHit', e => { if (e[0] !== NET.me) return; if (typeof e[3] === 'string' && /^m[0-2]$/.test(e[3])) { mafiaRemoteHit(+e[3][1], clamp(num(e[2]), 0, 100), this.name); return; } applyDamage(clamp(num(e[2]), 0, 100), this.peer, e[3] === 'c' ? 'car' : 'gun'); });
     // someone robs me
     this.seqList(p.rb, 1, 'lastRb', e => { if (e[0] === NET.me) beRobbed(this, num(e[1])); });
     // my robbery of them paid out
@@ -5523,12 +5663,14 @@ class Remote {
   render(dt) {
     this._dt = dt;
     renderRemotePolice(this, dt);
+    renderRemoteMafia(this, dt);
     renderRemotePcar(this, dt);
     if (!this.interp()) return;
     const d = this.d;
-    if (this.okey !== this.name) {
+    const ok = this.name + '|' + (this.av ? this.av.join(',') : '');
+    if (this.okey !== ok) {
       if (this.hum) scene.remove(this.hum.root);
-      this.hum = new Humanoid(outfitFor(this.name), { gun: true }); scene.add(this.hum.root); this.okey = this.name;
+      this.hum = new Humanoid(playerOutfit(this.name, this.av), { gun: true }); scene.add(this.hum.root); this.okey = ok;
     }
     this.hum.setWeapon(this.wp || 'pistol');
     const tcol = this.stars >= 3 ? '#ff5a5a' : this.stars > 0 ? '#ffb13a' : '#ffffff', tk = this.name + tcol + this.stars;
@@ -5565,6 +5707,7 @@ class Remote {
     if (this.hum) scene.remove(this.hum.root);
     if (this.tag) { scene.remove(this.tag); this.tag.material.map.dispose(); this.tag.material.dispose(); }
     if (this.d.car != null && CARS[this.d.car]) { const c = CARS[this.d.car]; c.claim = null; c.dirty = true; }
+    disposeRemoteMafia(this);
     for (const c of this.pol.cars) scene.remove(c.model.group);
     for (const c of this.pol.cops) scene.remove(c.hum.root);
     if (this.pcar) scene.remove(this.pcar.model.group);
@@ -5627,8 +5770,9 @@ function die(killer, kind) {
   if (CARSIM) exitCar(true);
   ME.vx = ME.vz = 0; ROB.kind = null;
   const kn = ME.killedBy ? (REMOTE.get(ME.killedBy) || {}).name || 'iemand' : '';
-  const fee = Math.round(Math.min(ME.cash * 0.1, 2500));
-  UI.banner('Uitgeschakeld', kn ? `${kn} heeft je neergeschoten` : kind === 'cop' ? 'De politie heeft je neergeschoten' : 'Je bent neergegaan', 'lose', 4000);
+  const fee = kind === 'mafia' ? 0 : Math.round(Math.min(ME.cash * 0.1, 2500));
+  if (kind === 'mafia') mafiaWon();
+  if (kind === 'mafia') UI.banner('Te laat!', 'De maffia heeft je gepakt', 'lose', 5000); else UI.banner('Uitgeschakeld', kn ? `${kn} heeft je neergeschoten` : kind === 'cop' ? 'De politie heeft je neergeschoten' : 'Je bent neergegaan', 'lose', 4000);
   if (fee > 0) setTimeout(() => giveCash(-fee, 'Ziekenhuisrekening'), 1500);
   GAME.respawnAt = gameNow() + 5500; GAME.respawnKind = 'hospital';
   AUDIO.stinger('lose');
@@ -5667,8 +5811,8 @@ function sortedPlayers() { return [NET.me, ...[...REMOTE.keys()].filter(k => REM
 // ---------- presence ----------
 function buildPresence() {
   const s = [r2(ME.x), r2(ME.y), r2(ME.z), r3(ME.yaw), ANIMS.indexOf(ME.anim), r2(CAM.pitch), ME.aim ? 1 : 0, ME.busted ? 1 : 0];
-  const p = { v: 2, n: GAME.name, jt: GAME.joinTime, ts: Math.round(gameNow()), s, c: ME.carId, cs: null, ct: ME.ct, hp: Math.round(ME.hp), dd: ME.dead ? 1 : 0, kb: ME.killedBy, sh: ME.shots, hk: ME.hits, mv: [...MY_MV.values()], kp: ME.kp,
-    wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, rs: ME.rs, pu: policePresence(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
+  const p = { v: 2, n: GAME.name, av: SETTINGS.avatar || null, jt: GAME.joinTime, ts: Math.round(gameNow()), s, c: ME.carId, cs: null, ct: ME.ct, hp: Math.round(ME.hp), dd: ME.dead ? 1 : 0, kb: ME.killedBy, sh: ME.shots, hk: ME.hits, mv: [...MY_MV.values()], kp: ME.kp,
+    wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), ma: mafiaPresenceCrew(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
   if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y), r2(c.z), r3(c.yaw), r3(c.pitch), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; }
   if (GAME.isHost) p.now = Math.round(gameNow());
   if (JSON.stringify(p).length > 3600) { p.mv = p.mv.slice(-5); p.kp = p.kp.slice(-4); p.sh = p.sh.slice(-3); p.pu = p.pu.slice(0, 8); p.rs = p.rs.slice(-3); }
@@ -5979,7 +6123,7 @@ function updateOnFoot(dt) {
   if (ME.onGround && !ME.swim && ME.speed > 0.5) { ME.stepAcc += ME.speed * dt; if (ME.stepAcc > (ME.speed > 5.5 ? 1.9 : 1.35)) { ME.stepAcc = 0; AUDIO.step(ME.speed > 5.5 ? 0.12 : 0.06); } }
   // interact
   if (INPUT.pressed.KeyF && !frozen && !ROB.kind) { const c = nearestCar(); if (c) enterCar(c); }
-  if (!frozen && !(seatInput() || doorInput() || iceRaceInput() || marketInput())) { storeInput(); homeInput(); hotelInput(); pubInput(); }
+  if (!frozen && !(seatInput() || doorInput() || iceRaceInput() || marketInput() || mafiaInput())) { storeInput(); homeInput(); hotelInput(); pubInput(); }
   if (INPUT.pressed.KeyK && !frozen && now - GAME.unstuckT > 8000) { GAME.unstuckT = now; unstick(); }
 }
 function unstick() {
@@ -6012,6 +6156,8 @@ function castShot(o, d, minT, maxT) {
   for (const p of PEDS) { if (!p.hum || !p.hum.root.visible || p.st.dead) continue; human(p.st.x, p.st.y, p.st.z, 'ped', p); }
   for (const s of SHOPS) { if (s.dead || !s.hum.root.visible) continue; human(s.keeper.x, s.keeper.y, s.keeper.z, 'keeper', s); }
   for (const m of MUG.list) { if (!m.on || m.state === 'dead') continue; human(m.x, m.y, m.z, 'mugger', m); }
+  if (MAFIA.hunt) for (const m of MAFIA.crew) { if (m.dead || !m.hum.root.visible) continue; human(m.x, m.y, m.z, 'mafia', m); }
+  for (const r of REMOTE.values()) if (r.maf) for (const m of r.maf) { if (m.dead || !m.hum.root.visible) continue; human(m.x, m.y, m.z, 'rmafia', m); }
   for (const r of HOTEL.rooms) { if (!r.alive || !r.hum.root.visible) continue; human(r.gx, r.y, r.gz, 'guest', r); }
   for (const cop of POL.cops) { if (cop.state !== 'out' || cop.dead) continue; human(cop.x, cop.y, cop.z, 'cop', cop); }
   for (const u of POL.units) { const s = u.sim; if ((s.x - o.x) ** 2 + (s.z - o.z) ** 2 > (maxT + 5) ** 2) continue; tryT(rayCarBox(o, d, s.x, s.y, s.z, s.yaw, s.T), 'polcar', u); }
@@ -6054,7 +6200,7 @@ function fire() {
     let kind = hit.kind;
     if (L > 0.5) { md.multiplyScalar(1 / L); const blk = rayWorld(mz.x, mz.y, mz.z, md.x, md.y, md.z, L - 0.25); if (blk) { P.set(blk.x, blk.y, blk.z); kind = 'wall'; } }
     let ty = 0;
-    if (kind === 'player' || kind === 'ped' || kind === 'keeper' || kind === 'cop' || kind === 'mugger' || kind === 'guest') ty = 1; else if (kind === 'car' || kind === 'pcar' || kind === 'polcar' || kind === 'rpcar') ty = 2;
+    if (kind === 'player' || kind === 'ped' || kind === 'keeper' || kind === 'cop' || kind === 'mugger' || kind === 'guest' || kind === 'mafia' || kind === 'rmafia') ty = 1; else if (kind === 'car' || kind === 'pcar' || kind === 'polcar' || kind === 'rpcar') ty = 2;
     if (k < 4) FX.tracer(mz.x, mz.y, mz.z, P.x, P.y, P.z);
     if (kind) FX.burst(ty === 1 ? 'blood' : ty === 2 ? 'spark' : 'dust', P.x, P.y, P.z, -_dir.x, -_dir.y, -_dir.z, ty === 1 ? 8 : 5);
     if (sent < 3) { pushShot(mz.x, mz.y, mz.z, P.x, P.y, P.z, ty, W.idx); sent++; }
@@ -6065,8 +6211,8 @@ function fire() {
   }
   FX.flash(mz.x, mz.y, mz.z); AUDIO.shot(mz.x, mz.y, mz.z, true, W.idx);
   CAM.pitch = clamp(CAM.pitch + (W.id === 'sniper' ? 0.03 : W.id === 'shotgun' ? 0.025 : 0.0045), -1.25, 0.95); CAM.shake = Math.max(CAM.shake, W.id === 'shotgun' ? 0.1 : 0.04);
-  // shooting a night mugger is self-defence: no star for that
-  if (!(tally.size > 0 && [...tally.values()].every(e => e.kind === 'mugger'))) ensureWanted(1);
+  // shooting a night mugger or the mafia is self-defence: no star for that
+  if (!(tally.size > 0 && [...tally.values()].every(e => e.kind === 'mugger' || e.kind === 'mafia' || e.kind === 'rmafia'))) ensureWanted(1);
   let marked = false;
   for (const e of tally.values()) {
     const dmg = Math.min(e.dmg, 200);
@@ -6080,6 +6226,8 @@ function fire() {
     else if (e.kind === 'polcar') { ensureWanted(2); e.ref.sim.hp = Math.max(0, e.ref.sim.hp - dmg * 0.4); }
     else if (e.kind === 'car') damageCar(e.ref, dmg * 0.35);
     else if (e.kind === 'mugger') { hitMugger(e.ref, now); marked = true; }
+    else if (e.kind === 'mafia') { hurtMafia(e.ref, dmg, null); marked = true; }
+    else if (e.kind === 'rmafia') { ME.hits.push([e.ref.r.peer, ++ME.hitSeq, Math.round(Math.min(100, dmg)), 'm' + e.ref.i]); if (ME.hits.length > 6) ME.hits.shift(); marked = true; }
     else if (e.kind === 'guest') { hitGuest(e.ref, dmg); marked = true; }
   }
   if (marked) { UI.hitmark(anyHead); AUDIO.hit(); }
@@ -6793,6 +6941,7 @@ function renderMenu() {
   $('storeCash').textContent = fmtCash(ME.cash);
   if (MENU.kind === 'buy') { renderBuyMenu(list, T); return; }
   if (MENU.kind === 'phone') { renderPhone(list, T); return; }
+  if (MENU.kind === 'mafia') { renderMafia(list, T); return; }
   if (MENU.kind === 'guns') {
     T('Wapenhandel', 'Gekochte wapens blijven van jou. Wisselen met 1–5 of het muiswiel.');
     for (const w of WEAPONS) {
@@ -7872,6 +8021,228 @@ function updatePhone() {
   }
 }
 
+// ======================= THE MAFIA (secret button at the lighthouse) =======================
+// At the lighthouse stands a pillar with a red button. Enter the secret code and you can send the
+// mafia after another player on your server. The mafia hunts them down, steals 5000 and takes them out.
+// The order travels in the presence packet as mf: [targetPeer, orderId]; the victim's own game runs the hunt.
+const MAFIA_CODE = '1F56MH', MAFIA_STEAL = 5000, MAFIA_COOLDOWN = 60000, MAFIA_ORDER_MS = 20000;
+const MAFIA = { btn: null, unlocked: false, order: null, readyAt: 0, seen: new Map(), crew: [], hunt: null, msg: '' };
+try { MAFIA.unlocked = localStorage.getItem('lbt_mafia') === '1'; } catch (e) { }
+const OUTFIT_MAFIA = [0xf1c9a5, 0xc68863, 0xe0ac83].map((skin, k) => ({ skin, hair: 0x111214, shirt: 0x15161a, pants: 0x15161a, shoes: 0x0b0b0b, shorts: false, tank: false, long: false, sleeves: true, bald: k === 2, cap: k === 0 ? 0x15161a : undefined }));
+
+function buildMafiaButton() {
+  const L = PLACES.light; if (!L) return;
+  // 8 m from the lighthouse, towards land
+  const dx = C1X - L.x, dz = C1Z - L.z, dl = Math.hypot(dx, dz) || 1;
+  const x = L.x + dx / dl * 8, z = L.z + dz / dl * 8, y = heightAt(x, z), yaw = Math.atan2(dx, dz) + Math.PI;
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw;
+  const M = (geo, mat, px, py, pz, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.x = rx; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.5, metalness: 0.6 });
+  M(new THREE.BoxGeometry(0.5, 1.05, 0.4), dark, 0, 0.52, 0);
+  M(new THREE.BoxGeometry(0.62, 0.08, 0.5), dark, 0, 1.08, 0.02, -0.35);
+  M(new THREE.CylinderGeometry(0.11, 0.12, 0.06, 20), new THREE.MeshStandardMaterial({ color: 0xff1a1a, emissive: 0xff0000, emissiveIntensity: 1.6, roughness: 0.3 }), 0, 1.14, 0.05, -0.35);
+  M(new THREE.BoxGeometry(0.22, 0.05, 0.01), new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffb13a, emissiveIntensity: 0.6 }), 0, 0.8, 0.205);
+  scene.add(g);
+  MAFIA.btn = { x, z, y };
+}
+function mafiaNear() {
+  const b = MAFIA.btn; return b && !CARSIM && !ME.dead && !ME.busted && Math.hypot(ME.x - b.x, ME.z - b.z) < 2.4 && Math.abs(ME.y - b.y) < 2.5;
+}
+function mafiaPrompt() { return mafiaNear() ? (MAFIA.unlocked ? 'E · De maffia inhuren' : 'E · Geheime code invoeren') : ''; }
+function mafiaInput() {
+  if (!INPUT.pressed.KeyE || MENU.open || !mafiaNear()) return false;
+  MAFIA.msg = ''; openMenu('mafia'); return true;
+}
+
+// ---------- the menu: code first, then pick a player ----------
+function renderMafia(list, T) {
+  if (!MAFIA.unlocked) {
+    T('Geheime knop', 'Er zit een klein toetsenbord op. Voer de code in.');
+    const f = document.createElement('div'); f.className = 'field';
+    const inp = document.createElement('input'); inp.id = 'mafiaCode'; inp.maxLength = 12; inp.autocomplete = 'off'; inp.placeholder = 'Code'; inp.setAttribute('aria-label', 'Geheime code');
+    inp.style.cssText = 'text-transform:uppercase;letter-spacing:.3em;font-family:var(--cond);font-weight:700;font-size:20px;text-align:center';
+    const go = document.createElement('button'); go.className = 'btn pink'; go.textContent = 'Invoeren';
+    const msg = document.createElement('p'); msg.className = 'small'; msg.setAttribute('role', 'status'); msg.textContent = MAFIA.msg;
+    const submit = () => {
+      if (inp.value.toUpperCase().replace(/\s/g, '') === MAFIA_CODE) {
+        MAFIA.unlocked = true; try { localStorage.setItem('lbt_mafia', '1'); } catch (e) { }
+        [330, 440, 660].forEach((fq, i) => setTimeout(() => AUDIO.tone(fq, 0.14, 'square', 0.08), i * 110));
+        MAFIA.msg = ''; renderMenu();
+      } else { MAFIA.msg = 'Verkeerde code.'; msg.textContent = MAFIA.msg; AUDIO.tone(140, 0.3, 'sawtooth', 0.06); inp.select(); }
+    };
+    go.onclick = submit; inp.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+    f.append(inp, go, msg); list.appendChild(f);
+    setTimeout(() => inp.focus(), 30);
+    return;
+  }
+  T('De maffia', `Kies een speler. Drie maffiamannen gaan de strijd met hem aan. Wint de maffia, dan steelt ze ${fmtCash(MAFIA_STEAL)}.`);
+  const now = gameNow(), wait = MAFIA.readyAt - now;
+  const players = [...REMOTE.values()].filter(r => r.pres);
+  if (NET.mode === 'solo' || !players.length) {
+    const p = document.createElement('p'); p.className = 'small'; p.textContent = 'Er zijn geen andere spelers op deze server. Speel met vrienden om de maffia op iemand af te sturen.'; list.appendChild(p); return;
+  }
+  for (const r of players) {
+    menuRow(list, r.name, `${fmtCash(r.cash)} op zak${r.dead ? ' · is uitgeschakeld' : ''}`, wait > 0 ? `Wacht ${mmss(wait)}` : 'Maffia sturen', wait <= 0, () => {
+      if (MAFIA.readyAt > gameNow()) return;
+      MAFIA.order = { t: r.peer, id: Math.floor(Math.random() * 1e9), until: gameNow() + MAFIA_ORDER_MS };
+      MAFIA.readyAt = gameNow() + MAFIA_COOLDOWN;
+      UI.feed(`De maffia is onderweg naar ${r.name}…`, 'k'); AUDIO.tone(110, 0.5, 'sawtooth', 0.06);
+      closeMenu();
+    });
+  }
+}
+function mafiaPresence() { const o = MAFIA.order; return o && gameNow() < o.until ? [o.t, o.id] : null; }
+
+// ---------- the battle (runs in the victim's game, shared with everyone through presence) ----------
+// The crew shoots at you from a distance. Shoot back (friends can help): 80 hp each. Take all three out and you win;
+// go down and they take your money.
+const MAFIA_HP = 80, MAFIA_DMG = 8, MAFIA_HIT = 0.35, MAFIA_RANGE = 32, MAFIA_HUNT_MS = 150000, MAFIA_REWARD = 1000;
+const _mfA = new THREE.Vector3();
+function mafiaPos() { return CARSIM ? { x: CARSIM.x, y: CARSIM.y, z: CARSIM.z } : { x: ME.x, y: ME.y, z: ME.z }; }
+function placeCrew(dist, onlyAlive) {
+  const P = mafiaPos();
+  for (let k = 0; k < 3; k++) {
+    let m = MAFIA.crew[k];
+    if (!m) { m = { hum: new Humanoid(OUTFIT_MAFIA[k], { gun: true }) }; m.hum.setTag('MAFFIA', '#ff3b3b'); scene.add(m.hum.root); MAFIA.crew[k] = m; }
+    if (onlyAlive && m.dead) continue;
+    let x = P.x, z = P.z, y = P.y;
+    for (let t = 0; t < 20; t++) {
+      const a = CAM.yaw + Math.PI + (k - 1) * 0.5 + (Math.random() - 0.5) * 0.8, d = dist + Math.random() * 4;
+      const px = P.x + Math.sin(a) * d, pz = P.z + Math.cos(a) * d, gy = groundAt(px, pz);
+      if (gy < 0.3 || Math.abs(gy - P.y) > 8) continue;
+      x = px; z = pz; y = gy; break;
+    }
+    Object.assign(m, { x, y, z, yaw: Math.atan2(P.x - x, P.z - z) });
+    if (!onlyAlive) Object.assign(m, { hp: MAFIA_HP, dead: false, fireT: 1.5 + Math.random() * 1.5, side: (k - 1) * 0.9, aim: false });
+    m.hum.root.visible = true;
+  }
+}
+function startMafiaHunt(from) {
+  if (MAFIA.hunt && MAFIA.hunt.state === 'hunt') return;
+  MAFIA.hunt = { from, t: 0, state: 'hunt', doneT: 0, res: 0 };
+  placeCrew(34);
+  UI.banner('De maffia!', `${from} heeft de maffia op je afgestuurd · vecht terug!`, 'lose', 3200);
+  UI.feed('⚠ De maffia komt eraan: schiet ze neer of ren!', 'k'); AUDIO.tone(90, 0.8, 'sawtooth', 0.07);
+}
+function endHunt(res) { const h = MAFIA.hunt; if (!h || h.state !== 'hunt') return; h.state = 'leave'; h.doneT = 0; h.res = res; for (const m of MAFIA.crew) m.aim = false; }
+// called from die(): the mafia got you
+function mafiaWon() {
+  if (!MAFIA.hunt || MAFIA.hunt.state !== 'hunt') return;
+  const amt = Math.min(ME.cash, MAFIA_STEAL);
+  if (amt > 0) setTimeout(() => giveCash(-amt, 'Gestolen door de maffia'), 600);
+  endHunt(2);
+}
+function hurtMafia(m, dmg, byName) {
+  const h = MAFIA.hunt; if (!h || h.state !== 'hunt' || m.dead) return;
+  m.hp -= dmg; m.fireT = Math.max(m.fireT, 0.4);
+  if (m.hp > 0) return;
+  m.dead = true; m.aim = false;
+  const left = MAFIA.crew.filter(q => !q.dead).length;
+  UI.feed(`${byName ? byName + ' schakelde' : 'Je schakelde'} een maffiaman uit${left ? ` · nog ${left}` : ''}`, 'm');
+  if (!left) {
+    endHunt(1);
+    giveCash(MAFIA_REWARD, 'Maffia verslagen');
+    UI.banner('Gewonnen!', 'Je hebt de maffia verslagen', 'win', 4000); AUDIO.stinger && AUDIO.stinger('win');
+  }
+}
+// a friend hit one of my mafia men (arrives as a hit with type 'm0'..'m2')
+function mafiaRemoteHit(idx, dmg, byName) { const m = MAFIA.crew[idx]; if (m) hurtMafia(m, dmg, byName); }
+function mafiaFire(m, P, dist) {
+  m.hum.root.updateMatrixWorld(true);
+  const mz = m.hum.muzzle ? m.hum.muzzle.getWorldPosition(_mfA) : _mfA.set(m.x, m.y + 1.4, m.z);
+  const tx = P.x, ty = P.y + 1.2, tz = P.z, dx = tx - mz.x, dy = ty - mz.y, dz = tz - mz.z, L = Math.hypot(dx, dy, dz) || 1;
+  if (rayWorld(mz.x, mz.y, mz.z, dx / L, dy / L, dz / L, L - 0.6)) return false; // no line of sight: move in instead
+  const hitChance = MAFIA_HIT * (1 - clamp(ME.speed / 14, 0, 0.5)) * (dist > 20 ? 0.7 : 1);
+  const hit = Math.random() < hitChance;
+  const ex = hit ? tx : tx + (Math.random() - 0.5) * 2.4, ey = hit ? ty : ty + (Math.random() - 0.3) * 1.2, ez = hit ? tz : tz + (Math.random() - 0.5) * 2.4;
+  FX.tracer(mz.x, mz.y, mz.z, ex, ey, ez); FX.flash(mz.x, mz.y, mz.z); AUDIO.shot(mz.x, mz.y, mz.z, false, 0);
+  pushShot(mz.x, mz.y, mz.z, ex, ey, ez, hit ? 1 : 0, 0);
+  if (hit) applyDamage(MAFIA_DMG, null, 'mafia');
+  return true;
+}
+function mafiaPresenceCrew() {
+  const h = MAFIA.hunt; if (!h) return null;
+  return { r: h.res, c: MAFIA.crew.map(m => [r2(m.x), r2(m.y), r2(m.z), r3(m.yaw), m.dead ? 2 : m.moving ? 1 : 0, m.aim ? 1 : 0]) };
+}
+function updateMafia(dt) {
+  if (MAFIA.order && gameNow() > MAFIA.order.until) MAFIA.order = null;
+  if (!GAME.playing) return;
+  // has anyone sent the mafia after me?
+  for (const r of REMOTE.values()) {
+    const mf = r.pres && r.pres.mf;
+    if (!Array.isArray(mf) || mf[0] !== NET.me || typeof mf[1] !== 'number' || MAFIA.seen.get(r.peer) === mf[1]) continue;
+    MAFIA.seen.set(r.peer, mf[1]); startMafiaHunt(r.name);
+  }
+  const h = MAFIA.hunt; if (!h) return;
+  h.t += dt;
+  const P = mafiaPos();
+  if (h.state === 'hunt') {
+    if (ME.busted) endHunt(3);
+    else if (h.t * 1000 > MAFIA_HUNT_MS) { endHunt(3); UI.feed('De maffia heeft het opgegeven', 'm'); }
+    // the mafia always finds you: far away and they turn up behind you again
+    else if (MAFIA.crew.every(m => m.dead || Math.hypot(m.x - P.x, m.z - P.z) > 110)) placeCrew(34, true);
+  } else {
+    h.doneT += dt;
+    if (h.doneT > (h.res === 1 ? 14 : 9)) { for (const m of MAFIA.crew) m.hum.root.visible = false; MAFIA.hunt = null; return; }
+  }
+  for (const m of MAFIA.crew) {
+    const dx = P.x - m.x, dz = P.z - m.z, d = Math.hypot(dx, dz);
+    let sp = 0, face = Math.atan2(dx, dz);
+    m.moving = false;
+    if (m.hum.tag) m.hum.tag.visible = !m.dead;
+    if (m.dead) { m.hum.root.position.set(m.x, m.y, m.z); m.hum.update(dt, { anim: 'dead' }); continue; }
+    if (h.state === 'hunt') {
+      m.aim = d < MAFIA_RANGE;
+      // close in to ~10 m, a little to the side of each other; keep moving when they can't see you
+      const want = m.blind ? 3 : 10;
+      if (d > want + 1.5) sp = d > 22 ? 8.2 : 4.2;
+      else if (d < 5) sp = -3;
+      m.fireT -= dt;
+      if (m.aim && m.fireT <= 0 && !ME.dead) { m.blind = !mafiaFire(m, P, d); m.fireT = m.blind ? 0.5 : 0.95 + Math.random() * 0.6; }
+      const head = face + (sp > 0 && d < 24 ? m.side * 0.35 : 0);
+      m.yaw = lerpA(m.yaw, face, Math.min(1, dt * 8));
+      if (sp !== 0) {
+        const s = Math.abs(sp), dir = sp > 0 ? head : head + Math.PI;
+        const p = { x: m.x + Math.sin(dir) * s * dt, z: m.z + Math.cos(dir) * s * dt };
+        const n = pushCircle(p, 0.38, m.y, m.y + 1.8); if (n.hit) { p.x += -n.z * s * dt * 0.7; p.z += n.x * s * dt * 0.7; }
+        const g = surfaceAt(p.x, p.z, m.y + 0.5);
+        if (g > -0.8 && g - m.y < 1.15) { m.x = p.x; m.z = p.z; m.y = g; m.moving = true; }
+        sp = s;
+      }
+    } else if (h.doneT > 2.5) {
+      sp = 2.2; m.yaw = lerpA(m.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 4)); m.aim = false;
+      const p = { x: m.x + Math.sin(m.yaw) * sp * dt, z: m.z + Math.cos(m.yaw) * sp * dt }, g = surfaceAt(p.x, p.z, m.y + 0.5);
+      if (g > -0.8 && g - m.y < 1.15) { m.x = p.x; m.z = p.z; m.y = g; m.moving = true; }
+    }
+    m.hum.root.position.set(m.x, m.y, m.z); m.hum.root.rotation.y = m.yaw;
+    m.hum.update(dt, { speed: m.moving ? sp : 0, anim: 'walk', aim: m.aim, pitch: 0 });
+  }
+}
+
+// ---------- other players' mafia battles (what everyone else sees) ----------
+const MAFIA_RES_TXT = { 1: n => `${n} heeft de maffia verslagen!`, 2: n => `De maffia heeft ${n} gepakt` };
+function renderRemoteMafia(r, dt) {
+  const ma = r.pres && r.pres.ma, list = ma && Array.isArray(ma.c) ? ma.c.slice(0, 3) : [];
+  if (!r.maf) r.maf = [];
+  const res = ma ? num(ma.r) | 0 : 0;
+  if (r.mafRes == null) r.mafRes = res;
+  else if (res !== r.mafRes) { r.mafRes = res; if (MAFIA_RES_TXT[res]) UI.feed(MAFIA_RES_TXT[res](r.name), res === 1 ? 'm' : 'k'); }
+  const k = Math.min(1, dt * 10);
+  for (let i = 0; i < 3; i++) {
+    const e = list[i]; let o = r.maf[i];
+    if (!e || !Array.isArray(e)) { if (o) { o.hum.root.visible = false; o.init = false; } continue; }
+    if (!o) { o = r.maf[i] = { r, i, hum: new Humanoid(OUTFIT_MAFIA[i], { gun: true }), x: 0, y: 0, z: 0, yaw: 0, init: false, dead: false }; o.hum.setTag('MAFFIA', '#ff3b3b'); scene.add(o.hum.root); }
+    if (o.hum.tag) o.hum.tag.visible = e[4] !== 2;
+    const x = num(e[0]), y = num(e[1]), z = num(e[2]), yaw = num(e[3]);
+    if (!o.init || Math.hypot(x - o.x, z - o.z) > 20) { o.x = x; o.y = y; o.z = z; o.yaw = yaw; o.init = true; }
+    o.x = lerp(o.x, x, k); o.y = lerp(o.y, y, k); o.z = lerp(o.z, z, k); o.yaw = lerpA(o.yaw, yaw, k);
+    o.dead = e[4] === 2;
+    o.hum.root.visible = true; o.hum.root.position.set(o.x, o.y, o.z); o.hum.root.rotation.y = o.yaw;
+    o.hum.update(dt, { speed: e[4] === 1 ? 5 : 0, anim: o.dead ? 'dead' : 'walk', aim: !!e[5] });
+  }
+}
+function disposeRemoteMafia(r) { if (r.maf) for (const o of r.maf) scene.remove(o.hum.root); r.maf = []; }
+
 // ======================= UI =======================
 const UI = {
   el: {}, paused: false, bigmap: false, board: false, mapImg: null, lastLobby: 0, lastLoc: 0, lastBeep: -1, vigT: 0, hmT: 0, bannerTO: 0, netBad: 0,
@@ -7967,6 +8338,8 @@ const UI = {
     if (PCAR && !PCAR.mine) out.push({ x: PCAR.st.x, z: PCAR.st.z, kind: 'mycar' });
     for (const u of POL.units) out.push({ x: u.sim.x, z: u.sim.z, kind: u.cops.every(c => c.dead) ? 'poldead' : 'pol' });
     for (const c of POL.cops) if (c.state === 'out' && !c.dead) out.push({ x: c.x, z: c.z, kind: 'cop' });
+    if (MAFIA.hunt) for (const m of MAFIA.crew) if (!m.dead && m.hum.root.visible) out.push({ x: m.x, z: m.z, kind: 'mafia' });
+    for (const r of REMOTE.values()) if (r.maf) for (const m of r.maf) if (!m.dead && m.hum.root.visible) out.push({ x: m.x, z: m.z, kind: 'mafia' });
     for (const r of REMOTE.values()) {
       for (const o of r.pol.cars) if (o.init && o.model.group.visible) out.push({ x: o.x, z: o.z, kind: 'pol' });
       if (!r.d.ok) continue;
@@ -7993,6 +8366,7 @@ const UI = {
     else if (kind === 'gas') { g.fillStyle = '#ff8a1a'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 7.5, y - 7.5, 15, 15); g.strokeRect(x - 7.5, y - 7.5, 15, 15); g.fillStyle = '#fff'; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('T', x, y + 0.5); }
     else if (kind === 'shop' || kind === 'shopx') { g.fillStyle = kind === 'shop' ? '#2fbf5a' : '#5d6470'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', x, y + 0.5); }
     else if (kind === 'pol' || kind === 'poldead') { g.fillStyle = kind === 'poldead' ? '#555c66' : (flash ? '#ff3030' : '#3d7bff'); g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 2; g.fillRect(x - 5, y - 5, 10, 10); g.strokeRect(x - 5, y - 5, 10, 10); }
+    else if (kind === 'mafia') { g.fillStyle = '#111214'; g.strokeStyle = '#ff3b3b'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 4.5, 0, TAU); g.fill(); g.stroke(); }
     else if (kind === 'cop') { g.fillStyle = flash ? '#3d7bff' : '#ff3030'; g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 3.5, 0, TAU); g.fill(); g.stroke(); }
     else {
       const col = kind === 'wanted' ? (flash ? '#ff4040' : '#ffb13a') : kind === 'dead' ? '#7d8796' : '#ffffff';
@@ -8145,6 +8519,7 @@ const UI = {
     else if (homePrompt()) pr = homePrompt();
     else if (hotelPrompt()) pr = hotelPrompt();
     else if (pubPrompt()) pr = pubPrompt();
+    else if (mafiaPrompt()) pr = mafiaPrompt();
     else if (storePrompt()) pr = storePrompt();
     else if (!CARSIM && !ME.dead && !ME.busted) { const c = nearestCar(); if (c) pr = (c === PCAR ? 'F · Instappen (jouw auto)' : c.kind === 'traffic' && !c.stolen && !c.mv ? 'F · Auto stelen' : 'F · Instappen') + ` (${c.model.T.name}${c.hp < 100 ? ' · ' + Math.round(c.hp) + '%' : ''})`; }
     else if (CARSIM && CARSIM.exitPending) pr = 'Remmen om uit te stappen…';
@@ -8223,7 +8598,7 @@ async function boot() {
   await step(28, 'Wegen aanleggen…'); buildRoadNetwork(); carveRoads(); indexRoads(); planGasStations();
   await step(36, 'Texturen schilderen…'); buildTextures();
   await step(46, 'Zee en lucht…'); buildEnvironment(); buildTerrain(); buildWater(); buildRoadMeshes();
-  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildRadioTower(); buildVillas(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
+  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
   await step(70, 'Palmbomen planten…'); buildVegetation(); collectSpawns();
   for (const sp of ESC_SPAWNS) if (inCityRect(sp.x, sp.z, 80)) RESPAWNS.push(sp); if (RESPAWNS.length < 2) RESPAWNS.push(...ESC_SPAWNS);
   await step(80, 'Inwoners en verkeer…'); buildPeds(); buildCars(); FX.init();
@@ -8241,7 +8616,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
+  window.__TH = { MAFIA, mafiaPrompt, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
@@ -8251,6 +8626,7 @@ function showTitle() {
   CAM.mode = 'title'; GAME.playing = false;
   $('title').classList.remove('hidden'); $('hud').classList.add('hidden'); $('clickplay').classList.add('hidden'); $('pause').classList.add('hidden');
   const ni = $('nameIn'); ni.value = SETTINGS.name || '';
+  AVED.open();
   NET.ready.then(() => {
     const k = NET.kind();
     if (k === 'none') { $('createBtn').disabled = true; $('joinBtn').disabled = true; $('mpnote').innerHTML = '<b>Multiplayer is hier niet beschikbaar.</b> Open de gedeelde link op claude.ai in je browser en log in. Solo spelen kan wel.'; }
@@ -8284,14 +8660,14 @@ function startSolo() {
 }
 function beginPlay() {
   GAME.playing = true; CAM.mode = 'play';
-  $('title').classList.add('hidden'); $('hud').classList.remove('hidden');
+  $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); AVED.close();
   ME.cash = loadCash(); ME.robs = 0; loadOwned(); loadNeeds(); refreshHome(); loadQuests();
   DAY.off = NET.mode === 'solo' ? (() => { try { const v = parseFloat(localStorage.getItem('lbt_dayoff')); if (isFinite(v)) return v; } catch (e) { } return -(gameNow() % DAY_MS); })() : 0;
   // a brand-new solo game starts on day 10, so New Year's Eve is not too far away
   let hasDay = false; try { hasDay = !!localStorage.getItem('lbt_dayoff'); } catch (e) { }
   if (NET.mode === 'solo' && !hasDay) { DAY.off += ((10 - dayOfYear() + YEAR_DAYS) % YEAR_DAYS) * DAY_MS; try { localStorage.setItem('lbt_dayoff', String(DAY.off)); } catch (e) { } }
   FW.lastDay = null; ME.mags = {}; ME.ammo = WPN[ME.wp].mag;
-  scene.remove(PLAYER.root); PLAYER = new Humanoid(outfitFor(GAME.name), { gun: true }); scene.add(PLAYER.root);
+  scene.remove(PLAYER.root); PLAYER = new Humanoid(playerOutfit(GAME.name, cleanAvatar(SETTINGS.avatar)), { gun: true }); scene.add(PLAYER.root);
   PLAYER.setWeapon(ME.wp);
   ME.dead = false; ME.busted = false; ME.hp = 100; GAME.respawnAt = 0; ROB.kind = null; clearWanted(true);
   spawnStart(); PLAYER.root.visible = true;
@@ -8415,7 +8791,7 @@ function gameUpdate(dt) {
   reconcileNet();
   if (CARSIM) updateCar(dt); else updateOnFoot(dt);
   if (CARSIM) fuelTick(dt);
-  updatePhone(); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
+  updatePhone(); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
   indoorLight(HOTEL.inside || PUB.inside || homeInside(ME.x, ME.z), ME.x, ME.y, ME.z);
   updateRace(dt);
   updateWeapon(dt);

@@ -421,7 +421,7 @@ function cleanName(s) {
 // ======================= WORLD GENERATION =======================
 // WSC: world scale factor (1 = original 2400m world). Island, mountain and countryside grow; the city stays the same.
 const WSC = 1.5;
-const WS = 4000, HALF = 2000, N = 500, CELL = WS / N, NV = N + 1;
+const WS = 5000, HALF = 2500, N = 625, CELL = WS / N, NV = N + 1;
 const H = new Float32Array(NV * NV);
 const CARVE = new Float32Array(NV * NV);
 const CH = 3.5, SLAB = 0.18;
@@ -441,6 +441,25 @@ const C1X = ANX + (-230 - ANX) * WSC, C1Z = ANZ + (-230 - ANZ) * WSC, MX = ANX +
 const MR = 430 * 1.3; // mountain radius
 const SEA_FLOOR = -34;
 
+// ---------- the east: a second island across a causeway, with a small town and an army base ----------
+const EAST = { cx: 1760, cz: 60, bx0: 990, bz0: 300, bx1: 1260, bz1: 280 };
+const TOWN = { x0: 1470, z0: 210, x1: 1810, z1: 470, h: null, name: 'Puerto Luna' };
+const BASE = { x0: 1640, z0: -420, x1: 2010, z1: -130, h: null, name: 'Base Militar' };
+function eastR(t) { return 600 + 70 * Math.sin(2 * t + 0.4) + 40 * Math.sin(5 * t + 1.9) + 25 * Math.sin(9 * t + 0.3); }
+function segDist(x, z, ax, az, bx, bz) { const ex = bx - ax, ez = bz - az, t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); return Math.hypot(x - (ax + ex * t), z - (az + ez * t)); }
+function eastLand(x, z) {
+  const dx = x - EAST.cx, dz = z - EAST.cz;
+  const isl = eastR(Math.atan2(dz, dx)) - Math.hypot(dx, dz);
+  const dam = 70 - segDist(x, z, EAST.bx0, EAST.bz0, EAST.bx1, EAST.bz1); // the causeway from the city to the island
+  return Math.max(isl, dam);
+}
+function rectDist(r, x, z) { const dx = Math.max(r.x0 - x, 0, x - r.x1), dz = Math.max(r.z0 - z, 0, z - r.z1); return Math.hypot(dx, dz); }
+function inTown(x, z, m = 0) { return rectDist(TOWN, x, z) < m + 0.001; }
+function inBase(x, z, m = 0) { return rectDist(BASE, x, z) < m + 0.001; }
+function zoneHeight(r) {
+  if (r.h == null) { let s = 0, n = 0; for (let x = r.x0; x <= r.x1; x += 30) for (let z = r.z0; z <= r.z1; z += 30) { s += naturalHeight(x, z); n++; } r.h = clamp(s / n, 5, 16); }
+  return r.h;
+}
 function sdCity(x, z) {
   const dx = Math.abs(x - CCX) - CHX, dz = Math.abs(z - CCZ) - CHZ;
   const ox = Math.max(dx, 0), oz = Math.max(dz, 0);
@@ -452,7 +471,7 @@ function inland(x, z) {
   const dx = x - C1X, dz = z - C1Z;
   const a = blobR(Math.atan2(dz, dx)) - Math.hypot(dx, dz);
   const sc = sdCity(x, z);
-  let D = smax(a, 85 - sc, 90);
+  let D = smax(smax(a, 85 - sc, 90), eastLand(x, z), 80);
   const nc = smooth(260, 40, sc);
   D += fbm(x / 180, z / 180, 4) * 28 * (1 - nc) + fbm(x / 40, z / 40, 2) * 4 * (1 - nc * 0.7);
   return D;
@@ -518,6 +537,8 @@ function baseHeight(x, z) {
   if (d < AP.blend) h = lerp(apHeight(), h, smooth(0, AP.blend, d));
   const td = trackDist(x, z);
   if (td < TRACK.blend) h = lerp(trackHeight(), h, smooth(35, TRACK.blend, td));
+  // the small town and the army base stand on flat ground
+  for (const r of [TOWN, BASE]) { const d = rectDist(r, x, z); if (d < 70) h = lerp(zoneHeight(r), h, smooth(0, 70, d)); }
   return h;
 }
 function heightAt(x, z) {
@@ -672,6 +693,24 @@ function buildRoadNetwork() {
     poly = chaikin(poly, 2);
     TRACK.access = makeRoad(poly, 5, 'acc', trackHeight(), b.h);
   }
+  buildEastRoads();
+}
+// the causeway from the city's east edge to Puerto Luna, the town's streets and the road to the army base
+const EASTROADS = { dam: null, streets: [], base: null, mainZ: 340, avenues: [1560, 1700] };
+function buildEastRoads() {
+  const th = zoneHeight(TOWN), bh = zoneHeight(BASE), Z = EASTROADS.mainZ;
+  const jx = RX[CITY.bx], jz = RZ[3];
+  let dam = [{ x: jx, z: jz }, { x: jx + 30, z: jz }, { x: jx + 70, z: jz + 8 }, { x: 1150, z: 290 }, { x: 1330, z: 300 }, { x: 1420, z: Z - 4 }, { x: TOWN.x0 - 10, z: Z }, { x: TOWN.x0 + 20, z: Z }];
+  dam = chaikin(dam, 2); dam[0] = { x: jx, z: jz };
+  EASTROADS.dam = makeRoad(dam, 6, 'east', CH, th);
+  // main street (east-west) and two avenues (north-south)
+  EASTROADS.streets.push(makeRoad(densify([{ x: TOWN.x0 + 20, z: Z }, { x: TOWN.x1 - 10, z: Z }], 20), 5, 'town', th, th));
+  for (const x of EASTROADS.avenues) EASTROADS.streets.push(makeRoad(densify([{ x, z: TOWN.z0 + 10 }, { x, z: TOWN.z1 - 10 }], 20), 5, 'town', th, th));
+  // from the town's north end up to the army base gate
+  const gx = (BASE.x0 + BASE.x1) / 2;
+  let br = [{ x: EASTROADS.avenues[1], z: TOWN.z0 + 10 }, { x: EASTROADS.avenues[1], z: TOWN.z0 - 30 }, { x: 1760, z: 60 }, { x: gx, z: -40 }, { x: gx, z: BASE.z1 + 20 }, { x: gx, z: BASE.z1 - 30 }];
+  br = chaikin(br, 2);
+  EASTROADS.base = makeRoad(br, 5, 'army', th, bh);
 }
 function carveRoads() {
   const bw = new Float32Array(NV * NV), bt = new Float32Array(NV * NV), bd = new Float32Array(NV * NV).fill(1e9);
@@ -899,8 +938,12 @@ function placeName(x, z) {
     if (Math.hypot(x - DTX, z - DTZ) < 150) return 'Downtown Solara';
     return 'Solara City';
   }
+  if (inTown(x, z, 25)) return TOWN.name;
+  if (inBase(x, z, 25)) return BASE.name;
   const D = inland(x, z);
   if (D < 0) return 'Golfo Turquesa';
+  if (x > CMAXX + 20 && segDist(x, z, EAST.bx0, EAST.bz0, EAST.bx1, EAST.bz1) < 80) return 'Dique del Este';
+  if (x > CMAXX + 150) return 'Isla Este';
   if (apDist(x, z) < 15) return 'Aeropuerto Solara';
   if (D < 70) return sdCity(x, z) < 220 ? 'Playa Dorada' : 'Costa Salvaje';
   if (PLACES.light && Math.hypot(x - PLACES.light.x, z - PLACES.light.z) < 220) return 'Punta Faro';
@@ -1489,8 +1532,8 @@ function buildVegetation() {
   const rng = mulberry32(4242);
   const palms = [], trees = [], pines = [], bushes = [], rocks = [];
   const slopeAt = (x, z) => { const a = heightAt(x + 2, z) - heightAt(x - 2, z), b = heightAt(x, z + 2) - heightAt(x, z - 2); return Math.hypot(a, b) / 4; };
-  const blocked = (x, z, m) => inCityRect(x, z, m) || trackDist(x, z) < 24 + m || inAirport(x, z, m + 12) || (Math.abs(x - CX(1)) < 9 + m && z < CMINZ + 5 && z > AP.maxz - 5) || roadNearest(x, z, m) || PLATFORMS.some(p => x > p.minx - 4 && x < p.maxx + 4 && z > p.minz - 4 && z < p.maxz + 4);
-  for (let k = 0, KN = Math.round(26000 * WSC * WSC); k < KN; k++) {
+  const blocked = (x, z, m) => inCityRect(x, z, m) || inTown(x, z, m + 10) || inBase(x, z, m + 14) || trackDist(x, z) < 24 + m || inAirport(x, z, m + 12) || (Math.abs(x - CX(1)) < 9 + m && z < CMINZ + 5 && z > AP.maxz - 5) || roadNearest(x, z, m) || PLATFORMS.some(p => x > p.minx - 4 && x < p.maxx + 4 && z > p.minz - 4 && z < p.maxz + 4);
+  for (let k = 0, KN = Math.round(26000 * WSC * WSC * (HALF / 2000) ** 2); k < KN; k++) {
     const x = (rng() * 2 - 1) * (HALF - 60), z = (rng() * 2 - 1) * (HALF - 60);
     const D = inland(x, z); if (D < -6) continue;
     const h = heightAt(x, z), sl = slopeAt(x, z), r = rng();
@@ -4363,6 +4406,150 @@ function dressShops() {
   const gm = gls.mesh(new THREE.MeshStandardMaterial({ color: 0xcfe8f8, transparent: true, opacity: 0.25, roughness: 0.05, metalness: 0.2, depthWrite: false }), false); gm.castShadow = false; gm.renderOrder = 2;
 }
 
+// ======================= ISLA ESTE: the town of Puerto Luna and the army base =======================
+// Puerto Luna: a small town across the causeway east of Solara City. Its houses can be robbed (see HOUSES in 08c_crime).
+// Base Militar: a fenced army base north of the town with tanks, army trucks and jeeps. Steal one and the army comes for you.
+const HOUSES = [];
+const HOUSE_COLS = [0xf3e3c3, 0xf6d7c7, 0xd9ead3, 0xd4e4f1, 0xf7efe0, 0xf1d1a2, 0xe8c9d8, 0xfaf3e6];
+function signTexture(lines, bg, fg) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 160; const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, 512, 160); g.strokeStyle = fg; g.lineWidth = 8; g.strokeRect(8, 8, 496, 144);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '700 64px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText(lines[0], 256, lines[1] ? 62 : 82);
+  if (lines[1]) { g.font = '600 34px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText(lines[1], 256, 118); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function addSign(x, y, z, yaw, w, lines, bg, fg) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw;
+  const post = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.6, metalness: 0.5 });
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.2, 0.18), post); p.position.set(s * (w / 2 - 0.3), 1.6, 0); g.add(p); }
+  const board = new THREE.Mesh(new THREE.BoxGeometry(w, w * 0.31, 0.12), [post, post, post, post, new THREE.MeshStandardMaterial({ map: signTexture(lines, bg, fg), roughness: 0.6 }), post]);
+  board.position.set(0, 2.6, 0); board.castShadow = true; g.add(board); scene.add(g);
+  addCircCol(x + Math.cos(yaw) * (w / 2 - 0.3), z - Math.sin(yaw) * (w / 2 - 0.3), 0.15, y, y + 3.2);
+  addCircCol(x - Math.cos(yaw) * (w / 2 - 0.3), z + Math.sin(yaw) * (w / 2 - 0.3), 0.15, y, y + 3.2);
+}
+function buildEast() {
+  buildTown();
+  buildArmyBase();
+}
+function buildTown() {
+  const rng = mulberry32(7171), Z = EASTROADS.mainZ, AV = EASTROADS.avenues;
+  const walls = new GB(), roofs = new GB(), glass = new GB(), trim = new GB();
+  const roofCol = colHex(0xb5532f), doorCol = colHex(0x5a3a24), frame = colHex(0xf7f3ea);
+  let n = 0;
+  // one house: (cx, cz) centre, (fx, fz) the direction its front door faces (towards the street)
+  const house = (cx, cz, fx, fz, street) => {
+    const w = 11 + rng() * 3, d = 9 + rng() * 2, floors = rng() < 0.45 ? 2 : 1, h = floors * 3.3 + 0.3;
+    const sx = fx !== 0 ? d : w, sz = fx !== 0 ? w : d; // size along x / z
+    const y = heightAt(cx, cz) - 0.3;
+    const x0 = cx - sx / 2, x1 = cx + sx / 2, z0 = cz - sz / 2, z1 = cz + sz / 2;
+    const col = colHex(HOUSE_COLS[Math.floor(rng() * HOUSE_COLS.length)]);
+    walls.box(x0, y, z0, x1, y + h, z1, 4, col);
+    roofs.box(x0 - 0.4, y + h, z0 - 0.4, x1 + 0.4, y + h + 0.35, z1 + 0.4, 4, roofCol);
+    roofs.box(x0 + 0.6, y + h + 0.35, z0 + 0.6, x1 - 0.6, y + h + 1.1, z1 - 0.6, 4, roofCol);
+    // front: door + windows
+    const fcx = cx + fx * (sx / 2), fcz = cz + fz * (sz / 2), lx = -fz, lz = fx, half = (fx !== 0 ? sz : sx) / 2;
+    const slab = (u0, u1, v0, v1, t, gb, c) => { // a thin box on the front face from u0..u1 (along the face) and v0..v1 (height)
+      const ax = fcx + lx * u0, az = fcz + lz * u0, bx = fcx + lx * u1, bz = fcz + lz * u1;
+      gb.box(Math.min(ax, bx) - (fx ? t : 0), y + v0, Math.min(az, bz) - (fz ? t : 0), Math.max(ax, bx) + (fx ? t : 0), y + v1, Math.max(az, bz) + (fz ? t : 0), 4, c);
+    };
+    slab(-0.6, 0.6, 0.3, 2.45, 0.06, trim, doorCol);
+    slab(-0.75, 0.75, 2.45, 2.6, 0.07, trim, frame);
+    for (const u of [-half + 1.6, half - 1.6]) for (let f = 0; f < floors; f++) slab(u - 0.7, u + 0.7, 1.0 + f * 3.3, 2.3 + f * 3.3, 0.05, glass, WHITE);
+    if (floors === 2) slab(-0.7, 0.7, 4.3, 5.6, 0.05, glass, WHITE);
+    addBoxCol(x0, z0, x1, z1, y - 1, y + h + 1.1);
+    const door = { x: fcx + fx * 1.1, z: fcz + fz * 1.1 };
+    n++;
+    HOUSES.push({ id: HOUSES.length, x: door.x, z: door.z, y: y + 0.3, yaw: Math.atan2(-fx, -fz), name: `${street} ${n}`, robbedAt: -1e12, big: floors === 2 });
+  };
+  // along the main street (Calle Mayor), facing it
+  for (let x = TOWN.x0 + 38; x < TOWN.x1 - 12; x += 30) {
+    if (AV.some(a => Math.abs(x - a) < 21)) continue;
+    house(x, Z - 24, 0, 1, 'Calle Mayor'); house(x, Z + 24, 0, -1, 'Calle Mayor');
+    if (rng() < 0.6) PARK_SPOTS.push({ x: x + 9, z: Z + (rng() < 0.5 ? 8.5 : -8.5), yaw: Math.PI / 2 });
+  }
+  // along the two avenues
+  AV.forEach((a, ai) => {
+    const street = ai === 0 ? 'Calle del Puerto' : 'Calle de la Luna';
+    for (let z = TOWN.z0 + 25; z < TOWN.z1 - 15; z += 30) {
+      if (Math.abs(z - Z) < 42) continue;
+      house(a - 24, z, 1, 0, street); house(a + 24, z, -1, 0, street);
+      if (rng() < 0.5) PARK_SPOTS.push({ x: a + (rng() < 0.5 ? 8.5 : -8.5), z: z + 6, yaw: 0 });
+    }
+  });
+  // the church at the east end of the main street
+  const ch = { x: TOWN.x1 - 25, z: Z + 70 }, cy = heightAt(ch.x, ch.z) - 0.3;
+  walls.box(ch.x - 9, cy, ch.z - 14, ch.x + 9, cy + 9, ch.z + 14, 4, colHex(0xf7f1e3));
+  walls.box(ch.x - 4, cy, ch.z - 22, ch.x + 4, cy + 22, ch.z - 14, 4, colHex(0xf7f1e3));
+  roofs.box(ch.x - 9.6, cy + 9, ch.z - 14.6, ch.x + 9.6, cy + 10.2, ch.z + 14.6, 4, roofCol);
+  roofs.box(ch.x - 4.5, cy + 22, ch.z - 22.5, ch.x + 4.5, cy + 23, ch.z - 13.5, 4, roofCol);
+  trim.box(ch.x - 1.6, cy + 0.3, ch.z - 22.2, ch.x + 1.6, cy + 4.5, ch.z - 22, 4, doorCol);
+  addBoxCol(ch.x - 9, ch.z - 14, ch.x + 9, ch.z + 14, cy - 1, cy + 10.2); addBoxCol(ch.x - 4, ch.z - 22, ch.x + 4, ch.z - 14, cy - 1, cy + 23);
+  walls.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  roofs.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  trim.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
+  glass.mesh(FACADE.glass);
+  const ty = heightAt(TOWN.x0 - 6, Z + 13);
+  addSign(TOWN.x0 - 6, ty, Z + 13, -Math.PI / 2, 5.4, ['PUERTO LUNA', 'Bienvenidos · Welkom'], '#1f5f8b', '#ffffff');
+  ESC_SPAWNS.push({ x: (AV[0] + AV[1]) / 2, z: Z + 10, yaw: 0, n: TOWN.name });
+}
+function buildArmyBase() {
+  const B = BASE, y = zoneHeight(B), gx = (B.x0 + B.x1) / 2, gate = 9;
+  const conc = new GB(), walls = new GB(), dark = new GB(), fence = new GB();
+  const cConc = colHex(0x9a978c), cWall = colHex(0x6b7350), cDark = colHex(0x2a2c26), cFence = colHex(0x8d9196), cSand = colHex(0xb8a77a);
+  // concrete apron
+  conc.box(B.x0 + 4, y - 0.4, B.z0 + 4, B.x1 - 4, y + 0.06, B.z1 - 4, 6, cConc, { sides: false });
+  // fence with a gate in the south side
+  const fseg = (x0, z0, x1, z1) => {
+    fence.box(Math.min(x0, x1) - 0.08, y, Math.min(z0, z1) - 0.08, Math.max(x0, x1) + 0.08, y + 3.4, Math.max(z0, z1) + 0.08, 3, cFence);
+    fence.box(Math.min(x0, x1) - 0.2, y + 3.4, Math.min(z0, z1) - 0.2, Math.max(x0, x1) + 0.2, y + 3.7, Math.max(z0, z1) + 0.2, 3, cDark);
+    addBoxCol(Math.min(x0, x1) - 0.15, Math.min(z0, z1) - 0.15, Math.max(x0, x1) + 0.15, Math.max(z0, z1) + 0.15, y - 1, y + 3.7);
+  };
+  fseg(B.x0, B.z0, B.x1, B.z0); fseg(B.x0, B.z0, B.x0, B.z1); fseg(B.x1, B.z0, B.x1, B.z1);
+  fseg(B.x0, B.z1, gx - gate, B.z1); fseg(gx + gate, B.z1, B.x1, B.z1);
+  // gate house and barrier
+  walls.box(gx + gate + 1, y, B.z1 - 7, gx + gate + 6, y + 3.2, B.z1 - 1, 3, cWall); addBoxCol(gx + gate + 1, B.z1 - 7, gx + gate + 6, B.z1 - 1, y - 1, y + 3.2);
+  dark.box(gx - gate, y + 1.0, B.z1 - 0.1, gx + gate - 1, y + 1.2, B.z1 + 0.1, 3, colHex(0xd8262b));
+  // sandbags beside the gate
+  for (const s of [-1, 1]) { walls.box(gx + s * (gate + 2) - 2, y, B.z1 + 2, gx + s * (gate + 2) + 2, y + 1.2, B.z1 + 3.4, 2, cSand); addBoxCol(gx + s * (gate + 2) - 2, B.z1 + 2, gx + s * (gate + 2) + 2, B.z1 + 3.4, y - 1, y + 1.2); }
+  // three hangars along the north fence
+  for (let k = 0; k < 3; k++) {
+    const hx = B.x0 + 40 + k * 110, z0 = B.z0 + 12, z1 = z0 + 34;
+    walls.box(hx, y, z0, hx + 44, y + 13, z1, 4, cWall);
+    walls.box(hx - 0.5, y + 13, z0 - 0.5, hx + 44.5, y + 14.2, z1 + 0.5, 4, colHex(0x555b45));
+    dark.box(hx + 6, y + 0.1, z1 - 0.05, hx + 38, y + 10, z1 + 0.1, 4, cDark);
+    addBoxCol(hx, z0, hx + 44, z1, y - 1, y + 14.2);
+  }
+  // barracks on the west side
+  for (let k = 0; k < 2; k++) {
+    const bz = B.z0 + 80 + k * 70;
+    walls.box(B.x0 + 14, y, bz, B.x0 + 30, y + 4.2, bz + 46, 4, colHex(0x7b8360));
+    walls.box(B.x0 + 13.5, y + 4.2, bz - 0.5, B.x0 + 30.5, y + 4.8, bz + 46.5, 4, colHex(0x555b45));
+    for (let w = 0; w < 6; w++) dark.box(B.x0 + 30, y + 1.4, bz + 4 + w * 7, B.x0 + 30.1, y + 2.6, bz + 6 + w * 7, 4, colHex(0x1b2a36));
+    addBoxCol(B.x0 + 14, bz, B.x0 + 30, bz + 46, y - 1, y + 4.8);
+  }
+  // watchtowers in the four corners
+  for (const [tx, tz] of [[B.x0 + 6, B.z0 + 6], [B.x1 - 6, B.z0 + 6], [B.x0 + 6, B.z1 - 6], [B.x1 - 6, B.z1 - 6]]) {
+    for (const [ox, oz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) { walls.box(tx + ox - 0.15, y, tz + oz - 0.15, tx + ox + 0.15, y + 8, tz + oz + 0.15, 4, cDark); addCircCol(tx + ox, tz + oz, 0.2, y - 1, y + 8); }
+    walls.box(tx - 2.2, y + 8, tz - 2.2, tx + 2.2, y + 9.4, tz + 2.2, 4, cWall);
+    walls.box(tx - 2.5, y + 11, tz - 2.5, tx + 2.5, y + 11.4, tz + 2.5, 4, colHex(0x555b45));
+    for (const [ox, oz] of [[-2.2, -2.2], [2.2, -2.2], [-2.2, 2.2], [2.2, 2.2]]) walls.box(tx + ox - 0.08, y + 9.4, tz + oz - 0.08, tx + ox + 0.08, y + 11, tz + oz + 0.08, 4, cDark);
+  }
+  // flagpole
+  walls.box(gx - 0.1, y, B.z1 - 25.1, gx + 0.1, y + 12, B.z1 - 24.9, 4, cFence); addCircCol(gx, B.z1 - 25, 0.2, y - 1, y + 12);
+  dark.box(gx + 0.1, y + 10, B.z1 - 25.05, gx + 3.1, y + 11.8, B.z1 - 24.95, 4, colHex(0x4b5a2e));
+  conc.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  walls.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  dark.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }));
+  fence.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.5 }));
+  addSign(gx - gate - 6, y, B.z1 + 6, 0, 6, ['BASE MILITAR', 'Verboden toegang'], '#3c4a28', '#f2e9c8');
+  // the vehicles you can steal (stealing one = 5 police stars + 5 army stars)
+  const OLIVE = 0x4b5a2e, SAND = 0x8a7f5a;
+  for (let k = 0; k < 4; k++) PARK_SPOTS.push({ x: B.x0 + 70 + k * 16, z: B.z0 + 70, yaw: 0, type: 'tank', color: k === 3 ? SAND : OLIVE, army: true });
+  for (let k = 0; k < 2; k++) PARK_SPOTS.push({ x: B.x1 - 40 - k * 14, z: B.z0 + 110, yaw: Math.PI, type: 'truck', color: OLIVE, army: true });
+  for (let k = 0; k < 3; k++) PARK_SPOTS.push({ x: B.x1 - 70 - k * 10, z: B.z1 - 40, yaw: Math.PI, type: 'offroad', color: k === 1 ? SAND : OLIVE, army: true });
+}
+
 // ======================= CHARACTER & CAR MODELS =======================
 const CHAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.7 });
 const GUN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.6 });
@@ -4416,6 +4603,10 @@ const WEAPONS = [
   { id: 'shotgun', name: 'Shotgun', dmg: 12, head: 18, rate: 850, mag: 6, reload: 2.5, spread: 0.055, auto: false, pellets: 8, range: 70, price: 2500, muzzle: 0.68, snd: 0.7 },
   { id: 'rifle', name: 'Karabijn', dmg: 17, head: 45, rate: 120, mag: 30, reload: 2.0, spread: 0.0035, auto: true, pellets: 1, range: 420, price: 4000, muzzle: 0.62, snd: 0.9 },
   { id: 'sniper', name: 'Sluipschuttersgeweer', dmg: 85, head: 200, rate: 1300, mag: 5, reload: 2.8, spread: 0.0006, auto: false, pellets: 1, range: 700, price: 8000, muzzle: 0.9, snd: 0.6, zoom: true },
+  { id: 'revolver', name: 'Revolver', dmg: 48, head: 120, rate: 650, mag: 6, reload: 2.3, spread: 0.004, auto: false, pellets: 1, range: 260, price: 2000, muzzle: 0.32, snd: 0.75 },
+  { id: 'ak', name: 'AK-47', dmg: 23, head: 58, rate: 105, mag: 30, reload: 2.3, spread: 0.0065, auto: true, pellets: 1, range: 380, price: 6000, muzzle: 0.7, snd: 0.85 },
+  { id: 'minigun', name: 'Minigun', dmg: 15, head: 30, rate: 45, mag: 150, reload: 5.5, spread: 0.022, auto: true, pellets: 1, range: 260, price: 15000, muzzle: 0.95, snd: 1.3 },
+  { id: 'rpg', name: 'Raketwerper', dmg: 0, head: 0, rate: 1600, mag: 1, reload: 3.2, spread: 0.001, auto: false, pellets: 1, range: 350, price: 20000, muzzle: 1.0, snd: 0.5, rocket: true },
 ];
 const WPN = Object.fromEntries(WEAPONS.map((w, i) => [w.id, Object.assign(w, { idx: i })]));
 const GUN_GEOS = {};
@@ -4428,6 +4619,10 @@ function weaponGeo(id) {
   if (id === 'pistol') parts = [B(0.04, 0.07, 0.2, 0x2a2c30, 0, 0.03, 0.08), B(0.035, 0.11, 0.05, 0x17181a, 0, -0.04, 0.0), cyl(0.012, 0.05, 0x111111, 0, 0.045, 0.2)];
   else if (id === 'smg') parts = [B(0.05, 0.08, 0.3, 0x24262a, 0, 0.02, 0.12), B(0.035, 0.16, 0.045, 0x141516, 0, -0.08, 0.14), B(0.04, 0.09, 0.05, 0x141516, 0, -0.05, 0.0), cyl(0.014, 0.1, 0x111111, 0, 0.035, 0.31), B(0.03, 0.04, 0.16, 0x1c1d20, 0, 0.0, -0.1)];
   else if (id === 'shotgun') parts = [cyl(0.022, 0.6, 0x1b1c1e, 0, 0.05, 0.36), cyl(0.026, 0.22, 0x6b4a2e, 0, 0.0, 0.3), B(0.05, 0.09, 0.2, 0x26282b, 0, 0.03, 0.02), B(0.04, 0.1, 0.05, 0x5a3c22, 0, -0.06, -0.02), B(0.05, 0.1, 0.28, 0x6b4a2e, 0, -0.01, -0.22)];
+  else if (id === 'revolver') parts = [cyl(0.016, 0.22, 0x9a9da3, 0, 0.05, 0.16), cyl(0.04, 0.07, 0x6f7277, 0, 0.04, 0.03), B(0.035, 0.12, 0.05, 0x5a3c22, 0, -0.05, -0.03)];
+  else if (id === 'ak') parts = [B(0.05, 0.08, 0.42, 0x23252a, 0, 0.03, 0.12), cyl(0.014, 0.3, 0x111111, 0, 0.05, 0.48), B(0.04, 0.16, 0.06, 0x23252a, 0, -0.08, 0.2).rotateX(0.35), B(0.045, 0.1, 0.24, 0x7a4a26, 0, 0.0, -0.2), B(0.05, 0.05, 0.2, 0x7a4a26, 0, 0.06, 0.36)];
+  else if (id === 'minigun') parts = [cyl(0.075, 0.6, 0x2a2c30, 0, 0.04, 0.5), cyl(0.09, 0.22, 0x3a3d42, 0, 0.04, 0.1), B(0.12, 0.16, 0.24, 0x2a2c30, 0, -0.04, -0.05), B(0.04, 0.14, 0.05, 0x141516, 0, -0.12, 0.0)];
+  else if (id === 'rpg') parts = [cyl(0.06, 1.0, 0x4b5a2e, 0, 0.06, 0.25), P(new THREE.ConeGeometry(0.08, 0.3, 10).rotateX(Math.PI / 2), 0x3a3d33, 0, 0.06, 0.9), B(0.04, 0.14, 0.05, 0x141516, 0, -0.06, 0.1), B(0.08, 0.08, 0.1, 0x222222, 0.08, 0.14, 0.05)];
   else if (id === 'sniper') parts = [cyl(0.014, 0.75, 0x151617, 0, 0.05, 0.5), B(0.055, 0.09, 0.36, 0x3a4a2e, 0, 0.02, 0.05), cyl(0.03, 0.26, 0x0d0d0e, 0, 0.12, 0.08), B(0.04, 0.12, 0.05, 0x1a1b1c, 0, -0.06, -0.02), B(0.05, 0.11, 0.3, 0x3a4a2e, 0, 0.0, -0.26), B(0.012, 0.12, 0.012, 0x111111, 0.03, -0.03, 0.42), B(0.012, 0.12, 0.012, 0x111111, -0.03, -0.03, 0.42)];
   else parts = null;
   GUN_GEOS[id] = parts ? mergeV(parts) : gunGeo();
@@ -4650,7 +4845,7 @@ class CarModel {
     this.group = new THREE.Group(); this.group.rotation.order = 'YXZ';
     this.body = new THREE.Group(); this.group.add(this.body);
     this.spinA = 0; this.steerA = 0; this.siren = null; this.driver = null;
-    if (T.bike || T.air || T.f1 || T.boat) { buildSpecialVehicle(this, T, type, color); scene.add(this.group); return; }
+    if (T.bike || T.air || T.f1 || T.boat || T.tank) { buildSpecialVehicle(this, T, type, color); scene.add(this.group); return; }
     const G = carGeos(type);
     const add = (g, m, sh = true) => { const x = new THREE.Mesh(g, m); x.castShadow = sh; x.receiveShadow = true; this.body.add(x); return x; };
     this.paintMesh = add(G.paint, paintMat(color)); add(G.glass, GLASS_MAT, false); add(G.trim, TRIM_MAT); add(G.lights, LIGHT_MAT, false);
@@ -4719,6 +4914,8 @@ Object.assign(CAR_TYPES, {
   moped: { L: 1.8, W: 0.7, r: 0.24, wb: 1.25, yb: 0.7, yr: 1.2, nose: 0.85, max: 25, acc: 7, grip: 10, bike: true, seat: 0.78, name: 'Scooter' },
   touring: { L: 2.5, W: 0.95, r: 0.34, wb: 1.65, yb: 0.92, yr: 1.3, nose: 1.0, max: 58, acc: 11.5, grip: 10.5, bike: true, seat: 0.82, name: 'Toermotor' },
   superbike: { L: 2.1, W: 0.78, r: 0.31, wb: 1.42, yb: 0.92, yr: 1.25, nose: 0.9, max: 82, acc: 22, grip: 12, bike: true, seat: 0.9, name: 'Superbike' },
+  // army tank (Base Militar): slow, heavily armoured, never runs dry, and it has a cannon (left click)
+  tank: { L: 7.4, W: 3.5, r: 0.45, wb: 4.8, yb: 1.75, yr: 2.75, max: 19, acc: 7.5, grip: 15, tank: true, infFuel: true, armor: true, name: 'Tank' },
 });
 const AIR_TRIM = 0x1d1f24;
 function vehicleParts(T, type) {
@@ -4811,6 +5008,19 @@ function vehicleParts(T, type) {
     trim.push(P(new THREE.SphereGeometry(0.16, 12, 10), 0xffd23a, 0, 0.82, -0.12)); // helmet
     lights.push(B(0.12, 0.08, 0.04, 0xff1208, 0, 0.45, -2.62));
     res.wheelPos = [[0.84, 0.36, 1.65], [-0.84, 0.36, 1.65], [0.84, 0.36, -1.62], [-0.84, 0.36, -1.62]]; res.wheelR = 0.36; res.wheelW = 0.38;
+  } else if (T.tank) {
+    const L2 = T.L / 2;
+    paint.push(B(3.0, 0.95, 6.6, 0xffffff, 0, 1.05, 0));                    // hull
+    paint.push(B(2.9, 0.5, 1.4, 0xffffff, 0, 1.25, L2 - 0.75).rotateX(0));   // glacis
+    paint.push(B(3.3, 0.12, 6.9, 0xffffff, 0, 1.55, -0.05));                 // track guards
+    for (const s of [-1, 1]) {
+      trim.push(B(0.62, 1.0, 7.1, 0x23251f, s * 1.45, 0.55, 0));             // tracks
+      trim.push(B(0.5, 0.35, 0.8, 0x3a3d33, s * 1.1, 1.75, -L2 + 0.9));       // stowage boxes
+    }
+    trim.push(B(2.0, 0.3, 0.2, 0x23251f, 0, 1.2, -L2 + 0.05));               // rear plate
+    lights.push(B(0.2, 0.12, 0.06, 0xfff2c0, 1.2, 1.35, L2 + 0.02)); lights.push(B(0.2, 0.12, 0.06, 0xfff2c0, -1.2, 1.35, L2 + 0.02));
+    res.wheelPos = []; for (const s of [-1, 1]) for (let k = 0; k < 6; k++) res.wheelPos.push([s * 1.48, 0.45, -2.7 + k * 1.08]);
+    res.wheelR = 0.42; res.wheelW = 0.66;
   } else if (T.boat) {
     const jet = type === 'jetski', L2 = T.L / 2, hw = T.W / 2;
     const bow = (r, l, y, z) => { const g = new THREE.CylinderGeometry(0.1, r, l, 4).rotateX(Math.PI / 2); g.scale(1, 0.5, 1); g.translate(0, y, z); return vcol(g, 0xffffff); };
@@ -4846,6 +5056,18 @@ function buildSpecialVehicle(m, T, type, color) {
     for (const [x, y, z] of parts.wheelPos) { const w = new THREE.Mesh(g, WHEEL_MAT); w.rotation.order = 'YXZ'; w.position.set(x, y, z); m.body.add(w); m.wheels.push(w); }
   }
   const bladeMat = TRIM_MAT;
+  if (T.tank) {
+    // the turret turns on its own (towards where the driver aims)
+    m.turret = new THREE.Group(); m.turret.position.set(0, 1.61, -0.35);
+    const P = (g, c, x, y, z) => { g.translate(x, y, z); return vcol(g, c); };
+    const tp = mergeV([P(new THREE.BoxGeometry(2.5, 0.85, 3.3), 0xffffff, 0, 0.42, 0), P(new THREE.BoxGeometry(2.1, 0.5, 0.9), 0xffffff, 0, 0.35, 1.9)]);
+    const tm = new THREE.Mesh(tp, paintMat(color)); tm.castShadow = true; m.turret.add(tm);
+    const tt = mergeV([P(new THREE.CylinderGeometry(0.13, 0.15, 4.6, 12).rotateX(Math.PI / 2), 0x2a2c26, 0, 0.45, 4.3), P(new THREE.CylinderGeometry(0.2, 0.2, 0.5, 12).rotateX(Math.PI / 2), 0x2a2c26, 0, 0.45, 6.5),
+      P(new THREE.CylinderGeometry(0.38, 0.42, 0.35, 14), 0x3a3d33, 0.6, 1.0, -0.4), P(new THREE.BoxGeometry(0.06, 1.0, 0.06), 0x2a2c26, -0.9, 1.3, -1.2)]);
+    const bm = new THREE.Mesh(tt, TRIM_MAT); bm.castShadow = true; m.turret.add(bm);
+    m.muzzle = new THREE.Object3D(); m.muzzle.position.set(0, 0.45, 6.8); m.turret.add(m.muzzle);
+    m.body.add(m.turret);
+  }
   if (T.air === 'heli') {
     m.rotor = new THREE.Group(); m.rotor.position.set(0, 3.05, 0.25);
     const bl = mergeV([vcol(new THREE.BoxGeometry(11, 0.05, 0.3), 0x2a2c31), vcol(new THREE.BoxGeometry(0.3, 0.05, 11), 0x2a2c31), vcol(new THREE.CylinderGeometry(0.25, 0.25, 0.2, 10), 0x55585e)]);
@@ -5157,7 +5379,7 @@ function buildCars() {
   for (const s of PARK_SPOTS) {
     if (rng() > 0.85 && !s.type) continue;
     const t = s.type || (rng() < 0.24 ? BIKE_POOL[Math.floor(rng() * BIKE_POOL.length)] : pickType());
-    mkCar({ type: t, color: s.color || pickColor(t), kind: 'parked', home: { x: s.x, z: s.z, yaw: s.yaw, y: s.y } });
+    mkCar({ type: t, color: s.color || pickColor(t), kind: 'parked', home: { x: s.x, z: s.z, yaw: s.yaw, y: s.y }, army: !!s.army });
   }
 }
 function carHalf(c) { return c.model.T; }
@@ -5636,7 +5858,7 @@ class Remote {
       FX.tracer(ox, oy, oz, hx, hy, hz); FX.flash(ox, oy, oz); AUDIO.shot(ox, oy, oz, false, num(e[8], 3));
       FX.burst(ty === 1 ? 'blood' : ty === 2 ? 'spark' : 'dust', hx, hy, hz, 0, 1, 0, ty === 1 ? 8 : 6);
     });
-    this.seqList(p.hk, 1, 'lastHit', e => { if (e[0] !== NET.me) return; if (typeof e[3] === 'string' && /^m[0-2]$/.test(e[3])) { mafiaRemoteHit(+e[3][1], clamp(num(e[2]), 0, 100), this.name); return; } applyDamage(clamp(num(e[2]), 0, 100), this.peer, e[3] === 'c' ? 'car' : 'gun'); });
+    this.seqList(p.hk, 1, 'lastHit', e => { if (e[0] !== NET.me) return; if (typeof e[3] === 'string' && /^m[0-9]$/.test(e[3])) { mafiaRemoteHit(+e[3][1], clamp(num(e[2]), 0, 100), this.name); return; } if (typeof e[3] === 'string' && /^s[0-9]$/.test(e[3])) { armyRemoteHit(+e[3][1], clamp(num(e[2]), 0, 100), this.name); return; } applyDamage(clamp(num(e[2]), 0, 100), this.peer, e[3] === 'c' ? 'car' : 'gun'); });
     // someone robs me
     this.seqList(p.rb, 1, 'lastRb', e => { if (e[0] === NET.me) beRobbed(this, num(e[1])); });
     // my robbery of them paid out
@@ -5673,6 +5895,7 @@ class Remote {
     this._dt = dt;
     renderRemotePolice(this, dt);
     renderRemoteMafia(this, dt);
+    renderRemoteArmy(this, dt);
     renderRemotePcar(this, dt);
     if (!this.interp()) return;
     const d = this.d;
@@ -5698,6 +5921,7 @@ class Remote {
         const T = car.model.T;
         car.model.pose(cs[0], cs[1], cs[2], cs[3], cs[4], cs[5]); car.model.spin(T.air ? 0 : cs[6] * dt, cs[7] * 0.5);
         if (T.air) { car.model.rpm = 1; car.model.tickRotor(dt); }
+        if (T.tank) poseRemoteTurret(car, cs);
         if (T.bike) { const lean = -clamp(cs[6] * cs[7] * 0.035, -0.7, 0.7); car.model.roll(lean, 0); hum.root.visible = !this.dead; poseRider(hum, cs[0], cs[1], cs[2], cs[3], cs[4], lean, T); hum.update(dt, { speed: 0, anim: T.stand ? 'idle' : 'drive' }); }
         car.model.setVisible(true); if (car.model.driver) car.model.driver.visible = false;
         if (car.init === false) car.init = true;
@@ -5718,6 +5942,7 @@ class Remote {
     if (this.tag) { scene.remove(this.tag); this.tag.material.map.dispose(); this.tag.material.dispose(); }
     if (this.d.car != null && CARS[this.d.car]) { const c = CARS[this.d.car]; c.claim = null; c.dirty = true; }
     disposeRemoteMafia(this);
+    disposeRemoteArmy(this);
     for (const c of this.pol.cars) scene.remove(c.model.group);
     for (const c of this.pol.cops) scene.remove(c.hum.root);
     if (this.pcar) scene.remove(this.pcar.model.group);
@@ -5770,7 +5995,13 @@ function reconcileNet() {
 // ---------- damage / death / arrest ----------
 function applyDamage(dmg, from, kind) {
   if (ME.dead || ME.busted || dmg <= 0) return;
-  if (CARSIM && (kind === 'gun' || kind === 'cop')) { CARSIM.hp = Math.max(0, CARSIM.hp - carDmg(CARSIM, dmg * 0.7)); if (kind === 'gun') dmg *= 0.55; }
+  if (CARSIM && CARSIM.T.armor && kind !== 'fall') {
+    // a tank: bullets only scratch it, explosions hurt it; you are safe inside until it breaks
+    const k = kind === 'blast' || kind === 'army' && dmg > 20 ? 0.35 : 0.05;
+    CARSIM.hp = Math.max(0, CARSIM.hp - dmg * k); if (CARSIM.hp > 0) return;
+    UI.feed('Je tank is kapot!', 'k'); exitCar(true); dmg *= 0.5;
+  }
+  if (CARSIM && (kind === 'gun' || kind === 'cop' || kind === 'army')) { CARSIM.hp = Math.max(0, CARSIM.hp - carDmg(CARSIM, dmg * 0.7)); if (kind === 'gun') dmg *= 0.55; }
   ME.hp -= dmg; ME.lastDmg = gameNow(); UI.hurt(); AUDIO.hurt();
   FX.burst('blood', ME.x, ME.y + 1.2, ME.z, 0, 0, 0, 10);
   if (ME.hp <= 0) die(from, kind);
@@ -5783,7 +6014,7 @@ function die(killer, kind) {
   const kn = ME.killedBy ? (REMOTE.get(ME.killedBy) || {}).name || 'iemand' : '';
   const fee = kind === 'mafia' ? 0 : Math.round(Math.min(ME.cash * 0.1, 2500));
   if (kind === 'mafia') mafiaWon();
-  if (kind === 'mafia') UI.banner('Te laat!', 'De maffia heeft je gepakt', 'lose', 5000); else UI.banner('Uitgeschakeld', kn ? `${kn} heeft je neergeschoten` : kind === 'cop' ? 'De politie heeft je neergeschoten' : 'Je bent neergegaan', 'lose', 4000);
+  if (kind === 'mafia') UI.banner('Te laat!', 'De maffia heeft je gepakt', 'lose', 5000); else UI.banner('Uitgeschakeld', kn ? `${kn} heeft je neergeschoten` : kind === 'cop' ? 'De politie heeft je neergeschoten' : kind === 'army' ? 'Het leger heeft je uitgeschakeld' : kind === 'blast' ? 'Opgeblazen!' : 'Je bent neergegaan', 'lose', 4000);
   if (fee > 0) setTimeout(() => giveCash(-fee, 'Ziekenhuisrekening'), 1500);
   GAME.respawnAt = gameNow() + 5500; GAME.respawnKind = 'hospital';
   AUDIO.stinger('lose');
@@ -5825,10 +6056,10 @@ function sortedPlayers() { return [NET.me, ...[...REMOTE.keys()].filter(k => REM
 function buildPresence() {
   const s = [r2(ME.x), r2(ME.y), r2(ME.z), r3(ME.yaw), ANIMS.indexOf(ME.anim), r2(CAM.pitch), ME.aim ? 1 : 0, ME.busted ? 1 : 0];
   const p = { v: 2, n: GAME.name, av: SETTINGS.avatar || null, jt: GAME.joinTime, ts: Math.round(gameNow()), s, c: ME.carId, cs: null, ct: ME.ct, hp: Math.round(ME.hp), dd: ME.dead ? 1 : 0, kb: ME.killedBy, sh: ME.shots, hk: ME.hits, mv: [...MY_MV.values()], kp: ME.kp,
-    wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), ma: mafiaPresenceCrew(), rd: ridePresence(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
-  if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y), r2(c.z), r3(c.yaw), r3(c.pitch), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; }
+    wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), ma: mafiaPresenceCrew(), rd: ridePresence(), ar: armyPresence(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
+  if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y), r2(c.z), r3(c.yaw), r3(c.pitch), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; if (c.T.tank && c.car.model.turret) p.cs.push(r3(c.car.model.turret.rotation.y)); }
   if (GAME.isHost) p.now = Math.round(gameNow());
-  if (JSON.stringify(p).length > 3600) { p.mv = p.mv.slice(-5); p.kp = p.kp.slice(-4); p.sh = p.sh.slice(-3); p.pu = p.pu.slice(0, 8); p.rs = p.rs.slice(-3); }
+  if (JSON.stringify(p).length > 3600) { p.mv = p.mv.slice(-5); p.kp = p.kp.slice(-4); p.sh = p.sh.slice(-3); p.pu = p.pu.slice(0, 8); p.rs = p.rs.slice(-3); if (p.ar) p.ar = p.ar.slice(0, 6); }
   return p;
 }
 
@@ -5860,7 +6091,9 @@ function nearestCar() {
   return best;
 }
 function enterCar(c) {
+  if (mafiaBlocksCars()) { UI.feed('De maffia laat je niet instappen!', 'k'); return; }
   const st = c.st, T = c.model.T;
+  if (c.army) stealFromArmy(T.name.toLowerCase());
   if (c.kind === 'traffic' && !c.stolen && !c.mv) {
     c.stolen = true; spawnFleer(st.x + Math.cos(st.yaw) * (T.W / 2 + 0.6), st.z - Math.sin(st.yaw) * (T.W / 2 + 0.6), st.yaw + Math.PI / 2);
     UI.feed('Auto gestolen!', '');
@@ -6107,6 +6340,7 @@ function updateOnFoot(dt) {
     pushFromBox(p, 0.4, st, c.model.T);
   }
   if (PCAR && !PCAR.mine) pushFromBox(p, 0.4, PCAR.st, PCAR.model.T);
+  for (const b of mafiaBlockers()) pushFromBox(p, 0.4, b, b.T);
   for (const r of REMOTE.values()) if (r.pcar && r.pcar.init && r.d.car !== -1 && Math.abs(r.pcar.st.y - ME.y) < 2.2) pushFromBox(p, 0.4, r.pcar.st, r.pcar.model.T);
   for (const u of POL.units) { const st = u.sim, dx = st.x - p.x, dz = st.z - p.z; if (dx * dx + dz * dz > 49 || Math.abs(st.y - ME.y) > 2.2) continue; if (pushFromBox(p, 0.4, st, st.T) && Math.abs(st.vF) > 7 && now - (u.lastBump || 0) > 1500) { u.lastBump = now; applyDamage(Math.abs(st.vF) * 2.2, null, 'cop'); } }
   for (const r of REMOTE.values()) { if (r.d.car != null || !r.d.ok || r.dead || r.rideOf()) continue; const dx = p.x - r.d.x, dz = p.z - r.d.z, d = Math.hypot(dx, dz); if (d < 0.75 && d > 1e-4 && Math.abs(r.d.y - ME.y) < 1.5) { p.x = r.d.x + dx / d * 0.75; p.z = r.d.z + dz / d * 0.75; } }
@@ -6136,7 +6370,8 @@ function updateOnFoot(dt) {
   ME.anim = ME.dead ? 'dead' : ME.swim ? 'swim' : !ME.onGround ? 'air' : ME.speed > 5.5 ? 'run' : ME.speed > 0.35 ? 'walk' : 'idle';
   if (ME.onGround && !ME.swim && ME.speed > 0.5) { ME.stepAcc += ME.speed * dt; if (ME.stepAcc > (ME.speed > 5.5 ? 1.9 : 1.35)) { ME.stepAcc = 0; AUDIO.step(ME.speed > 5.5 ? 0.12 : 0.06); } }
   // interact
-  if (INPUT.pressed.KeyF && !frozen && !ROB.kind) {
+  if (INPUT.pressed.KeyF && !frozen && !ROB.kind && mafiaBlocksCars()) { if (nearestCar() || RIDE.cand) UI.feed('De maffia laat je niet instappen!', 'k'); }
+  else if (INPUT.pressed.KeyF && !frozen && !ROB.kind) {
     const c = nearestCar(), rc = RIDE.cand;
     if (rc && (!c || rc.d < boxDist(ME.x, ME.z, c.st, c.model.T))) enterRide(rc); else if (c) enterCar(c);
   }
@@ -6177,6 +6412,8 @@ function castShot(o, d, minT, maxT) {
   for (const m of MUG.list) { if (!m.on || m.state === 'dead') continue; human(m.x, m.y, m.z, 'mugger', m); }
   if (MAFIA.hunt) for (const m of MAFIA.crew) { if (m.dead || !m.hum.root.visible) continue; human(m.x, m.y, m.z, 'mafia', m); }
   for (const r of REMOTE.values()) if (r.maf) for (const m of r.maf) { if (m.dead || !m.hum.root.visible) continue; human(m.x, m.y, m.z, 'rmafia', m); }
+  for (const s of ARMY.soldiers) { if (s.dead || !s.hum.root.visible) continue; human(s.x, s.y, s.z, 'soldier', s); }
+  for (const r of REMOTE.values()) if (r.army) for (const s of r.army) { if (s.dead || !s.hum.root.visible) continue; human(s.x, s.y, s.z, 'rsoldier', s); }
   for (const r of HOTEL.rooms) { if (!r.alive || !r.hum.root.visible) continue; human(r.gx, r.y, r.gz, 'guest', r); }
   for (const cop of POL.cops) { if (cop.state !== 'out' || cop.dead) continue; human(cop.x, cop.y, cop.z, 'cop', cop); }
   for (const u of POL.units) { const s = u.sim; if ((s.x - o.x) ** 2 + (s.z - o.z) ** 2 > (maxT + 5) ** 2) continue; tryT(rayCarBox(o, d, s.x, s.y, s.z, s.yaw, s.T), 'polcar', u); }
@@ -6209,6 +6446,10 @@ function fire() {
   const o = camera.position;
   _c.set(ME.x, ME.y + 1.4, ME.z).sub(o);
   const minT = Math.max(0, _c.dot(_b));
+  if (W.rocket) {
+    const hit = castShot(o, _b, minT, W.range), P = { x: o.x + _b.x * hit.t, y: o.y + _b.y * hit.t, z: o.z + _b.z * hit.t };
+    fireRocket(mz, P); FX.flash(mz.x, mz.y, mz.z); AUDIO.shot(mz.x, mz.y, mz.z, true, W.idx); ensureWanted(1); return;
+  }
   const tally = new Map();
   let anyHead = false, sent = 0;
   for (let k = 0; k < W.pellets; k++) {
@@ -6219,7 +6460,7 @@ function fire() {
     let kind = hit.kind;
     if (L > 0.5) { md.multiplyScalar(1 / L); const blk = rayWorld(mz.x, mz.y, mz.z, md.x, md.y, md.z, L - 0.25); if (blk) { P.set(blk.x, blk.y, blk.z); kind = 'wall'; } }
     let ty = 0;
-    if (kind === 'player' || kind === 'ped' || kind === 'keeper' || kind === 'cop' || kind === 'mugger' || kind === 'guest' || kind === 'mafia' || kind === 'rmafia') ty = 1; else if (kind === 'car' || kind === 'pcar' || kind === 'polcar' || kind === 'rpcar') ty = 2;
+    if (kind === 'player' || kind === 'ped' || kind === 'keeper' || kind === 'cop' || kind === 'mugger' || kind === 'guest' || kind === 'mafia' || kind === 'rmafia' || kind === 'soldier' || kind === 'rsoldier') ty = 1; else if (kind === 'car' || kind === 'pcar' || kind === 'polcar' || kind === 'rpcar') ty = 2;
     if (k < 4) FX.tracer(mz.x, mz.y, mz.z, P.x, P.y, P.z);
     if (kind) FX.burst(ty === 1 ? 'blood' : ty === 2 ? 'spark' : 'dust', P.x, P.y, P.z, -_dir.x, -_dir.y, -_dir.z, ty === 1 ? 8 : 5);
     if (sent < 3) { pushShot(mz.x, mz.y, mz.z, P.x, P.y, P.z, ty, W.idx); sent++; }
@@ -6231,7 +6472,7 @@ function fire() {
   FX.flash(mz.x, mz.y, mz.z); AUDIO.shot(mz.x, mz.y, mz.z, true, W.idx);
   CAM.pitch = clamp(CAM.pitch + (W.id === 'sniper' ? 0.03 : W.id === 'shotgun' ? 0.025 : 0.0045), -1.25, 0.95); CAM.shake = Math.max(CAM.shake, W.id === 'shotgun' ? 0.1 : 0.04);
   // shooting a night mugger or the mafia is self-defence: no star for that
-  if (!(tally.size > 0 && [...tally.values()].every(e => e.kind === 'mugger' || e.kind === 'mafia' || e.kind === 'rmafia'))) ensureWanted(1);
+  if (!(tally.size > 0 && [...tally.values()].every(e => e.kind === 'mugger' || e.kind === 'mafia' || e.kind === 'rmafia' || e.kind === 'soldier' || e.kind === 'rsoldier'))) ensureWanted(1);
   let marked = false;
   for (const e of tally.values()) {
     const dmg = Math.min(e.dmg, 200);
@@ -6248,6 +6489,8 @@ function fire() {
     else if (e.kind === 'mafia') { hurtMafia(e.ref, dmg, null); marked = true; }
     else if (e.kind === 'rmafia') { ME.hits.push([e.ref.r.peer, ++ME.hitSeq, Math.round(Math.min(100, dmg)), 'm' + e.ref.i]); if (ME.hits.length > 6) ME.hits.shift(); marked = true; }
     else if (e.kind === 'guest') { hitGuest(e.ref, dmg); marked = true; }
+    else if (e.kind === 'soldier') { hurtSoldier(e.ref, dmg, null); marked = true; }
+    else if (e.kind === 'rsoldier') { ME.hits.push([e.ref.r.peer, ++ME.hitSeq, Math.round(Math.min(100, dmg)), 's' + e.ref.i]); if (ME.hits.length > 6) ME.hits.shift(); marked = true; }
   }
   if (marked) { UI.hitmark(anyHead); AUDIO.hit(); }
 }
@@ -6732,18 +6975,29 @@ function hotelHas(p) { const S = HOTEL.st; return !!(S && p && p.x > S.X0 && p.x
 
 // ======================= ROBBERIES (aim + hold E) =======================
 const ROB = { kind: null, ref: null, t: 0, dur: 1, lost: 0, cand: null };
-const ROB_RANGE = { ped: 9, keeper: 12, player: 9 };
+const ROB_RANGE = { ped: 9, keeper: 12, player: 9, house: 3 };
+// houses in Puerto Luna: stand at the front door and hold E to break in (8 s, the alarm goes off: 2 stars)
+const HOUSE_COOLDOWN = 6 * 60000;
+function houseReady(h, now) { return now - h.robbedAt > HOUSE_COOLDOWN; }
+function houseNear() {
+  if (CARSIM || ME.ride || ME.dead || ME.busted || ME.sit) return null;
+  let best = null, bd = 2.6;
+  for (const h of HOUSES) { const d = Math.hypot(h.x - ME.x, h.z - ME.z); if (d < bd && Math.abs(h.y - ME.y) < 2) { bd = d; best = h; } }
+  return best;
+}
 
 function robPos(kind, ref) {
   if (kind === 'ped') return ref.st;
   if (kind === 'keeper') return ref.keeper;
   if (kind === 'player') return ref.d;
+  if (kind === 'house') return ref;
   return null;
 }
 function robValid(kind, ref) {
   if (kind === 'ped') return ref.hum && ref.hum.root.visible && !ref.st.dead && !ref.st.gone;
   if (kind === 'keeper') return !ref.dead;
   if (kind === 'player') return REMOTE.get(ref.peer) === ref && ref.d.ok && !ref.dead && ref.d.car == null;
+  if (kind === 'house') return houseReady(ref, gameNow()) || ROB.ref === ref;
   return false;
 }
 function aimTarget() {
@@ -6766,6 +7020,10 @@ function startRob(t, now) {
     ME.rs.push([ref.id, Math.round(now), 0]); if (ME.rs.length > 8) ME.rs.shift();
     ensureWanted(ref.stars); UI.feed(`Overval op ${ref.name}! Het alarm gaat af`, 'k');
   } else if (kind === 'player') { dur = 2.2; UI.feed(`Je overvalt ${ref.name}…`, 'k'); }
+  else if (kind === 'house') {
+    if (!houseReady(ref, now)) { UI.feed(`Deze woning is net leeggehaald. Weer mogelijk over ${mmss(HOUSE_COOLDOWN - (now - ref.robbedAt))}`, ''); return; }
+    dur = ref.big ? 9 : 7; ensureWanted(2); UI.feed(`Inbraak in ${ref.name}! Het alarm gaat af`, 'k'); AUDIO.tone(880, 0.4, 'square', 0.06);
+  }
   Object.assign(ROB, { kind, ref, t: 0, dur, lost: 0 });
 }
 function finishRob(now) {
@@ -6782,6 +7040,13 @@ function finishRob(now) {
     FX.burst('cash', ref.keeper.x, ref.keeper.y + 1.3, ref.keeper.z, 0, 1, 0, 24); AUDIO.cash();
     giveCash(amt, ref.name); ME.robs++; questEvent('rob_shop', ref);
     UI.banner('Kassa leeg!', `+${fmtCash(amt)} · Maak dat je wegkomt`, 'win', 2600);
+  } else if (kind === 'house') {
+    const amt = Math.round((ref.big ? 900 + Math.random() * 2600 : 500 + Math.random() * 1500) / 10) * 10;
+    ref.robbedAt = now;
+    FX.burst('cash', ref.x, ref.y + 1.3, ref.z, 0, 1, 0, 24); AUDIO.cash();
+    giveCash(amt, `Inbraak ${ref.name}`); ME.robs++;
+    UI.banner('Woning leeggehaald!', `+${fmtCash(amt)} · Wegwezen, de politie komt eraan`, 'win', 2800);
+    ensureWanted(ref.big ? 3 : 2);
   } else if (kind === 'player') {
     ME.rb.push([ref.peer, ++ME.rbSeq]); if (ME.rb.length > 6) ME.rb.shift();
     ensureWanted(1);
@@ -6798,7 +7063,9 @@ function updateRob(dt) {
     else { ROB.lost += dt; if (ROB.lost > 0.4) { ROB.kind = null; ROB.ref = null; UI.feed('Overval afgebroken', ''); } }
     return;
   }
-  const t = aimTarget(); if (!t) return;
+  let t = aimTarget();
+  if (!t) { const h = houseNear(); if (h) t = { kind: 'house', ref: h }; }
+  if (!t) return;
   ROB.cand = t;
   if (t.kind === 'ped') t.ref.heldAt = performance.now();
   if (INPUT.pressed.KeyE) startRob(t, now);
@@ -8050,16 +8317,17 @@ function updatePhone() {
 
 // ======================= THE MAFIA (secret button at the lighthouse) =======================
 // At the lighthouse stands a pillar with a red button. Enter the secret code and you can send the
-// mafia after another player on your server. The mafia hunts them down, steals 5000 and takes them out.
+// mafia after another player on your server. Seven mafia men block the road, pull the victim out of any car
+// and shoot to kill. Survive (beat all seven, or hold out until they give up) and you get 5000; go down and you lose 5000.
 // The order travels in the presence packet as mf: [targetPeer, orderId]; the victim's own game runs the hunt.
 const MAFIA_CODE = '1F56MH', CAR_CODE = '1F67MH', SECRET_KMH = 210, MAFIA_STEAL = 5000, MAFIA_COOLDOWN = 60000, MAFIA_ORDER_MS = 20000;
-const MAFIA = { btn: null, unlocked: false, order: null, readyAt: 0, seen: new Map(), crew: [], hunt: null, msg: '' };
+const MAFIA = { btn: null, unlocked: false, order: null, readyAt: 0, seen: new Map(), crew: [], hunt: null, msg: '', block: [] };
 try { MAFIA.unlocked = localStorage.getItem('lbt_mafia') === '1'; } catch (e) { }
 // the secret supercar (code 1F67MH): a supercar body with a hard top speed of 210 km/h,
 // endless fuel and it can't be damaged
 CAR_TYPES.secret = Object.assign({}, CAR_TYPES.super, { max: 120, vmax: SECRET_KMH / 3.6, acc: 24, invuln: true, infFuel: true, name: 'Geheime supercar' });
 const SECRET_COLOR = 0xffc531;
-const OUTFIT_MAFIA = [0xf1c9a5, 0xc68863, 0xe0ac83].map((skin, k) => ({ skin, hair: 0x111214, shirt: 0x15161a, pants: 0x15161a, shoes: 0x0b0b0b, shorts: false, tank: false, long: false, sleeves: true, bald: k === 2, cap: k === 0 ? 0x15161a : undefined }));
+const OUTFIT_MAFIA = [0xf1c9a5, 0xc68863, 0xe0ac83, 0x8d5a3b, 0xf1c9a5, 0xc68863, 0xe0ac83].map((skin, k) => ({ skin, hair: 0x111214, shirt: 0x15161a, pants: 0x15161a, shoes: 0x0b0b0b, shorts: false, tank: false, long: false, sleeves: true, bald: k === 2 || k === 5, cap: k === 0 || k === 4 ? 0x15161a : undefined }));
 
 function buildMafiaButton() {
   const L = PLACES.light; if (!L) return;
@@ -8129,7 +8397,7 @@ function renderMafia(list, T) {
   setTimeout(() => inp.focus(), 30);
   if (!MAFIA.unlocked) return;
   const h = document.createElement('p'); h.className = 'small'; h.style.marginTop = '10px';
-  h.innerHTML = `<b>De maffia</b> · kies een speler. Drie maffiamannen gaan de strijd met hem aan. Wint de maffia, dan steelt ze ${fmtCash(MAFIA_STEAL)}.`;
+  h.innerHTML = `<b>De maffia</b> · kies een speler. Zeven maffiamannen blokkeren de weg en trekken hem uit zijn auto. Gaat hij neer, dan verliest hij ${fmtCash(MAFIA_STEAL)}; overleeft hij het, dan krijgt hij ${fmtCash(MAFIA_REWARD)}.`;
   list.appendChild(h);
   const now = gameNow(), wait = MAFIA.readyAt - now;
   const players = [...REMOTE.values()].filter(r => r.pres);
@@ -8151,40 +8419,78 @@ function mafiaPresence() { const o = MAFIA.order; return o && gameNow() < o.unti
 // ---------- the battle (runs in the victim's game, shared with everyone through presence) ----------
 // The crew shoots at you from a distance. Shoot back (friends can help): 80 hp each. Take all three out and you win;
 // go down and they take your money.
-const MAFIA_HP = 80, MAFIA_DMG = 8, MAFIA_HIT = 0.35, MAFIA_RANGE = 32, MAFIA_HUNT_MS = 150000, MAFIA_REWARD = 1000;
+// very hard: seven of them, tougher and better shots than before
+const MAFIA_N = 7, MAFIA_HP = 130, MAFIA_DMG = 7, MAFIA_HIT = 0.34, MAFIA_RANGE = 45, MAFIA_HUNT_MS = 120000, MAFIA_REWARD = 5000;
 const _mfA = new THREE.Vector3();
 function mafiaPos() { return CARSIM ? { x: CARSIM.x, y: CARSIM.y, z: CARSIM.z } : { x: ME.x, y: ME.y, z: ME.z }; }
 function placeCrew(dist, onlyAlive) {
   const P = mafiaPos();
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < MAFIA_N; k++) {
     let m = MAFIA.crew[k];
     if (!m) { m = { hum: new Humanoid(OUTFIT_MAFIA[k], { gun: true }) }; m.hum.setTag('MAFFIA', '#ff3b3b'); scene.add(m.hum.root); MAFIA.crew[k] = m; }
     if (onlyAlive && m.dead) continue;
     let x = P.x, z = P.z, y = P.y;
     for (let t = 0; t < 20; t++) {
-      const a = CAM.yaw + Math.PI + (k - 1) * 0.5 + (Math.random() - 0.5) * 0.8, d = dist + Math.random() * 4;
+      // they come from all sides
+      const a = CAM.yaw + (k / MAFIA_N) * TAU + (Math.random() - 0.5) * 0.6, d = dist + Math.random() * 8;
       const px = P.x + Math.sin(a) * d, pz = P.z + Math.cos(a) * d, gy = groundAt(px, pz);
       if (gy < 0.3 || Math.abs(gy - P.y) > 8) continue;
       x = px; z = pz; y = gy; break;
     }
     Object.assign(m, { x, y, z, yaw: Math.atan2(P.x - x, P.z - z) });
-    if (!onlyAlive) Object.assign(m, { hp: MAFIA_HP, dead: false, fireT: 1.5 + Math.random() * 1.5, side: (k - 1) * 0.9, aim: false });
+    if (!onlyAlive) Object.assign(m, { hp: MAFIA_HP, dead: false, fireT: 2.2 + Math.random() * 2, side: ((k % 3) - 1) * 0.9 || 0.5, aim: false });
     m.hum.root.visible = true;
   }
 }
 function startMafiaHunt(from) {
   if (MAFIA.hunt && MAFIA.hunt.state === 'hunt') return;
+  // they pull you out of your car (or off the seat you ride on)
+  const yanked = !!(CARSIM || ME.ride);
+  if (CARSIM) exitCar(true);
+  if (ME.ride) exitRide(true);
   MAFIA.hunt = { from, t: 0, state: 'hunt', doneT: 0, res: 0 };
-  placeCrew(34);
-  UI.banner('De maffia!', `${from} heeft de maffia op je afgestuurd · vecht terug!`, 'lose', 3200);
-  UI.feed('⚠ De maffia komt eraan: schiet ze neer of ren!', 'k'); AUDIO.tone(90, 0.8, 'sawtooth', 0.07);
+  placeCrew(30);
+  buildRoadblock();
+  UI.banner('De maffia!', `${from} heeft de maffia op je afgestuurd${yanked ? ' · ze rukken je uit je auto!' : ''}`, 'lose', 3600);
+  UI.feed('⚠ Zeven maffiamannen blokkeren de weg. Je kunt niet meer in een auto stappen. Overleef het!', 'k'); AUDIO.tone(90, 0.8, 'sawtooth', 0.07);
+}
+// the road is blocked: black cars across the nearest road (they stay until the hunt is over)
+function buildRoadblock() {
+  clearRoadblock();
+  const P = mafiaPos(), rn = roadNearest(P.x, P.z, 60);
+  let x = P.x, z = P.z, dir = CAM.yaw;
+  if (rn && rn.seg) { const s = rn.seg, ex = s.bx - s.ax, ez = s.bz - s.az; dir = Math.atan2(ex, ez); x = s.ax + ex * rn.t; z = s.az + ez * rn.t; }
+  else { const nx = Math.round((P.x - RX[0]) / CITY.P), nz = Math.round((P.z - RZ[0]) / CITY.P); if (inCityRect(P.x, P.z, 10)) { const gx = RX[clamp(nx, 0, CITY.bx)], gz = RZ[clamp(nz, 0, CITY.bz)]; if (Math.abs(gx - P.x) < Math.abs(gz - P.z)) { x = gx; dir = 0; } else { z = gz; dir = Math.PI / 2; } } }
+  // two blocks, one on each side of you, about 18 m away along the road
+  for (const side of [-1, 1]) {
+    const cx = x + Math.sin(dir) * 18 * side, cz = z + Math.cos(dir) * 18 * side;
+    for (let k = -1; k <= 1; k += 2) {
+      const T = CAR_TYPES.suv, ox = Math.cos(dir) * k * 2.6, oz = -Math.sin(dir) * k * 2.6;
+      const b = { x: cx + ox, z: cz + oz, y: groundAt(cx + ox, cz + oz), yaw: dir + Math.PI / 2 + k * 0.25, T, model: new CarModel('suv', 0x111214, false) };
+      b.model.pose(b.x, b.y, b.z, b.yaw, 0, 0); MAFIA.block.push(b);
+    }
+  }
+}
+function clearRoadblock() { for (const b of MAFIA.block) scene.remove(b.model.group); MAFIA.block = []; }
+function mafiaBlockers() { return MAFIA.block; }
+function mafiaBlocksCars() { return !!(MAFIA.hunt && MAFIA.hunt.state === 'hunt'); }
+function mafiaInfo() {
+  const h = MAFIA.hunt; if (!h) return '';
+  const left = MAFIA.crew.filter(m => !m.dead).length, t = Math.max(0, Math.ceil(MAFIA_HUNT_MS / 1000 - h.t));
+  return `De maffia! Nog ${left} maffiamannen · overleef nog ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 }
 function endHunt(res) { const h = MAFIA.hunt; if (!h || h.state !== 'hunt') return; h.state = 'leave'; h.doneT = 0; h.res = res; for (const m of MAFIA.crew) m.aim = false; }
+// you survived: all seven down, or they gave up
+function mafiaSurvived(how) {
+  endHunt(1);
+  giveCash(MAFIA_REWARD, 'Maffia overleefd');
+  UI.banner('Overleefd!', `${how} · +${fmtCash(MAFIA_REWARD)}`, 'win', 4500); AUDIO.stinger && AUDIO.stinger('win');
+}
 // called from die(): the mafia got you
 function mafiaWon() {
   if (!MAFIA.hunt || MAFIA.hunt.state !== 'hunt') return;
   const amt = Math.min(ME.cash, MAFIA_STEAL);
-  if (amt > 0) setTimeout(() => giveCash(-amt, 'Gestolen door de maffia'), 600);
+  if (amt > 0) setTimeout(() => giveCash(-amt, 'De maffia heeft je gepakt'), 600);
   endHunt(2);
 }
 function hurtMafia(m, dmg, byName) {
@@ -8194,11 +8500,7 @@ function hurtMafia(m, dmg, byName) {
   m.dead = true; m.aim = false;
   const left = MAFIA.crew.filter(q => !q.dead).length;
   UI.feed(`${byName ? byName + ' schakelde' : 'Je schakelde'} een maffiaman uit${left ? ` · nog ${left}` : ''}`, 'm');
-  if (!left) {
-    endHunt(1);
-    giveCash(MAFIA_REWARD, 'Maffia verslagen');
-    UI.banner('Gewonnen!', 'Je hebt de maffia verslagen', 'win', 4000); AUDIO.stinger && AUDIO.stinger('win');
-  }
+  if (!left) mafiaSurvived('Je hebt alle zeven maffiamannen verslagen');
 }
 // a friend hit one of my mafia men (arrives as a hit with type 'm0'..'m2')
 function mafiaRemoteHit(idx, dmg, byName) { const m = MAFIA.crew[idx]; if (m) hurtMafia(m, dmg, byName); }
@@ -8217,7 +8519,7 @@ function mafiaFire(m, P, dist) {
 }
 function mafiaPresenceCrew() {
   const h = MAFIA.hunt; if (!h) return null;
-  return { r: h.res, c: MAFIA.crew.map(m => [r2(m.x), r2(m.y), r2(m.z), r3(m.yaw), m.dead ? 2 : m.moving ? 1 : 0, m.aim ? 1 : 0]) };
+  return { r: h.res, c: MAFIA.crew.map(m => [r2(m.x), r2(m.y), r2(m.z), r3(m.yaw), m.dead ? 2 : m.moving ? 1 : 0, m.aim ? 1 : 0]), b: MAFIA.block.map(b => [r2(b.x), r2(b.y), r2(b.z), r3(b.yaw)]) };
 }
 function updateMafia(dt) {
   // the secret supercar never breaks and never runs dry
@@ -8235,12 +8537,13 @@ function updateMafia(dt) {
   h.t += dt;
   const P = mafiaPos();
   if (h.state === 'hunt') {
-    if (ME.busted) endHunt(3);
-    else if (h.t * 1000 > MAFIA_HUNT_MS) { endHunt(3); UI.feed('De maffia heeft het opgegeven', 'm'); }
+    if (ME.busted) { endHunt(3); }
+    else if (h.t * 1000 > MAFIA_HUNT_MS) mafiaSurvived('De maffia heeft het opgegeven');
     // the mafia always finds you: far away and they turn up behind you again
     else if (MAFIA.crew.every(m => m.dead || Math.hypot(m.x - P.x, m.z - P.z) > 110)) placeCrew(34, true);
   } else {
     h.doneT += dt;
+    if (h.doneT > 3) clearRoadblock();
     if (h.doneT > (h.res === 1 ? 14 : 9)) { for (const m of MAFIA.crew) m.hum.root.visible = false; MAFIA.hunt = null; return; }
   }
   for (const m of MAFIA.crew) {
@@ -8252,11 +8555,11 @@ function updateMafia(dt) {
     if (h.state === 'hunt') {
       m.aim = d < MAFIA_RANGE;
       // close in to ~10 m, a little to the side of each other; keep moving when they can't see you
-      const want = m.blind ? 3 : 10;
-      if (d > want + 1.5) sp = d > 22 ? 8.2 : 4.2;
+      const want = m.blind ? 4 : 13;
+      if (d > want + 1.5) sp = d > 22 ? 7.6 : 4.0;
       else if (d < 5) sp = -3;
       m.fireT -= dt;
-      if (m.aim && m.fireT <= 0 && !ME.dead) { m.blind = !mafiaFire(m, P, d); m.fireT = m.blind ? 0.5 : 0.95 + Math.random() * 0.6; }
+      if (m.aim && m.fireT <= 0 && !ME.dead) { m.blind = !mafiaFire(m, P, d); m.fireT = m.blind ? 0.5 : 1.15 + Math.random() * 0.8; }
       const head = face + (sp > 0 && d < 24 ? m.side * 0.35 : 0);
       m.yaw = lerpA(m.yaw, face, Math.min(1, dt * 8));
       if (sp !== 0) {
@@ -8280,13 +8583,14 @@ function updateMafia(dt) {
 // ---------- other players' mafia battles (what everyone else sees) ----------
 const MAFIA_RES_TXT = { 1: n => `${n} heeft de maffia verslagen!`, 2: n => `De maffia heeft ${n} gepakt` };
 function renderRemoteMafia(r, dt) {
-  const ma = r.pres && r.pres.ma, list = ma && Array.isArray(ma.c) ? ma.c.slice(0, 3) : [];
+  renderRemoteBlock(r);
+  const ma = r.pres && r.pres.ma, list = ma && Array.isArray(ma.c) ? ma.c.slice(0, MAFIA_N) : [];
   if (!r.maf) r.maf = [];
   const res = ma ? num(ma.r) | 0 : 0;
   if (r.mafRes == null) r.mafRes = res;
   else if (res !== r.mafRes) { r.mafRes = res; if (MAFIA_RES_TXT[res]) UI.feed(MAFIA_RES_TXT[res](r.name), res === 1 ? 'm' : 'k'); }
   const k = Math.min(1, dt * 10);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < MAFIA_N; i++) {
     const e = list[i]; let o = r.maf[i];
     if (!e || !Array.isArray(e)) { if (o) { o.hum.root.visible = false; o.init = false; } continue; }
     if (!o) { o = r.maf[i] = { r, i, hum: new Humanoid(OUTFIT_MAFIA[i], { gun: true }), x: 0, y: 0, z: 0, yaw: 0, init: false, dead: false }; o.hum.setTag('MAFFIA', '#ff3b3b'); scene.add(o.hum.root); }
@@ -8299,7 +8603,17 @@ function renderRemoteMafia(r, dt) {
     o.hum.update(dt, { speed: e[4] === 1 ? 5 : 0, anim: o.dead ? 'dead' : 'walk', aim: !!e[5] });
   }
 }
-function disposeRemoteMafia(r) { if (r.maf) for (const o of r.maf) scene.remove(o.hum.root); r.maf = []; }
+function disposeRemoteMafia(r) { if (r.maf) for (const o of r.maf) scene.remove(o.hum.root); r.maf = []; if (r.mafB) for (const b of r.mafB) scene.remove(b.model.group); r.mafB = []; }
+// a friend's mafia roadblock
+function renderRemoteBlock(r) {
+  const ma = r.pres && r.pres.ma, list = ma && Array.isArray(ma.b) ? ma.b.slice(0, 4) : [];
+  if (!r.mafB) r.mafB = [];
+  while (r.mafB.length < list.length) r.mafB.push({ model: new CarModel('suv', 0x111214, false), T: CAR_TYPES.suv, x: 0, y: 0, z: 0, yaw: 0 });
+  r.mafB.forEach((b, i) => {
+    const e = list[i]; if (!Array.isArray(e)) { b.model.setVisible(false); return; }
+    Object.assign(b, { x: num(e[0]), y: num(e[1]), z: num(e[2]), yaw: num(e[3]) }); b.model.pose(b.x, b.y, b.z, b.yaw, 0, 0); b.model.setVisible(true);
+  });
+}
 
 // ======================= PASSENGERS (ride along with a friend and shoot from the window) =======================
 // Walk up to a vehicle another player is driving and press F: you take a free passenger seat.
@@ -8375,6 +8689,7 @@ function ridePrompt() {
   return freeSeat(c.peer, c.P.T) < 0 ? `De ${c.P.T.name.toLowerCase()} van ${c.r.name} zit vol` : `F · Instappen als passagier bij ${c.r.name} (${c.P.T.name})`;
 }
 function enterRide(c) {
+  if (mafiaBlocksCars()) { UI.feed('De maffia laat je niet instappen!', 'k'); return; }
   if (c.P.speed > 16) { UI.feed('Die rijdt te hard om in te springen', ''); return; }
   const seat = freeSeat(c.peer, c.P.T);
   if (seat < 0) { UI.feed(rideSeats(c.P.T).length ? 'Er is geen plek meer vrij' : 'Daar past geen passagier op', ''); return; }
@@ -8452,6 +8767,249 @@ function rideNotes() {
     r.wasMyRider = mine;
   }
 }
+
+// ======================= ARMY, EXPLOSIONS, ROCKETS AND THE TANK CANNON =======================
+// Steal a vehicle from the army base (Base Militar on Isla Este) and you get 5 police stars AND 5 army stars.
+// The army sends soldiers that keep coming (some carry a rocket launcher). Stay out of their sight for
+// ARMY_ESCAPE_MS and they give up. Each player simulates the soldiers that hunt *them*; friends see them
+// through presence (ar) and can shoot them (hit type 's0'..'s9').
+const ARMY_MAX = 9, ARMY_ESCAPE_MS = 35000, ARMY_HP = 90, ARMY_DMG = 8, ARMY_HIT = 0.36, ARMY_RANGE = 75;
+const ARMY = { stars: 0, lastSeen: 0, soldiers: [], spawnT: 0, el: null, spawned: 0, leaveT: 0, booms: 0 };
+const OUTFIT_SOLDIER = [0xf1c9a5, 0xc68863, 0x8d5a3b, 0xe0ac83].map(skin => ({ skin, hair: 0x2a2116, shirt: 0x4b5a2e, pants: 0x5d6b3a, shoes: 0x1d1a14, shorts: false, tank: false, long: false, sleeves: true, bald: false, cap: 0x3c4a28 }));
+const _amA = new THREE.Vector3();
+
+// ---------- explosions (rocket launcher, tank cannon, soldiers' rockets) ----------
+// mine: true when I caused it (then it can hurt everyone); false for the soldiers' rockets (only hurts me)
+function explode(x, y, z, R, maxDmg, mine) {
+  ARMY.booms++;
+  FX.burst('fire', x, y + 0.5, z, 0, 1, 0, 40); FX.burst('dsmoke', x, y + 1, z, 0, 1, 0, 26); FX.burst('spark', x, y + 0.5, z, 0, 1, 0, 20); FX.burst('dust', x, y, z, 0, 1, 0, 16);
+  AUDIO.crash(x, y, z, 1.6); AUDIO.shot(x, y, z, false, WPN.rpg.idx);
+  const camD = Math.hypot(camera.position.x - x, camera.position.z - z); CAM.shake = Math.max(CAM.shake, clamp(1.2 - camD / 60, 0, 0.9));
+  const fall = d => d >= R ? 0 : maxDmg * (1 - d / R) ** 0.7;
+  const P = playerTarget(), dMe = Math.hypot(P.x - x, P.y + 1 - y, P.z - z);
+  if (dMe < R) applyDamage(fall(dMe) * (CARSIM ? 0.6 : 1), null, mine ? 'blast' : 'army');
+  if (!mine) return;
+  const now = gameNow();
+  for (const p of PEDS) { if (!p.hum || !p.hum.root.visible || p.st.dead) continue; if (Math.hypot(p.st.x - x, p.st.y - y, p.st.z - z) < R) killPed(p, now); }
+  for (const c of POL.cops) { if (c.dead || c.state !== 'out') continue; const d = Math.hypot(c.x - x, c.y - y, c.z - z); if (d < R) hurtCop(c, fall(d) * 2); }
+  for (const u of POL.units) { const d = Math.hypot(u.sim.x - x, u.sim.z - z); if (d < R + 2) { u.sim.hp = Math.max(0, u.sim.hp - fall(Math.max(0, d - 2)) * 1.2); ensureWanted(3); } }
+  for (const s of ARMY.soldiers) { if (s.dead) continue; const d = Math.hypot(s.x - x, s.y - y, s.z - z); if (d < R) hurtSoldier(s, fall(d) * 1.5, null); }
+  if (MAFIA.hunt) for (const m of MAFIA.crew) { if (m.dead) continue; const d = Math.hypot(m.x - x, m.y - y, m.z - z); if (d < R) hurtMafia(m, fall(d) * 1.5, null); }
+  for (const c of CARS) { if (c.mine || c.claim || !c.model.group.visible) continue; const d = Math.hypot(c.st.x - x, c.st.z - z); if (d < R + 2) damageCar(c, fall(Math.max(0, d - 2)) * 12); }
+  for (const [peer, r] of REMOTE) {
+    if (!r.d.ok || r.dead) continue; const q = r.pos(), d = Math.hypot(q.x - x, q.y + 1 - y, q.z - z); if (d >= R) continue;
+    ME.hits.push([peer, ++ME.hitSeq, Math.round(Math.min(100, fall(d) * (r.d.car != null ? 0.6 : 1))), 'g']); if (ME.hits.length > 6) ME.hits.shift();
+  }
+  for (const r of REMOTE.values()) { if (r.army) for (const o of r.army) { if (!o.dead && o.hum.root.visible && Math.hypot(o.x - x, o.y - y, o.z - z) < R) { ME.hits.push([r.peer, ++ME.hitSeq, Math.round(Math.min(100, fall(Math.hypot(o.x - x, o.z - z)) * 1.5)), 's' + o.i]); if (ME.hits.length > 6) ME.hits.shift(); } } }
+  ensureWanted(2);
+}
+// ---------- projectiles: a rocket or a tank shell flies, leaves smoke and explodes where it hits ----------
+const SHELLS = [];
+function fireShell(ox, oy, oz, tx, ty, tz, opts) {
+  const dx = tx - ox, dy = ty - oy, dz = tz - oz, L = Math.hypot(dx, dy, dz) || 1, sp = opts.speed || 90;
+  SHELLS.push({ x: ox, y: oy, z: oz, vx: dx / L * sp, vy: dy / L * sp, vz: dz / L * sp, left: L, R: opts.R, dmg: opts.dmg, mine: opts.mine, smoke: opts.smoke !== false, t: 0 });
+  // friends see a tracer and a spark burst where it lands
+  pushShot(ox, oy, oz, tx, ty, tz, 2, opts.mine ? WPN.rpg.idx : 3);
+}
+function updateShells(dt) {
+  for (let i = SHELLS.length - 1; i >= 0; i--) {
+    const s = SHELLS[i], step = Math.hypot(s.vx, s.vy, s.vz) * dt;
+    s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.left -= step; s.t += dt;
+    if (s.smoke && Math.random() < 0.9) FX.burst('smoke', s.x, s.y, s.z, -s.vx * 0.01, 0.2, -s.vz * 0.01, 1);
+    if (Math.random() < 0.6) FX.burst('fire', s.x, s.y, s.z, 0, 0, 0, 1);
+    if (s.left <= 0 || s.t > 6 || s.y < groundAt(s.x, s.z) - 0.2) { SHELLS.splice(i, 1); explode(s.x, s.y, s.z, s.R, s.dmg, s.mine); }
+  }
+}
+// rocket launcher: called from fire() instead of a bullet
+function fireRocket(mz, P) {
+  fireShell(mz.x, mz.y, mz.z, P.x, P.y, P.z, { R: 9, dmg: 160, mine: true, speed: 75 });
+  CAM.shake = Math.max(CAM.shake, 0.18);
+}
+
+// ---------- the tank: turret follows your aim, left click fires the cannon ----------
+const TANK = { next: 0 };
+const _tkA = new THREE.Vector3(), _tkB = new THREE.Vector3();
+function tankTurretYaw() { return CARSIM && CARSIM.T.tank ? wrapA(CAM.yaw - CARSIM.yaw) : 0; }
+function updateTank(dt) {
+  const c = CARSIM; if (!c || !c.T.tank) return;
+  const m = c.car.model; if (!m.turret) return;
+  m.turret.rotation.y = lerpA(m.turret.rotation.y, tankTurretYaw(), Math.min(1, dt * 3.5));
+  const fire = INPUT.lmbPressed || (INPUT.lmb && performance.now() >= TANK.next);
+  if (!fire || blocked() || performance.now() < TANK.next || !(INPUT.locked || INPUT.noLock)) return;
+  TANK.next = performance.now() + 1700;
+  m.group.updateMatrixWorld(true);
+  const mz = m.muzzle.getWorldPosition(_tkA);
+  camera.getWorldDirection(_tkB);
+  const o = camera.position, minT = Math.hypot(c.x - o.x, c.y - o.y, c.z - o.z) + c.T.L * 0.7;
+  const hit = castShot(o, _tkB, minT, 320), P = { x: o.x + _tkB.x * hit.t, y: o.y + _tkB.y * hit.t, z: o.z + _tkB.z * hit.t };
+  fireShell(mz.x, mz.y, mz.z, P.x, P.y, P.z, { R: 11, dmg: 220, mine: true, speed: 140, smoke: false });
+  FX.flash(mz.x, mz.y, mz.z); FX.burst('dsmoke', mz.x, mz.y, mz.z, 0, 0.5, 0, 12); AUDIO.crash(mz.x, mz.y, mz.z, 1.2);
+  CAM.shake = Math.max(CAM.shake, 0.35);
+  ensureWanted(2);
+}
+// friends' tanks: turn their turret (cs[9] carries the turret angle)
+function poseRemoteTurret(car, cs) { if (car && car.model.turret && cs && cs.length > 9) car.model.turret.rotation.y = num(cs[9]); }
+
+// ---------- stealing from the base ----------
+function policeFive() {
+  if (!GAME.playing || ME.dead || ME.busted) return;
+  markSeen(); WANT.goal = 5; WANT.lastUp = gameNow();
+  if (WANT.stars < 5) { WANT.stars = 5; UI.starsUp(); }
+  POL.spawnT = Math.min(POL.spawnT, gameNow());
+}
+function stealFromArmy(what) {
+  policeFive();
+  const was = ARMY.stars > 0;
+  ARMY.stars = 5; ARMY.lastSeen = gameNow(); ARMY.spawnT = gameNow() + 1500; ARMY.leaveT = 0;
+  if (!was) {
+    UI.banner('Het leger komt eraan!', `Je hebt een ${what} gestolen · 5 sterren politie én leger`, 'lose', 4200);
+    UI.feed('⚠ Het leger zit achter je aan. Blijf 35 seconden uit hun zicht om te ontsnappen', 'k');
+    [200, 150, 200, 150].forEach((f, i) => setTimeout(() => AUDIO.tone(f, 0.3, 'square', 0.08), i * 330));
+  }
+}
+function clearArmy(hard) {
+  ARMY.stars = 0; ARMY.leaveT = 0;
+  for (const s of ARMY.soldiers) { if (hard) { s.hum.root.visible = false; s.gone = true; } else s.leave = true; }
+  if (hard) ARMY.soldiers.length = 0;
+}
+
+// ---------- soldiers ----------
+function soldierHum(k) { const h = new Humanoid(OUTFIT_SOLDIER[k % OUTFIT_SOLDIER.length], { gun: true }); h.setWeapon(k % 3 === 2 ? 'rpg' : 'ak'); scene.add(h.root); return h; }
+function spawnSoldier() {
+  const P = playerTarget();
+  for (let t = 0; t < 24; t++) {
+    const a = CAM.yaw + Math.PI + (Math.random() - 0.5) * 2.6, d = 60 + Math.random() * 35;
+    const x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d, y = groundAt(x, z);
+    if (y < 0.4 || Math.abs(y - P.y) > 25) continue;
+    const pp = { x, z }; const n = pushCircle(pp, 0.5, y, y + 1.8); if (n.hit) continue;
+    const k = ARMY.spawned++;
+    const s = { k, hum: soldierHum(k), rpg: k % 3 === 2, x, y, z, yaw: Math.atan2(P.x - x, P.z - z), hp: ARMY_HP, dead: false, deadAt: 0, fireT: 1.2 + Math.random() * 1.5, side: (Math.random() - 0.5) * 2, aim: false, moving: false, los: false, losT: 0, blind: false, leave: false };
+    s.hum.root.visible = true; ARMY.soldiers.push(s); return s;
+  }
+  return null;
+}
+function hurtSoldier(s, dmg, byName) {
+  if (s.dead) return;
+  s.hp -= dmg; s.fireT = Math.max(s.fireT, 0.35);
+  if (s.hp > 0) return;
+  s.dead = true; s.aim = false; s.deadAt = gameNow();
+  UI.feed(`${byName ? byName + ' schakelde' : 'Je schakelde'} een soldaat uit`, 'm');
+}
+function armyRemoteHit(idx, dmg, byName) { const s = ARMY.soldiers.find(q => q.k % 10 === idx && !q.dead); if (s) hurtSoldier(s, dmg, byName); }
+function soldierFire(s, P, dist) {
+  s.hum.root.updateMatrixWorld(true);
+  const mz = s.hum.muzzle ? s.hum.muzzle.getWorldPosition(_amA) : _amA.set(s.x, s.y + 1.4, s.z);
+  const tx = P.x, ty = P.y + (P.inCar ? 1.0 : 1.2), tz = P.z, dx = tx - mz.x, dy = ty - mz.y, dz = tz - mz.z, L = Math.hypot(dx, dy, dz) || 1;
+  if (rayWorld(mz.x, mz.y, mz.z, dx / L, dy / L, dz / L, L - 0.8)) return false;
+  if (s.rpg) {
+    // rockets: aimed a little ahead of a moving target, they don't always hit
+    const lead = P.inCar && CARSIM ? 0.35 : 0, ex = tx + (CARSIM ? CARSIM.vx : ME.vx) * lead + (Math.random() - 0.5) * 3, ez = tz + (CARSIM ? CARSIM.vz : ME.vz) * lead + (Math.random() - 0.5) * 3;
+    fireShell(mz.x, mz.y, mz.z, ex, ty - 0.6, ez, { R: 7, dmg: 70, mine: false, speed: 55 });
+    FX.flash(mz.x, mz.y, mz.z); AUDIO.shot(mz.x, mz.y, mz.z, false, WPN.rpg.idx);
+    return true;
+  }
+  const hitChance = ARMY_HIT * (1 - clamp(P.speed / 16, 0, 0.55)) * (dist > 40 ? 0.65 : 1);
+  const hit = Math.random() < hitChance;
+  const ex = hit ? tx : tx + (Math.random() - 0.5) * 2.6, ey = hit ? ty : ty + (Math.random() - 0.3) * 1.3, ez = hit ? tz : tz + (Math.random() - 0.5) * 2.6;
+  FX.tracer(mz.x, mz.y, mz.z, ex, ey, ez); FX.flash(mz.x, mz.y, mz.z); AUDIO.shot(mz.x, mz.y, mz.z, false, WPN.ak.idx);
+  pushShot(mz.x, mz.y, mz.z, ex, ey, ez, hit ? 1 : 0, WPN.ak.idx);
+  if (hit) applyDamage(ARMY_DMG, null, 'army');
+  return true;
+}
+function updateArmy(dt) {
+  updateShells(dt);
+  if (!GAME.playing) return;
+  const now = gameNow(), P = playerTarget();
+  if ((ME.dead || ME.busted) && ARMY.stars > 0) { clearArmy(false); UI.feed('Het leger trekt zich terug', ''); }
+  const alive = ARMY.soldiers.filter(s => !s.dead && !s.leave);
+  if (ARMY.stars > 0) {
+    if (alive.length < ARMY_MAX && now > ARMY.spawnT) { spawnSoldier(); ARMY.spawnT = now + 1700 + Math.random() * 900; }
+    // drive away and they turn up around you again
+    for (const s of alive) if (Math.hypot(s.x - P.x, s.z - P.z) > 170) { s.hum.root.visible = false; s.gone = true; }
+    if (alive.some(s => s.los && Math.hypot(s.x - P.x, s.z - P.z) < 130)) ARMY.lastSeen = now;
+    if (now - ARMY.lastSeen > ARMY_ESCAPE_MS) {
+      clearArmy(false); UI.feed('Je bent het leger kwijtgeraakt!', 'm'); UI.banner('Ontsnapt', 'Het leger heeft de jacht opgegeven', 'win', 3000);
+    }
+  }
+  for (let i = ARMY.soldiers.length - 1; i >= 0; i--) {
+    const s = ARMY.soldiers[i];
+    const camD = Math.hypot(s.x - camera.position.x, s.z - camera.position.z);
+    if (s.gone || (s.dead && now - s.deadAt > 20000) || (s.leave && camD > 120)) { scene.remove(s.hum.root); ARMY.soldiers.splice(i, 1); continue; }
+    if (s.dead) { s.hum.root.position.set(s.x, s.y, s.z); s.hum.update(dt, { anim: 'dead' }); continue; }
+    const dx = P.x - s.x, dz = P.z - s.z, d = Math.hypot(dx, dz);
+    if (now - s.losT > 300) { s.losT = now; s.los = !ME.dead && d < 140 && clearLine(s.x, s.y + 1.6, s.z, P.x, P.y + 1.2, P.z); }
+    let sp = 0, face = Math.atan2(dx, dz); s.moving = false;
+    if (s.leave) { face += Math.PI; sp = 3; s.aim = false; }
+    else {
+      s.aim = s.los && d < ARMY_RANGE;
+      const want = s.blind ? 6 : s.rpg ? 30 : 16;
+      if (d > want + 2) sp = d > 35 ? 6.4 : 3.6; else if (d < 8) sp = -2.5;
+      s.fireT -= dt;
+      if (s.aim && s.fireT <= 0 && !ME.dead && !ME.busted) { s.blind = !soldierFire(s, P, d); s.fireT = s.blind ? 0.5 : s.rpg ? 4.5 + Math.random() * 2 : 0.7 + Math.random() * 0.6; }
+      else if (!s.los) s.blind = true;
+    }
+    s.yaw = lerpA(s.yaw, s.leave ? face : Math.atan2(dx, dz), Math.min(1, dt * 8));
+    if (sp !== 0) {
+      const head = face + (sp > 0 && d < 40 ? s.side * 0.45 : 0), a = Math.abs(sp), dir = sp > 0 ? head : head + Math.PI;
+      const p = { x: s.x + Math.sin(dir) * a * dt, z: s.z + Math.cos(dir) * a * dt };
+      const n = pushCircle(p, 0.38, s.y, s.y + 1.8); if (n.hit) { p.x += -n.z * a * dt * 0.8 * Math.sign(s.side || 1); p.z += n.x * a * dt * 0.8 * Math.sign(s.side || 1); }
+      if (CARSIM) pushFromBox(p, 0.45, CARSIM, CARSIM.T);
+      const g = surfaceAt(p.x, p.z, s.y + 0.5);
+      if (g > -0.8 && g - s.y < 1.15) { s.x = p.x; s.z = p.z; s.y = g; s.moving = true; }
+      sp = a;
+    }
+    // run over by a car (or a tank)
+    if (CARSIM && Math.abs(CARSIM.vF) > 5 && boxDist(s.x, s.z, CARSIM, CARSIM.T) < 0.4) { hurtSoldier(s, 200, null); FX.burst('blood', s.x, s.y + 1, s.z, 0, 0.5, 0, 12); }
+    s.hum.root.visible = camD < 400;
+    s.hum.root.position.set(s.x, s.y, s.z); s.hum.root.rotation.y = s.yaw;
+    s.hum.update(dt, { speed: s.moving ? sp : 0, anim: 'walk', aim: s.aim, pitch: 0 });
+  }
+  updateArmyHud();
+}
+// two rows of stars: the police's (yellow, already there) and the army's (green)
+function updateArmyHud() {
+  if (!ARMY.el) {
+    const st = $('stars'); if (!st) return;
+    const el = document.createElement('div'); el.id = 'astars';
+    el.style.cssText = 'display:flex;gap:3px;align-items:center;font-size:24px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.7));margin-top:2px;justify-content:center';
+    el.innerHTML = '<b style="font:700 13px var(--cond,sans-serif);letter-spacing:.12em;color:#9fd35a;margin-right:6px">LEGER</b>' + '<i style="font-style:normal">★</i>'.repeat(5);
+    st.insertAdjacentElement('afterend', el); ARMY.el = el;
+  }
+  const on = ARMY.stars > 0, searching = on && gameNow() - ARMY.lastSeen > 2500, blink = searching && Math.floor(performance.now() / 300) % 2 === 0;
+  ARMY.el.style.display = on ? 'flex' : 'none';
+  const st = ARMY.el.querySelectorAll('i');
+  st.forEach((e, i) => { e.style.color = i < ARMY.stars ? (blink ? 'rgba(127,201,60,.35)' : '#7fc93c') : 'rgba(255,255,255,.18)'; });
+}
+function armyInfo() {
+  if (ARMY.stars <= 0) return '';
+  const left = Math.max(0, Math.ceil((ARMY_ESCAPE_MS - (gameNow() - ARMY.lastSeen)) / 1000));
+  return gameNow() - ARMY.lastSeen > 2500 ? `Het leger zoekt je · blijf uit hun zicht (${left}s)` : 'Het leger jaagt op je! Verstop je of vecht terug';
+}
+// ---------- sharing: friends see the soldiers that hunt me ----------
+function armyPresence() {
+  const list = ARMY.soldiers.filter(s => !s.gone && s.hum.root.visible).slice(0, 10);
+  if (!list.length) return null;
+  return list.map(s => [s.k % 10, r2(s.x), r2(s.y), r2(s.z), r3(s.yaw), s.dead ? 2 : s.moving ? 1 : 0, s.aim ? 1 : 0, s.rpg ? 1 : 0]);
+}
+function renderRemoteArmy(r, dt) {
+  const list = r.pres && Array.isArray(r.pres.ar) ? r.pres.ar.slice(0, 10) : [];
+  if (!r.army) r.army = [];
+  const k = Math.min(1, dt * 10);
+  for (let i = 0; i < 10; i++) {
+    const e = list[i]; let o = r.army[i];
+    if (!Array.isArray(e)) { if (o) { o.hum.root.visible = false; o.init = false; } continue; }
+    if (!o) { o = r.army[i] = { r, i, hum: soldierHum(i), x: 0, y: 0, z: 0, yaw: 0, init: false, dead: false, rpg: false }; }
+    o.i = num(e[0]) | 0;
+    const rpg = !!e[7]; if (o.rpg !== rpg) { o.rpg = rpg; o.hum.setWeapon(rpg ? 'rpg' : 'ak'); }
+    const x = num(e[1]), y = num(e[2]), z = num(e[3]), yaw = num(e[4]);
+    if (!o.init || Math.hypot(x - o.x, z - o.z) > 20) { o.x = x; o.y = y; o.z = z; o.yaw = yaw; o.init = true; }
+    o.x = lerp(o.x, x, k); o.y = lerp(o.y, y, k); o.z = lerp(o.z, z, k); o.yaw = lerpA(o.yaw, yaw, k);
+    o.dead = e[5] === 2;
+    o.hum.root.visible = true; o.hum.root.position.set(o.x, o.y, o.z); o.hum.root.rotation.y = o.yaw;
+    o.hum.update(dt, { speed: e[5] === 1 ? 5 : 0, anim: o.dead ? 'dead' : 'walk', aim: !!e[6] });
+  }
+}
+function disposeRemoteArmy(r) { if (r.army) for (const o of r.army) scene.remove(o.hum.root); r.army = []; }
 
 // ======================= UI =======================
 const UI = {
@@ -8632,7 +9190,7 @@ const UI = {
   toggleLegend() { this.legendOn = !this.legendOn; try { localStorage.setItem('lbt_legend', this.legendOn ? '1' : '0'); } catch (e) { } },
   keyHints() {
     const el = $('keyhints'); if (!el) return;
-    let mode = !this.keysOn ? 'off' : ME.dead || ME.busted ? 'dead' : !CARSIM ? (ME.sit ? 'sit' : ME.swim ? 'swim' : 'foot') : CARSIM.T.air === 'heli' ? 'heli' : CARSIM.T.air ? 'plane' : CARSIM.T.boat ? 'boat' : CARSIM.T.human ? 'human' : CARSIM.T.bike ? 'bike' : 'car';
+    let mode = !this.keysOn ? 'off' : ME.dead || ME.busted ? 'dead' : !CARSIM ? (ME.sit ? 'sit' : ME.swim ? 'swim' : 'foot') : CARSIM.T.air === 'heli' ? 'heli' : CARSIM.T.air ? 'plane' : CARSIM.T.boat ? 'boat' : CARSIM.T.tank ? 'tank' : CARSIM.T.human ? 'human' : CARSIM.T.bike ? 'bike' : 'car';
     if (mode === 'foot' && ME.skates && onIce(ME.x, ME.z)) mode = 'skate';
     if (mode === 'foot' && ME.holster) mode = 'footH';
     if (mode === this.keyMode) return; this.keyMode = mode;
@@ -8648,6 +9206,7 @@ const UI = {
       swim: ['Zwemmen', [['W A S D', 'Zwemmen'], ['Shift', 'Sneller'], ...common]],
       dead: ['Even wachten', [['Esc', 'Menu']]],
       car: ['Auto', [['W / ↑', 'Gas'], ['S / ↓', 'Rem / achteruit'], ['A D / ← →', 'Sturen'], ['Spatie', 'Handrem'], ['H', 'Toeter'], ['F', 'Uitstappen'], ['E', 'Tanken / garage'], ['K', 'Vast? Terug op de weg'], ...common]],
+      tank: ['Tank', [['W / ↑', 'Gas'], ['S / ↓', 'Rem / achteruit'], ['A D', 'Sturen'], ['Muis', 'Koepel richten'], ['Linkermuis', 'Kanon (1,7 s)'], ['F', 'Uitstappen'], ...common]],
       bike: ['Motor', [['W / ↑', 'Gas'], ['S / ↓', 'Rem'], ['A D', 'Sturen'], ['Spatie', 'Handrem'], ['H', 'Toeter'], ['F', 'Afstappen'], ['K', 'Vast? Terug op de weg'], ...common]],
       human: ['Skate / fiets', [['W', 'Trappen / duwen'], ['S', 'Remmen'], ['A D', 'Sturen'], ['Spatie', 'Springen'], ['A D (lucht)', 'Draaien (truc)'], ['F', 'Afstappen'], ...common]],
       boat: ['Boot', [['W / ↑', 'Gas'], ['S / ↓', 'Achteruit'], ['A D', 'Sturen'], ['F', 'Uitstappen'], ['E', 'Race starten'], ...common]],
@@ -8693,6 +9252,8 @@ const UI = {
     else if (ME.busted) sub = `Op het bureau… ${Math.max(0, Math.ceil((GAME.respawnAt - now) / 1000))}s`;
     else if (WANT.stars > 0) sub = searching ? `De politie zoekt je · blijf uit het zicht (${Math.max(0, Math.ceil((escapeMs() - (now - WANT.lastSeen)) / 1000))}s)` : 'Gezocht! Ontsnap uit het zicht van de politie';
     for (const r of REMOTE.values()) if (r.pres && r.pres.rt === NET.me && !r.dead) { sub = `⚠ ${r.name} overvalt je! Vlucht of verdedig je`; break; }
+    if (ARMY.stars > 0 && !ME.dead && !ME.busted) sub = armyInfo() + (WANT.stars > 0 ? ' · politie: 5★' : '');
+    if (MAFIA.hunt && MAFIA.hunt.state === 'hunt' && !ME.dead) sub = mafiaInfo();
     if (RACE.state !== 'idle') sub = raceInfo(now);
     else if (ICE.state !== 'idle') sub = iceRaceInfo();
     E.subinfo.textContent = sub;
@@ -8712,13 +9273,14 @@ const UI = {
     // prompt + progress
     let pr = '', prog = -1;
     if (ROB.kind) {
-      const what = ROB.kind === 'keeper' ? 'Kassa leeghalen' : ROB.kind === 'player' ? `${ROB.ref.name} beroven` : 'Voetganger beroven';
+      const what = ROB.kind === 'keeper' ? 'Kassa leeghalen' : ROB.kind === 'player' ? `${ROB.ref.name} beroven` : ROB.kind === 'house' ? `Inbreken in ${ROB.ref.name}` : 'Voetganger beroven';
       pr = `${what}… houd E ingedrukt`; prog = ROB.t / ROB.dur;
     } else if (POL.arrestT > 0.05) { pr = 'Je wordt gearresteerd! Ren weg!'; prog = POL.arrestT / 2.2; }
     else if (ROB.cand) {
       const c = ROB.cand;
       if (c.kind === 'keeper') pr = c.ref.dead ? 'De winkelier is neergeschoten' : shopReady(c.ref, now) ? `E · Overval ${c.ref.name}` : `${c.ref.name} is net overvallen (${mmss(SHOP_COOLDOWN - (now - c.ref.robbedAt))})`;
       else if (c.kind === 'player') pr = `E · Overval ${c.ref.name}`;
+      else if (c.kind === 'house') pr = houseReady(c.ref, now) ? `E · Inbreken in ${c.ref.name} (houd E ingedrukt)` : `${c.ref.name} is net leeggehaald (${mmss(HOUSE_COOLDOWN - (now - c.ref.robbedAt))})`;
       else pr = 'E · Beroof deze voetganger';
     } else if (seatPrompt()) pr = seatPrompt();
     else if (doorPrompt()) pr = doorPrompt();
@@ -8809,7 +9371,7 @@ async function boot() {
   await step(28, 'Wegen aanleggen…'); buildRoadNetwork(); carveRoads(); indexRoads(); planGasStations();
   await step(36, 'Texturen schilderen…'); buildTextures();
   await step(46, 'Zee en lucht…'); buildEnvironment(); buildTerrain(); buildWater(); buildRoadMeshes();
-  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
+  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildEast(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
   await step(70, 'Palmbomen planten…'); buildVegetation(); collectSpawns();
   for (const sp of ESC_SPAWNS) if (inCityRect(sp.x, sp.z, 80)) RESPAWNS.push(sp); if (RESPAWNS.length < 2) RESPAWNS.push(...ESC_SPAWNS);
   await step(80, 'Inwoners en verkeer…'); buildPeds(); buildCars(); FX.init();
@@ -8827,7 +9389,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { MAFIA, mafiaPrompt, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
+  window.__TH = { MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
@@ -8886,7 +9448,7 @@ function beginPlay() {
 }
 function leaveGame() {
   if (CARSIM) exitCar(true);
-  ME.ride = null;
+  ME.ride = null; clearArmy(true);
   NET.leave(); for (const r of REMOTE.values()) r.dispose(); REMOTE.clear(); GAME.everJoined.clear();
   MY_MV.clear(); for (const c of CARS) { c.mv = null; c.claim = null; c.dirty = true; }
   closeMenu(); despawnPersonal(); PLAYER.root.visible = false; UI.paused = false; clearWanted(true); ROB.kind = null; saveCash();
@@ -9003,6 +9565,7 @@ function gameUpdate(dt) {
   reconcileNet();
   RIDE.cand = rideCandidate(); rideNotes();
   if (CARSIM) updateCar(dt); else if (ME.ride) updateRide(dt); else updateOnFoot(dt);
+  updateTank(dt);
   if (CARSIM) fuelTick(dt);
   updatePhone(); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
   indoorLight(HOTEL.inside || PUB.inside || homeInside(ME.x, ME.z), ME.x, ME.y, ME.z);
@@ -9020,6 +9583,7 @@ function gameUpdate(dt) {
   updatePeds(dt, tMs, camera.position); updateFleers(dt);
   updateShops(dt, tMs, ROB.kind === 'keeper' ? ROB.ref : null); updateStoreKeepers(dt); carDamageFX(dt);
   updatePolice(dt);
+  updateArmy(dt);
   buildObstacles();
   updateWorldCars(dt, tMs, camera.position, OBST);
   // drivers first, then the passengers who sit in their vehicles

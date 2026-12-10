@@ -4512,6 +4512,9 @@ class Humanoid {
       T.tL = -0.55; T.tR = 0.25; T.kL = 0.95; T.kR = 0.5; T.aL = -0.5; T.aR = -0.4; T.aLz = 0.45; T.aRz = -0.45;
     } else if (anim === 'drive') {
       T.hy = 0.5; T.tL = T.tR = -1.45; T.kL = T.kR = 1.5; T.aL = T.aR = -1.05; T.aLz = 0.12; T.aRz = -0.12;
+    } else if (anim === 'ride') {
+      // passenger: seated, but the arms are free to aim and shoot
+      T.hy = 0.5; T.tL = T.tR = -1.45; T.kL = T.kR = 1.5; T.aL = -0.35; T.aR = -0.35;
     } else if (anim === 'swim') {
       this.phase += dt * 3.2; const p = this.phase;
       T.hx = 1.25; T.hy = 0.2; T.tL = Math.sin(p * 2) * 0.3; T.tR = -T.tL; T.kL = 0.3; T.kR = 0.3;
@@ -5542,7 +5545,7 @@ const AUDIO = {
 
 // ======================= GAME (LBT Roleplay: free roam crime) =======================
 const INTERP = 150, SEND_MS = 66, START_CASH = 500;
-const ANIMS = ['idle', 'walk', 'run', 'air', 'drive', 'dead', 'swim'];
+const ANIMS = ['idle', 'walk', 'run', 'air', 'drive', 'dead', 'swim', 'ride'];
 const GAME = { playing: false, name: '', joinTime: 0, hostPeer: null, isHost: true, clockOff: 0, clockTarget: null, clk: [], sendT: 0, respawnAt: 0, respawnKind: '', unstuckT: 0, everJoined: new Set(), saveT: 0 };
 const gameNow = () => Date.now() + GAME.clockOff;
 const ME = { wp: 'pistol', mags: {}, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, onGround: true, hp: 100, dead: false, busted: false, deadAt: 0, killedBy: null, carId: null, ct: 0, swim: false, anim: 'idle', speed: 0, lastDmg: 0, ammo: 12, reloadT: 0, nextShot: 0, shotSeq: 0, hitSeq: 0, shots: [], hits: [], kp: [], aim: false, lastShotT: 0, stepAcc: 0, hitCool: new Map(), jumpHeld: false, waterT: 0,
@@ -5613,6 +5616,12 @@ class Remote {
     this.pol.tgt = Array.isArray(p.pu) ? p.pu.slice(0, 16) : [];
     this.events(p);
   }
+  // the seat this player has in someone else's vehicle (presence rd: [driverPeer, seat, since])
+  rideOf() {
+    const rd = this.pres && this.pres.rd;
+    if (!Array.isArray(rd) || typeof rd[0] !== 'string' || !Number.isInteger(rd[1]) || rd[1] < 0 || rd[1] > 3 || rd[0] === this.peer) return null;
+    return { peer: rd[0], seat: rd[1], t: num(rd[2]) };
+  }
   // sequence-numbered event lists: only entries newer than the last one seen are applied
   seqList(list, idx, lastKey, fn) {
     const arr = Array.isArray(list) ? list : [];
@@ -5667,6 +5676,7 @@ class Remote {
     renderRemotePcar(this, dt);
     if (!this.interp()) return;
     const d = this.d;
+    const riding = placeRemoteRider(this);
     const ok = this.name + '|' + (this.av ? this.av.join(',') : '');
     if (this.okey !== ok) {
       if (this.hum) scene.remove(this.hum.root);
@@ -5697,7 +5707,7 @@ class Remote {
     } else {
       hum.root.visible = true;
       hum.root.position.set(d.x, d.y, d.z); hum.root.rotation.set(0, d.yaw, 0);
-      hum.update(dt, { speed: d.anim === 'idle' ? 0 : d.speed, anim: this.dead ? 'dead' : (d.anim === 'run' ? 'walk' : d.anim), aim: d.aim, hands: d.hands, pitch: d.pitch });
+      hum.update(dt, { speed: d.anim === 'idle' || riding ? 0 : d.speed, anim: this.dead ? 'dead' : riding ? 'ride' : (d.anim === 'run' ? 'walk' : d.anim), aim: d.aim, hands: d.hands, pitch: d.pitch });
     }
     const cdx = tx - camera.position.x, cdz = tz - camera.position.z, cd = Math.hypot(cdx, cdz);
     this.tag.visible = cd < 220 && !this.dead; this.tag.position.set(tx, ty, tz);
@@ -5768,6 +5778,7 @@ function applyDamage(dmg, from, kind) {
 function die(killer, kind) {
   ME.hp = 0; ME.dead = true; ME.deadAt = gameNow(); ME.killedBy = typeof killer === 'string' ? killer : null;
   if (CARSIM) exitCar(true);
+  if (ME.ride) exitRide(true);
   ME.vx = ME.vz = 0; ROB.kind = null;
   const kn = ME.killedBy ? (REMOTE.get(ME.killedBy) || {}).name || 'iemand' : '';
   const fee = kind === 'mafia' ? 0 : Math.round(Math.min(ME.cash * 0.1, 2500));
@@ -5780,6 +5791,7 @@ function die(killer, kind) {
 function getBusted() {
   if (ME.dead || ME.busted) return;
   if (CARSIM) exitCar(true);
+  if (ME.ride) exitRide(true);
   ME.busted = true; ME.deadAt = gameNow(); ME.vx = ME.vz = 0; ROB.kind = null;
   const fine = Math.round(Math.min(ME.cash * 0.2, 6000));
   UI.banner('Gearresteerd', fine > 0 ? `Borg betaald: ${fmtCash(fine)}` : 'Je brengt de nacht door op het bureau', 'lose', 4500);
@@ -5801,6 +5813,7 @@ function respawnTick(dt) {
 // ---------- spawning ----------
 const RESPAWNS = [];
 function placeMe(x, z, yaw) {
+  ME.ride = null;
   const p = { x, z }; for (let k = 0; k < 3; k++) pushCircle(p, 0.6, groundAt(p.x, p.z), groundAt(p.x, p.z) + 1.8);
   ME.x = p.x; ME.z = p.z; ME.y = groundAt(p.x, p.z) + 0.05; ME.vx = ME.vy = ME.vz = 0; ME.yaw = yaw; CAM.yaw = yaw; CAM.pitch = -0.12; CAM.cur = 1.5;
 }
@@ -5812,7 +5825,7 @@ function sortedPlayers() { return [NET.me, ...[...REMOTE.keys()].filter(k => REM
 function buildPresence() {
   const s = [r2(ME.x), r2(ME.y), r2(ME.z), r3(ME.yaw), ANIMS.indexOf(ME.anim), r2(CAM.pitch), ME.aim ? 1 : 0, ME.busted ? 1 : 0];
   const p = { v: 2, n: GAME.name, av: SETTINGS.avatar || null, jt: GAME.joinTime, ts: Math.round(gameNow()), s, c: ME.carId, cs: null, ct: ME.ct, hp: Math.round(ME.hp), dd: ME.dead ? 1 : 0, kb: ME.killedBy, sh: ME.shots, hk: ME.hits, mv: [...MY_MV.values()], kp: ME.kp,
-    wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), ma: mafiaPresenceCrew(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
+    wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), ma: mafiaPresenceCrew(), rd: ridePresence(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
   if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y), r2(c.z), r3(c.yaw), r3(c.pitch), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; }
   if (GAME.isHost) p.now = Math.round(gameNow());
   if (JSON.stringify(p).length > 3600) { p.mv = p.mv.slice(-5); p.kp = p.kp.slice(-4); p.sh = p.sh.slice(-3); p.pu = p.pu.slice(0, 8); p.rs = p.rs.slice(-3); }
@@ -6037,7 +6050,7 @@ function updateCar(dt) {
   }
   // run over other players
   if (sp > 7 && !T.human) for (const [peer, r] of REMOTE) {
-    if (r.dead || r.d.car != null || !r.d.ok) continue;
+    if (r.dead || r.d.car != null || !r.d.ok || r.rideOf()) continue;
     const dx = r.d.x - c.x, dz = r.d.z - c.z; if (dx * dx + dz * dz > 36) continue;
     const lz = dx * fx + dz * fz, lx = -dx * fz + dz * fx;
     if (Math.abs(lx) < T.W / 2 + 0.4 && Math.abs(lz) < T.L / 2 + 0.4 && Math.abs(r.d.y - c.y) < 2) {
@@ -6096,7 +6109,7 @@ function updateOnFoot(dt) {
   if (PCAR && !PCAR.mine) pushFromBox(p, 0.4, PCAR.st, PCAR.model.T);
   for (const r of REMOTE.values()) if (r.pcar && r.pcar.init && r.d.car !== -1 && Math.abs(r.pcar.st.y - ME.y) < 2.2) pushFromBox(p, 0.4, r.pcar.st, r.pcar.model.T);
   for (const u of POL.units) { const st = u.sim, dx = st.x - p.x, dz = st.z - p.z; if (dx * dx + dz * dz > 49 || Math.abs(st.y - ME.y) > 2.2) continue; if (pushFromBox(p, 0.4, st, st.T) && Math.abs(st.vF) > 7 && now - (u.lastBump || 0) > 1500) { u.lastBump = now; applyDamage(Math.abs(st.vF) * 2.2, null, 'cop'); } }
-  for (const r of REMOTE.values()) { if (r.d.car != null || !r.d.ok || r.dead) continue; const dx = p.x - r.d.x, dz = p.z - r.d.z, d = Math.hypot(dx, dz); if (d < 0.75 && d > 1e-4 && Math.abs(r.d.y - ME.y) < 1.5) { p.x = r.d.x + dx / d * 0.75; p.z = r.d.z + dz / d * 0.75; } }
+  for (const r of REMOTE.values()) { if (r.d.car != null || !r.d.ok || r.dead || r.rideOf()) continue; const dx = p.x - r.d.x, dz = p.z - r.d.z, d = Math.hypot(dx, dz); if (d < 0.75 && d > 1e-4 && Math.abs(r.d.y - ME.y) < 1.5) { p.x = r.d.x + dx / d * 0.75; p.z = r.d.z + dz / d * 0.75; } }
   for (const pd of PEDS) { if (!pd.hum || !pd.hum.root.visible || pd.st.dead) continue; const dx = p.x - pd.st.x, dz = p.z - pd.st.z; if (Math.abs(dx) > 1 || Math.abs(dz) > 1) continue; const d = Math.hypot(dx, dz); if (d < 0.7 && d > 1e-4 && Math.abs(pd.st.y - ME.y) < 1.5) { p.x = pd.st.x + dx / d * 0.7; p.z = pd.st.z + dz / d * 0.7; } }
   for (const cop of POL.cops) { if (cop.state !== 'out' || cop.dead) continue; const dx = p.x - cop.x, dz = p.z - cop.z, d = Math.hypot(dx, dz); if (d < 0.72 && d > 1e-4) { p.x = cop.x + dx / d * 0.72; p.z = cop.z + dz / d * 0.72; } }
   p.x = clamp(p.x, -HALF + 30, HALF - 30); p.z = clamp(p.z, -HALF + 30, HALF - 30);
@@ -6123,7 +6136,10 @@ function updateOnFoot(dt) {
   ME.anim = ME.dead ? 'dead' : ME.swim ? 'swim' : !ME.onGround ? 'air' : ME.speed > 5.5 ? 'run' : ME.speed > 0.35 ? 'walk' : 'idle';
   if (ME.onGround && !ME.swim && ME.speed > 0.5) { ME.stepAcc += ME.speed * dt; if (ME.stepAcc > (ME.speed > 5.5 ? 1.9 : 1.35)) { ME.stepAcc = 0; AUDIO.step(ME.speed > 5.5 ? 0.12 : 0.06); } }
   // interact
-  if (INPUT.pressed.KeyF && !frozen && !ROB.kind) { const c = nearestCar(); if (c) enterCar(c); }
+  if (INPUT.pressed.KeyF && !frozen && !ROB.kind) {
+    const c = nearestCar(), rc = RIDE.cand;
+    if (rc && (!c || rc.d < boxDist(ME.x, ME.z, c.st, c.model.T))) enterRide(rc); else if (c) enterCar(c);
+  }
   if (!frozen && !(seatInput() || doorInput() || iceRaceInput() || marketInput() || mafiaInput())) { storeInput(); homeInput(); hotelInput(); pubInput(); }
   if (INPUT.pressed.KeyK && !frozen && now - GAME.unstuckT > 8000) { GAME.unstuckT = now; unstick(); }
 }
@@ -6148,8 +6164,10 @@ function castShot(o, d, minT, maxT) {
     tryT(sphere(x, y + (swim ? 0.5 : 1.72), z, 0.16), kind, ref, true);
     tryT(rayCyl(o.x, o.y, o.z, d.x, d.y, d.z, x, z, 0.3, y + (swim ? 0 : 0.1), y + (swim ? 0.55 : 1.58)), kind, ref, false);
   };
+  const myRide = ME.ride ? ME.ride.peer : null;
   for (const [peer, r] of REMOTE) {
     if (!r.d.ok || r.dead) continue;
+    if (myRide && (peer === myRide || (r.rideOf() && r.rideOf().peer === myRide))) continue;
     if (r.pcar && r.pcar.init && r.d.car !== -1) tryT(rayCarBox(o, d, r.pcar.st.x, r.pcar.st.y, r.pcar.st.z, r.pcar.st.yaw, r.pcar.model.T), 'rpcar', r);
     if (r.d.car != null && r.d.cs) { const T = remoteCarT(r), cs = r.d.cs; tryT(rayCarBox(o, d, cs[0], cs[1], cs[2], cs[3], T), 'pcar', peer); continue; }
     human(r.d.x, r.d.y, r.d.z, 'player', r, r.d.anim === 'swim');
@@ -6280,6 +6298,12 @@ function updateCamera(dt) {
     px = c.x; py = c.y + 1.25 + c.T.yr * 0.45; pz = c.z; dist = 5.6 + c.T.L * 0.42 + sp * 0.035; fovT = 68 + Math.min(sp, 55) * 0.3;
     if (c.T.air) { py = c.y + c.T.yr * 0.75; dist = c.T.air === 'heli' ? 13 : c.T.L * 1.05 + 7; fovT = 70 + Math.min(sp, 90) * 0.14; }
     if (c.T.bike) { py = c.y + 1.5; dist = 4.6 + sp * 0.03; }
+  } else if (ME.ride && !ME.aim && !ME.dead && driverPose(ME.ride.peer)) {
+    // passenger, not aiming: the camera follows the whole vehicle, like the driver's
+    const P = driverPose(ME.ride.peer), T = P.T;
+    px = P.x; py = P.y + 1.25 + T.yr * 0.45; pz = P.z; dist = 5.6 + T.L * 0.42; fovT = 70;
+    if (T.air) { py = P.y + T.yr * 0.75; dist = T.air === 'heli' ? 13 : T.L * 1.05 + 7; }
+    if (T.bike) { py = P.y + 1.6; dist = 5; }
   } else {
     const sh = ME.aim ? 0.75 : 0.55;
     px = ME.x - cyw * sh; pz = ME.z + sy * sh; py = ME.y + (ME.swim ? 1.2 : ME.dead ? 1.0 : 1.58);
@@ -8277,6 +8301,158 @@ function renderRemoteMafia(r, dt) {
 }
 function disposeRemoteMafia(r) { if (r.maf) for (const o of r.maf) scene.remove(o.hum.root); r.maf = []; }
 
+// ======================= PASSENGERS (ride along with a friend and shoot from the window) =======================
+// Walk up to a vehicle another player is driving and press F: you take a free passenger seat.
+// You hang out of the window (or sit in the open door / on the back) and can shoot like on foot.
+// Seats per vehicle (driver included): car 2 · limo 4 · pickup/truck 4 (2 in the back) · motorbike 2 ·
+// helicopter 3 · plane 4 · speedboat 4 · jetski 2 · bicycles, steps and skateboards 1.
+// The seat travels in presence as rd: [driverPeer, seat, since]; everybody places the passenger from the
+// driver's vehicle pose, so the passenger sticks to the vehicle without lag.
+const RIDE = { cand: null };
+// local seat positions: x = sideways (+ = right), y = height of the feet above the vehicle base, z = forward
+function rideSeats(T) {
+  if (!T || T.human) return [];
+  const side = T.W / 2 - 0.12;
+  // helicopter: sitting in the open side doors, legs outside
+  if (T.air === 'heli') return [{ x: 1.2, y: 0.5, z: 0.3, out: 1 }, { x: -1.2, y: 0.5, z: 0.3, out: -1 }];
+  // planes: hanging out of the side doors of the fuselage (away from the wings)
+  if (T.air === 'plane') {
+    const jet = T.L > 12, R = jet ? 1.05 : 0.72, y = (jet ? 2.0 : 1.5) - 0.7, s = R - 0.02;
+    return jet ? [{ x: s, y, z: 3.0, out: 1 }, { x: -s, y, z: 3.0, out: -1 }, { x: s, y, z: 1.2, out: 1 }]
+      : [{ x: s, y, z: -0.6, out: 1 }, { x: -s, y, z: -0.6, out: -1 }, { x: s, y, z: -1.6, out: 1 }];
+  }
+  if (T.bike) return [{ x: 0, y: T.seat - 0.5, z: -0.5, out: 0 }];
+  if (T.boat) {
+    if (T.W < 1.5) return [{ x: 0, y: T.yb - 0.15, z: -0.65, out: 0 }];
+    return [{ x: side - 0.2, y: T.yb - 0.5, z: 0.4, out: 1 }, { x: -side + 0.2, y: T.yb - 0.5, z: -1.0, out: -1 }, { x: side - 0.2, y: T.yb - 0.5, z: -1.0, out: 1 }];
+  }
+  // sitting on the window sill: legs inside, the upper body out of the window
+  const y = T.yb - 0.18, win = T.W / 2 + 0.04;
+  const seats = [{ x: win, y, z: T.wb * 0.06, out: 1 }];
+  if (T.L > 6 && !T.bed) seats.push({ x: -win, y, z: -T.wb * 0.3, out: -1 }, { x: win, y, z: -T.wb * 0.3, out: 1 }); // limo: back windows
+  if (T.bed || T.cargo) seats.push({ x: -0.45, y: T.yb - 0.25, z: -T.L * 0.32, out: -1 }, { x: 0.45, y: T.yb - 0.25, z: -T.L * 0.32, out: 1 }); // in the back
+  return seats;
+}
+const _rv = new THREE.Vector3(), _re = new THREE.Euler();
+// world position of a seat, from a vehicle pose
+function seatWorld(T, seat, x, y, z, yaw, pitch, roll) {
+  const s = rideSeats(T)[seat]; if (!s) return null;
+  _re.set(-(pitch || 0), yaw, roll || 0); _rv.set(s.x, s.y, s.z).applyEuler(_re);
+  return { x: x + _rv.x, y: y + _rv.y, z: z + _rv.z, out: s.out };
+}
+// the vehicle a player is driving: me (CARSIM) or a remote player
+function driverPose(peer) {
+  if (peer === NET.me) { const c = CARSIM; return c ? { T: c.T, x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, speed: Math.abs(c.vF) } : null; }
+  const r = REMOTE.get(peer);
+  if (!r || !r.pres || r.dead || r.d.car == null || !r.d.cs || r.rideOf()) return null;
+  const cs = r.d.cs; return { T: remoteCarT(r), x: cs[0], y: cs[1], z: cs[2], yaw: cs[3], pitch: cs[4], roll: cs[5], speed: Math.abs(cs[6]) };
+}
+// who is in which seat of this driver's vehicle (other than me)
+function seatsTaken(peer) {
+  const m = new Map();
+  for (const [p, r] of REMOTE) { const rd = r.rideOf(); if (rd && rd.peer === peer && !r.dead) m.set(rd.seat, { peer: p, t: rd.t }); }
+  return m;
+}
+function freeSeat(peer, T) {
+  const n = rideSeats(T).length, taken = seatsTaken(peer);
+  for (let i = 0; i < n; i++) if (!taken.has(i)) return i;
+  return -1;
+}
+// a vehicle driven by another player, close enough to hop in
+function rideCandidate() {
+  if (CARSIM || ME.ride || ME.dead || ME.busted || ME.sit || ME.swim) return null;
+  let best = null, bd = 3.2;
+  for (const [peer, r] of REMOTE) {
+    const P = driverPose(peer); if (!P || Math.abs(P.y - ME.y) > 3) continue;
+    const d = boxDist(ME.x, ME.z, P, P.T); if (d < bd) { bd = d; best = { peer, r, P, d }; }
+  }
+  return best;
+}
+function ridePrompt() {
+  if (ME.ride) { const r = REMOTE.get(ME.ride.peer); return `Passagier bij ${r ? r.name : 'een vriend'} · rechtermuis = richten, klik = schieten · F = uitstappen`; }
+  const c = RIDE.cand; if (!c) return '';
+  if (!rideSeats(c.P.T).length) return `${c.r.name} rijdt op een ${c.P.T.name.toLowerCase()}: daar past niemand bij`;
+  return freeSeat(c.peer, c.P.T) < 0 ? `De ${c.P.T.name.toLowerCase()} van ${c.r.name} zit vol` : `F · Instappen als passagier bij ${c.r.name} (${c.P.T.name})`;
+}
+function enterRide(c) {
+  if (c.P.speed > 16) { UI.feed('Die rijdt te hard om in te springen', ''); return; }
+  const seat = freeSeat(c.peer, c.P.T);
+  if (seat < 0) { UI.feed(rideSeats(c.P.T).length ? 'Er is geen plek meer vrij' : 'Daar past geen passagier op', ''); return; }
+  ME.ride = { peer: c.peer, seat, t: Math.round(gameNow()) };
+  ME.vx = ME.vz = ME.vy = 0; ROB.kind = null;
+  UI.feed(`Je rijdt mee met ${c.r.name}. Rechtermuis = richten, klik = schieten, F = uitstappen`, 'm');
+  AUDIO.crash(ME.x, ME.y, ME.z, 0.15);
+  rideFollow(0);
+}
+// leave the seat: step out next to the vehicle (from a plane or helicopter in the air you just drop)
+function exitRide(quiet) {
+  const R = ME.ride; if (!R) return;
+  ME.ride = null;
+  const P = driverPose(R.peer);
+  if (P) {
+    const T = P.T, s = rideSeats(T)[R.seat] || { z: 0, out: 1 }, out = s.out;
+    const lx = Math.cos(P.yaw), lz = -Math.sin(P.yaw), fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+    // window seats: step out sideways; seats on the back (motorbike, jetski): step off behind
+    const off = out ? (T.W / 2 + 0.8) * out : 0, back = out ? s.z : -(T.L / 2 + 0.8);
+    const p = { x: P.x + lx * off + fx * back, z: P.z + lz * off + fz * back };
+    pushCircle(p, 0.42, P.y, P.y + 1.8);
+    const g = surfaceAt(p.x, p.z, P.y + 1);
+    ME.x = p.x; ME.z = p.z; ME.y = Math.max(g, P.y + (T.air ? 0.3 : 0));
+    ME.yaw = P.yaw;
+  }
+  ME.vx = ME.vz = ME.vy = 0; ME.onGround = false; ME.aim = false; ME.anim = 'idle';
+  if (!quiet) UI.feed('Uitgestapt', '');
+}
+// every frame before the world moves: input and checks
+function updateRide(dt) {
+  const R = ME.ride;
+  if (ME.dead || ME.busted) { exitRide(true); return; }
+  const P = driverPose(R.peer), r = REMOTE.get(R.peer);
+  if (!P) { exitRide(true); UI.feed(r && !r.dead ? `${r.name} is uitgestapt` : 'De bestuurder is weg', ''); return; }
+  const n = rideSeats(P.T).length;
+  if (R.seat >= n) { exitRide(true); UI.feed('In dit voertuig is geen plek voor jou', ''); return; }
+  // two people jumped into the same seat: the first one keeps it, the other moves over or gets out
+  const other = seatsTaken(R.peer).get(R.seat);
+  if (other && (other.t < R.t || (other.t === R.t && other.peer < NET.me))) {
+    const s = freeSeat(R.peer, P.T);
+    if (s < 0) { exitRide(true); UI.feed('Iemand was je voor: het voertuig zit vol', ''); return; }
+    R.seat = s;
+  }
+  const frozen = blocked();
+  ME.aim = !!INPUT.rmb && canShoot() && !frozen;
+  ME.swim = false; ME.onGround = true; ME.speed = 0; ME.anim = 'ride'; ME.vx = ME.vz = ME.vy = 0;
+  if (INPUT.pressed.KeyF && !frozen) { exitRide(); return; }
+  rideFollow(dt);
+}
+// stick to the seat (called again after the remote vehicles moved this frame)
+function rideFollow(dt) {
+  const R = ME.ride; if (!R) return;
+  const P = driverPose(R.peer); if (!P) return;
+  const w = seatWorld(P.T, R.seat, P.x, P.y, P.z, P.yaw, P.pitch, P.roll); if (!w) return;
+  ME.x = w.x; ME.y = w.y; ME.z = w.z;
+  const look = ME.aim || gameNow() - ME.lastShotT < 700;
+  ME.yaw = look ? CAM.yaw : lerpA(ME.yaw, P.yaw, Math.min(1, (dt || 1) * 6));
+  if (PLAYER.root.visible) { PLAYER.root.position.set(ME.x, ME.y, ME.z); PLAYER.root.rotation.set(0, ME.yaw, 0); }
+}
+// a remote player who rides along: place them on the seat of their driver's vehicle
+function placeRemoteRider(r) {
+  const rd = r.rideOf(); if (!rd) return false;
+  const P = driverPose(rd.peer); if (!P) return false;
+  const w = seatWorld(P.T, rd.seat, P.x, P.y, P.z, P.yaw, P.pitch, P.roll); if (!w) return false;
+  r.d.x = w.x; r.d.y = w.y; r.d.z = w.z; r.d.car = null; r.d.cs = null;
+  return true;
+}
+function ridePresence() { const R = ME.ride; return R ? [R.peer, R.seat, R.t] : null; }
+// my passengers: a short note when someone gets in or out of my vehicle
+function rideNotes() {
+  for (const r of REMOTE.values()) {
+    const rd = r.rideOf(), mine = !!(rd && rd.peer === NET.me);
+    if (mine && !r.wasMyRider) UI.feed(`${r.name} rijdt met je mee`, 'm');
+    else if (!mine && r.wasMyRider && !r.dead) UI.feed(`${r.name} is uitgestapt`, '');
+    r.wasMyRider = mine;
+  }
+}
+
 // ======================= UI =======================
 const UI = {
   el: {}, paused: false, bigmap: false, board: false, mapImg: null, lastLobby: 0, lastLoc: 0, lastBeep: -1, vigT: 0, hmT: 0, bannerTO: 0, netBad: 0,
@@ -8555,6 +8731,7 @@ const UI = {
     else if (pubPrompt()) pr = pubPrompt();
     else if (mafiaPrompt()) pr = mafiaPrompt();
     else if (storePrompt()) pr = storePrompt();
+    else if (ridePrompt()) pr = ridePrompt();
     else if (!CARSIM && !ME.dead && !ME.busted) { const c = nearestCar(); if (c) pr = (c === PCAR ? 'F · Instappen (jouw auto)' : c.kind === 'traffic' && !c.stolen && !c.mv ? 'F · Auto stelen' : 'F · Instappen') + ` (${c.model.T.name}${c.hp < 100 ? ' · ' + Math.round(c.hp) + '%' : ''})`; }
     else if (CARSIM && CARSIM.exitPending) pr = 'Remmen om uit te stappen…';
     E.prompt.classList.toggle('hidden', !pr); if (pr) E.ptxt.textContent = pr;
@@ -8709,6 +8886,7 @@ function beginPlay() {
 }
 function leaveGame() {
   if (CARSIM) exitCar(true);
+  ME.ride = null;
   NET.leave(); for (const r of REMOTE.values()) r.dispose(); REMOTE.clear(); GAME.everJoined.clear();
   MY_MV.clear(); for (const c of CARS) { c.mv = null; c.claim = null; c.dirty = true; }
   closeMenu(); despawnPersonal(); PLAYER.root.visible = false; UI.paused = false; clearWanted(true); ROB.kind = null; saveCash();
@@ -8823,7 +9001,8 @@ function gameUpdate(dt) {
   electHost(); clockTick(dt);
   respawnTick(dt);
   reconcileNet();
-  if (CARSIM) updateCar(dt); else updateOnFoot(dt);
+  RIDE.cand = rideCandidate(); rideNotes();
+  if (CARSIM) updateCar(dt); else if (ME.ride) updateRide(dt); else updateOnFoot(dt);
   if (CARSIM) fuelTick(dt);
   updatePhone(); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
   indoorLight(HOTEL.inside || PUB.inside || homeInside(ME.x, ME.z), ME.x, ME.y, ME.z);
@@ -8843,7 +9022,10 @@ function gameUpdate(dt) {
   updatePolice(dt);
   buildObstacles();
   updateWorldCars(dt, tMs, camera.position, OBST);
-  for (const r of REMOTE.values()) r.render(dt);
+  // drivers first, then the passengers who sit in their vehicles
+  for (const r of REMOTE.values()) if (!r.rideOf()) r.render(dt);
+  for (const r of REMOTE.values()) if (r.rideOf()) r.render(dt);
+  rideFollow(dt);
   updateCamera(dt);
   updateSun(ME.x, ME.y, ME.z);
   // audio

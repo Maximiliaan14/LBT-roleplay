@@ -6608,7 +6608,7 @@ const FX = {
   flash(x, y, z) {
     const f = this.flashes.find(q => q.life <= 0) || this.flashes[0];
     f.s.position.set(x, y, z); const s = 0.6 + Math.random() * 0.4; f.s.scale.set(s, s, s); f.s.visible = true; f.life = 0.05; f.s.material.rotation = Math.random() * 6;
-    flashLight.position.set(x, y, z); flashLight.intensity = 40; this.lightT = 0.05;
+    flashLight.distance = 14; flashLight.position.set(x, y, z); flashLight.intensity = 40; this.lightT = 0.05;
   },
   update(dt) {
     let k = 0; const N = this.N;
@@ -6832,6 +6832,7 @@ class Remote {
   events(p) {
     this.seqList(p.sh, 0, 'lastShot', e => {
       const ox = num(e[1]), oy = num(e[2]), oz = num(e[3]), hx = num(e[4]), hy = num(e[5]), hz = num(e[6]), ty = num(e[7]);
+      if (ty === 3) { boomFX(hx, hy, hz, clamp(num(e[8], 22), 5, 30)); return; } // a friend's big explosion
       FX.tracer(ox, oy, oz, hx, hy, hz); FX.flash(ox, oy, oz); AUDIO.shot(ox, oy, oz, false, num(e[8], 3));
       FX.burst(ty === 1 ? 'blood' : ty === 2 ? 'spark' : 'dust', hx, hy, hz, 0, 1, 0, ty === 1 ? 8 : 6);
     });
@@ -7037,7 +7038,7 @@ function sortedPlayers() { return [NET.me, ...[...REMOTE.keys()].filter(k => REM
 function buildPresence() {
   const s = [r2(ME.x), r2(ME.y), r2(ME.z), r3(ME.yaw), ANIMS.indexOf(ME.anim), r2(CAM.pitch), ME.aim ? 1 : 0, ME.busted ? 1 : 0];
   const p = { v: 2, n: GAME.name, av: SETTINGS.avatar || null, jt: GAME.joinTime, ts: Math.round(gameNow()), s, c: ME.carId, cs: null, ct: ME.ct, hp: Math.round(ME.hp), dd: ME.dead ? 1 : 0, kb: ME.killedBy, sh: ME.shots, hk: ME.hits, mv: [...MY_MV.values()], kp: ME.kp,
-    wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), ma: mafiaPresenceCrew(), rd: ridePresence(), ge: gearPresence(), ar: armyPresence(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
+    wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), mm: GANG.on ? 1 : 0, mk: gangPresence(), ma: mafiaPresenceCrew(), rd: ridePresence(), ge: gearPresence(), ar: armyPresence(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
   if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y), r2(c.z), r3(c.yaw), r3(c.pitch), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; if (c.T.tank && c.car.model.turret) p.cs.push(r3(c.car.model.turret.rotation.y)); }
   if (GAME.isHost) p.now = Math.round(gameNow());
   if (JSON.stringify(p).length > 3600) { p.mv = p.mv.slice(-5); p.kp = p.kp.slice(-4); p.sh = p.sh.slice(-3); p.pu = p.pu.slice(0, 8); p.rs = p.rs.slice(-3); if (p.ar) p.ar = p.ar.slice(0, 6); }
@@ -8230,6 +8231,7 @@ function renderMenu() {
   if (MENU.kind === 'phone') { renderPhone(list, T); return; }
   if (MENU.kind === 'casino') { renderCasino(list, T); return; }
   if (MENU.kind === 'jobs') { renderJobs(list, T); return; }
+  if (MENU.kind === 'gangtp') { renderGangTp(list, T); return; }
   if (MENU.kind === 'mafia') { renderMafia(list, T); return; }
   if (MENU.kind === 'guns') {
     T('Wapenhandel', 'Gekochte wapens blijven van jou. Wisselen met 1–5 of het muiswiel.');
@@ -9351,6 +9353,7 @@ function buildMafiaButton() {
   M(new THREE.BoxGeometry(0.62, 0.08, 0.5), dark, 0, 1.08, 0.02, -0.35);
   M(new THREE.CylinderGeometry(0.11, 0.12, 0.06, 20), new THREE.MeshStandardMaterial({ color: 0xff1a1a, emissive: 0xff0000, emissiveIntensity: 1.6, roughness: 0.3 }), 0, 1.14, 0.05, -0.35);
   M(new THREE.BoxGeometry(0.22, 0.05, 0.01), new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffb13a, emissiveIntensity: 0.6 }), 0, 0.8, 0.205);
+  buildGangStand(g, M, dark);
   scene.add(g);
   MAFIA.btn = { x, z, y };
   // where the secret supercar appears: a bit further inland, pointing away from the lighthouse
@@ -9397,6 +9400,8 @@ function renderMafia(list, T) {
       const was = MAFIA.unlocked; MAFIA.unlocked = true; try { localStorage.setItem('lbt_mafia', '1'); } catch (e) { }
       [330, 440, 660].forEach((fq, i) => setTimeout(() => AUDIO.tone(fq, 0.14, 'square', 0.08), i * 110));
       MAFIA.msg = was ? 'De maffia stond al voor je klaar.' : 'De maffia werkt nu voor jou. Kies hieronder een speler.'; renderMenu();
+    } else if (c === GANG_CODE) {
+      gangJoin(); MAFIA.msg = ''; closeMenu();
     } else if (c === CAR_CODE) {
       const err = giveSecretCar();
       if (err) fail(err); else { MAFIA.msg = ''; closeMenu(); }
@@ -9405,6 +9410,7 @@ function renderMafia(list, T) {
   go.onclick = submit; inp.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
   f.append(inp, go, msg); list.appendChild(f);
   setTimeout(() => inp.focus(), 30);
+  gangMenu(list);
   if (!MAFIA.unlocked) return;
   const h = document.createElement('p'); h.className = 'small'; h.style.marginTop = '10px';
   h.innerHTML = `<b>De maffia</b> · kies een speler. Zeven maffiamannen blokkeren de weg en trekken hem uit zijn auto. Gaat hij neer, dan verliest hij ${fmtCash(MAFIA_STEAL)}; overleeft hij het, dan krijgt hij ${fmtCash(MAFIA_REWARD)}.`;
@@ -9483,7 +9489,7 @@ function buildRoadblock() {
 }
 function clearRoadblock() { for (const b of MAFIA.block) scene.remove(b.model.group); MAFIA.block = []; }
 function mafiaBlockers() { return MAFIA.block; }
-function mafiaBlocksCars() { return !!(MAFIA.hunt && MAFIA.hunt.state === 'hunt'); }
+function mafiaBlocksCars() { return !!(MAFIA.hunt && MAFIA.hunt.state === 'hunt') || gangBlocksCars(); }
 function mafiaInfo() {
   const h = MAFIA.hunt; if (!h) return '';
   const left = MAFIA.crew.filter(m => !m.dead).length, t = Math.max(0, Math.ceil(MAFIA_HUNT_MS / 1000 - h.t));
@@ -9828,16 +9834,53 @@ const ARMY = { stars: 0, lastSeen: 0, soldiers: [], spawnT: 0, el: null, spawned
 const OUTFIT_SOLDIER = [0xf1c9a5, 0xc68863, 0x8d5a3b, 0xe0ac83].map(skin => ({ skin, hair: 0x2a2116, shirt: 0x4b5a2e, pants: 0x5d6b3a, shoes: 0x1d1a14, shorts: false, tank: false, long: false, sleeves: true, bald: false, cap: 0x3c4a28 }));
 const _amA = new THREE.Vector3();
 
+// ---------- the really big explosions of the tank and the fighter jet: fireball, shock wave, smoke column ----------
+const BOOMS = [];
+function boomFX(x, y, z, R) {
+  let b = BOOMS.find(q => q.t < 0);
+  if (!b) {
+    if (BOOMS.length < 5) {
+      const mat = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
+      b = { t: -1, ball: new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mat(new THREE.Color(2.2, 0.75, 0.16))), core: new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), mat(new THREE.Color(3, 2.2, 1.1))), ring: new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2), mat(new THREE.Color(1.6, 1.2, 0.8))) };
+      b.ball.material.blending = THREE.NormalBlending; b.ball.material.color.setRGB(1.9, 0.5, 0.07); b.ball.material.side = THREE.FrontSide;
+      for (const m of [b.ball, b.core, b.ring]) { m.visible = false; m.renderOrder = m === b.ball ? 1 : 2; scene.add(m); } BOOMS.push(b);
+    } else b = BOOMS.reduce((p, q) => q.t > p.t ? q : p);
+  }
+  Object.assign(b, { t: 0, R }); for (const m of [b.ball, b.core, b.ring]) { m.position.set(x, y + (m === b.ring ? 0.6 : R * 0.12), z); m.visible = true; }
+  const r = Math.random, k = R / 22;
+  for (let i = 0; i < 70; i++) { const a = r() * TAU, e = r() * 1.5, s = (6 + r() * 16) * k; FX.emit(x, y + 1, z, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s + 3, Math.sin(a) * Math.cos(e) * s, 0.6 + r() * 0.7, (1.6 + r() * 2.2) * k, 3.2, 1.2 + r() * 0.5, 0.25, -1.5, 2.2); }
+  for (let i = 0; i < 46; i++) { const a = r() * TAU, s = (2 + r() * 7) * k; FX.emit(x + Math.cos(a) * 2 * k, y + 1 + r() * 4, z + Math.sin(a) * 2 * k, Math.cos(a) * s, 3 + r() * 9 * k, Math.sin(a) * s, 2.2 + r() * 2, (2.4 + r() * 2.6) * k, 0.13, 0.12, 0.12, -1, 1.1); }
+  for (let i = 0; i < 40; i++) { const a = r() * TAU, s = (10 + r() * 22) * k; FX.emit(x, y + 1, z, Math.cos(a) * s, 6 + r() * 16, Math.sin(a) * s, 0.8 + r() * 0.9, 0.14 + r() * 0.16, 3, 1.8, 0.6, 12, 0.5); } // glowing debris
+  for (let i = 0; i < 26; i++) { const a = i / 26 * TAU; FX.emit(x, y + 0.4, z, Math.cos(a) * 20 * k, 0.8, Math.sin(a) * 20 * k, 0.9 + r() * 0.6, 1.8 * k, 0.6, 0.54, 0.46, -0.5, 2.4); } // dust rolling outwards
+  flashLight.distance = 90; flashLight.position.set(x, y + 4, z); flashLight.intensity = 900; FX.lightT = 0.12;
+  AUDIO.crash(x, y, z, 2.2); AUDIO.shot(x, y, z, false, WPN.rpg.idx);
+  const d = Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z); CAM.shake = Math.max(CAM.shake, clamp(1.5 - d / 110, 0, 1.2));
+}
+function updateBooms(dt) {
+  for (const b of BOOMS) {
+    if (b.t < 0) continue; b.t += dt; const u = b.t / 0.75, o = 1 - (1 - Math.min(1, u)) ** 3;
+    if (u >= 1) { b.t = -1; b.ball.visible = b.core.visible = b.ring.visible = false; continue; }
+    b.ball.scale.setScalar(b.R * (0.15 + 0.4 * o)); b.ball.material.opacity = 0.75 * (1 - u) ** 1.3;
+    b.core.scale.setScalar(b.R * (0.1 + 0.2 * o)); b.core.material.opacity = Math.max(0, 1 - u * 2.2);
+    b.ring.scale.setScalar(b.R * (0.1 + 1.1 * o)); b.ring.material.opacity = 0.55 * (1 - u);
+  }
+}
 // ---------- explosions (rocket launcher, tank cannon, soldiers' rockets) ----------
 // mine: true when I caused it (then it can hurt everyone); false for the soldiers' rockets (only hurts me)
 function explode(x, y, z, R, maxDmg, mine) {
   ARMY.booms++;
+  const big = mine && R >= 16;
+  if (big) { boomFX(x, y, z, R); pushShot(x, y, z, x, y, z, 3, R); }
+  else {
   FX.burst('fire', x, y + 0.5, z, 0, 1, 0, 40); FX.burst('dsmoke', x, y + 1, z, 0, 1, 0, 26); FX.burst('spark', x, y + 0.5, z, 0, 1, 0, 20); FX.burst('dust', x, y, z, 0, 1, 0, 16);
   AUDIO.crash(x, y, z, 1.6); AUDIO.shot(x, y, z, false, WPN.rpg.idx);
   const camD = Math.hypot(camera.position.x - x, camera.position.z - z); CAM.shake = Math.max(CAM.shake, clamp(1.2 - camD / 60, 0, 0.9));
+  }
   const fall = d => d >= R ? 0 : maxDmg * (1 - d / R) ** 0.7;
+  // your own big shell reaches you less far than everybody else, otherwise you blow yourself up all the time
+  const fallMe = d => big ? (d >= 11 ? 0 : 130 * (1 - d / 11) ** 0.7) : fall(d);
   const P = playerTarget(), dMe = Math.hypot(P.x - x, P.y + 1 - y, P.z - z);
-  if (dMe < R) applyDamage(fall(dMe) * (CARSIM ? 0.6 : 1), null, mine ? 'blast' : 'army');
+  if (dMe < R) applyDamage(fallMe(dMe) * (CARSIM ? 0.6 : 1), null, mine ? 'blast' : 'army');
   if (!mine) return;
   const now = gameNow();
   for (const p of PEDS) { if (!p.hum || !p.hum.root.visible || p.st.dead) continue; if (Math.hypot(p.st.x - x, p.st.y - y, p.st.z - z) < R) killPed(p, now); }
@@ -9898,7 +9941,7 @@ function updateTank(dt) {
   camera.getWorldDirection(_tkB);
   const o = camera.position, minT = Math.hypot(c.x - o.x, c.y - o.y, c.z - o.z) + c.T.L * 0.7;
   const hit = castShot(o, _tkB, minT, 320), P = { x: o.x + _tkB.x * hit.t, y: o.y + _tkB.y * hit.t, z: o.z + _tkB.z * hit.t };
-  fireShell(mz.x, mz.y, mz.z, P.x, P.y, P.z, { R: 11, dmg: 220, mine: true, speed: 140, smoke: false });
+  fireShell(mz.x, mz.y, mz.z, P.x, P.y, P.z, { R: 22, dmg: 240, mine: true, speed: 140, smoke: false });
   FX.flash(mz.x, mz.y, mz.z); FX.burst('dsmoke', mz.x, mz.y, mz.z, 0, 0.5, 0, 12); AUDIO.crash(mz.x, mz.y, mz.z, 1.2);
   CAM.shake = Math.max(CAM.shake, 0.35);
   ensureWanted(2);
@@ -9943,7 +9986,7 @@ function updateJet(dt) {
     if (d.y < 0 && o.y + d.y * t < 0) t = Math.max(minT, -o.y / d.y); // into the sea: explode on the water
     P = { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t };
   }
-  fireShell(mz.x, mz.y, mz.z, P.x, P.y, P.z, { R: 13, dmg: 220, mine: true, speed: 330, smoke: false, track, mesh: missileMesh() });
+  fireShell(mz.x, mz.y, mz.z, P.x, P.y, P.z, { R: 26, dmg: 240, mine: true, speed: 330, smoke: false, track, mesh: missileMesh() });
   FX.flash(mz.x, mz.y, mz.z); AUDIO.shot(mz.x, mz.y, mz.z, true, WPN.rpg.idx);
   CAM.shake = Math.max(CAM.shake, 0.15);
   ensureWanted(2);
@@ -10376,6 +10419,147 @@ function gearPrompt() {
   return GEAR.id != null && !CARSIM && !ME.ride && !ME.sit && isSnow(ME.x, ME.z) && ME.speed < 1 ? `B · ${CARS[GEAR.id].type === 'ski' ? 'Ski\'s aandoen' : `Op je ${gearName(CARS[GEAR.id])} stappen`}` : '';
 }
 
+// ======================= JOINING THE MAFIA (code 1F78MH at the lighthouse pillar) =======================
+// Members wear a balaclava (everybody sees it), can throw people out of their vehicles (X) and teleport to a
+// player (N). Presence: mm = 1 for members; mk = [orderId, 'k' | 't', ...peers] for a few seconds after an action.
+// The victim's own game throws them out, so it works whoever is the host.
+const GANG_CODE = '1F78MH', GANG = { on: false, act: null, seen: new Map(), throwAt: 0, tpAt: 0, safeT: 0, noCarT: 0, cand: null, geo: null };
+const GANG_REACH = 5, GANG_THROW_MS = 2500, GANG_TP_MS = 8000;
+try { GANG.on = localStorage.getItem('lbt_gang') === '1'; } catch (e) { }
+function gangSet(on) {
+  GANG.on = on; try { localStorage.setItem('lbt_gang', on ? '1' : '0'); } catch (e) { }
+  UI.keyMode = '';
+}
+// ---------- the balaclava ----------
+function balaclavaGeo() {
+  if (GANG.geo) return GANG.geo;
+  const P = (g, c, x, y, z, sx = 1, sy = 1, sz = 1) => { g.scale(sx, sy, sz); g.translate(x, y, z); return vcol(g, c); }, S = (r, a = 16, b = 12) => new THREE.SphereGeometry(r, a, b), BL = 0x17181c;
+  const l = [P(S(0.14), BL, 0, 0.865, -0.002, 0.98, 1.1, 1.04), P(new THREE.CylinderGeometry(0.085, 0.11, 0.12, 14), BL, 0, 0.72, 0), P(S(0.028, 10, 8), 0xb0606a, 0, 0.8, 0.128, 1.3, 0.6, 0.5)];
+  for (const s of [-1, 1]) { l.push(P(S(0.034, 12, 10), 0xf2ece2, s * 0.047, 0.875, 0.122, 1.15, 0.85, 0.6)); l.push(P(S(0.014, 8, 6), 0x111111, s * 0.045, 0.875, 0.142)); }
+  return GANG.geo = mergeV(l);
+}
+function wearBalaclava(hum, on) {
+  if (!hum) return;
+  if (on && !hum.mask) { hum.mask = new THREE.Mesh(balaclavaGeo(), CHAR_MAT); hum.mask.castShadow = true; hum.hips.add(hum.mask); }
+  if (hum.mask) hum.mask.visible = !!on;
+}
+// a balaclava on a display post next to the pillar (g = the pillar's group)
+function buildGangStand(g, M, dark) {
+  M(new THREE.CylinderGeometry(0.2, 0.24, 0.08, 18), dark, 0.85, 0.04, 0);
+  M(new THREE.CylinderGeometry(0.035, 0.035, 1.15, 10), dark, 0.85, 0.6, 0);
+  const m = M(balaclavaGeo(), CHAR_MAT, 0.85, 0, 0); m.scale.setScalar(1.5); m.position.y = 1.35 - 0.865 * 1.5 + 0.1; GANG.stand = m;
+}
+function gangMenu(list) {
+  if (!GANG.on) return;
+  menuRow(list, '🥷 Je zit in de maffia', 'X = iemand uit zijn voertuig gooien · N = naar een speler teleporteren', 'Uit de maffia', true, () => { gangSet(false); MAFIA.msg = 'Je bent uit de maffia gestapt.'; renderMenu(); });
+}
+function gangJoin() {
+  const was = GANG.on; gangSet(true);
+  [196, 247, 294, 392].forEach((f, i) => setTimeout(() => AUDIO.tone(f, 0.2, 'sawtooth', 0.06), i * 130));
+  if (!was) { UI.banner('Welkom bij de maffia', 'Je draagt nu een bivakmuts', 'win', 3600); }
+  UI.feed('X = iemand uit zijn voertuig gooien · N = naar een speler teleporteren', 'm');
+}
+function gangPresence() { const a = GANG.act; return a && gameNow() < a.until ? a.msg : null; }
+function gangOrder(kind, peers) { GANG.act = { msg: [Math.floor(Math.random() * 1e9), kind, ...peers.slice(0, 4)], until: gameNow() + 3500 }; }
+
+// ---------- throwing people out ----------
+function gangFree() { return GANG.on && GAME.playing && !CARSIM && !ME.ride && !ME.dead && !ME.busted && !ME.sit && !ME.swim && !blocked(); }
+// nearest vehicle with somebody in it: a player's, or a passing driver's
+function gangCandidate() {
+  if (!gangFree()) return null;
+  let best = null, bd = GANG_REACH;
+  for (const [peer, r] of REMOTE) {
+    const P = driverPose(peer); if (!P || Math.abs(P.y - ME.y) > 3.5) continue;
+    const d = boxDist(ME.x, ME.z, P, P.T); if (d < bd) { bd = d; best = { r, peer, P }; }
+  }
+  if (best) return best;
+  for (const c of CARS) {
+    if (c.kind !== 'traffic' || c.stolen || c.mv || c.claim || c.mine || !c.model.group.visible || Math.abs(c.st.y - ME.y) > 2.5) continue;
+    const d = boxDist(ME.x, ME.z, c.st, c.model.T); if (d < bd) { bd = d; best = { car: c }; }
+  }
+  return best;
+}
+function gangPrompt() {
+  const c = GANG.cand; if (!c) return '';
+  return c.r ? `X · Gooi ${c.r.name} uit de ${c.P.T.name.toLowerCase()}` : 'X · Gooi de bestuurder eruit';
+}
+function gangThrow(c) {
+  GANG.throwAt = performance.now() + GANG_THROW_MS;
+  ME.lastShotT = 0;
+  if (c.r) {
+    const all = [c.peer, ...[...seatsTaken(c.peer).values()].map(s => s.peer)];
+    gangOrder('k', all); AUDIO.crash(c.P.x, c.P.y, c.P.z, 0.5); FX.burst('dust', c.P.x, c.P.y + 1, c.P.z, 0, 1, 0, 14);
+    UI.feed(`Je gooit ${c.r.name} uit de ${c.P.T.name.toLowerCase()}! Druk op F om hem te pakken`, 'k');
+    return;
+  }
+  // a passing driver: the car stays where it is, the driver runs off
+  const k = c.car, st = k.st, T = k.model.T, t = Math.round(gameNow());
+  k.stolen = true; spawnFleer(st.x + Math.cos(st.yaw) * (T.W / 2 + 0.6), st.z - Math.sin(st.yaw) * (T.W / 2 + 0.6), st.yaw + Math.PI / 2);
+  if (k.model.driver) k.model.driver.visible = false;
+  MY_MV.set(k.id, [k.id, r2(st.x), r2(st.z), r3(st.yaw), t, Math.round(k.hp == null ? 100 : k.hp)]); while (MY_MV.size > 14) MY_MV.delete(MY_MV.keys().next().value);
+  k.mv = { x: st.x, z: st.z, yaw: st.yaw, t, by: NET.me, hp: k.hp == null ? 100 : k.hp }; k.dirty = true; st.speed = 0;
+  AUDIO.crash(st.x, st.y, st.z, 0.4); UI.feed('Je gooit de bestuurder eruit! F = instappen', 'k');
+}
+// somebody from the mafia threw me out
+function gangThrown(r) {
+  if (gameNow() < GANG.safeT || ME.dead || ME.busted || !(CARSIM || ME.ride)) return;
+  GANG.safeT = gameNow() + 5000; GANG.noCarT = gameNow() + 3000;
+  if (CARSIM) exitCar(true); else exitRide(true);
+  ME.softFall = true; CAM.shake = Math.max(CAM.shake, 0.4); AUDIO.crash(ME.x, ME.y, ME.z, 0.6);
+  UI.banner('Eruit gegooid!', `${r.name} van de maffia gooit je uit je voertuig`, 'lose', 3000);
+}
+function gangBlocksCars() { return gameNow() < GANG.noCarT; }
+
+// ---------- teleporting ----------
+function renderGangTp(list, T) {
+  T('🥷 Teleporteren', 'Naar welke speler wil je toe?');
+  const players = [...REMOTE.values()].filter(r => r.pres && r.d.ok), wait = Math.ceil((GANG.tpAt - performance.now()) / 1000);
+  if (!players.length) { const p = document.createElement('p'); p.className = 'small'; p.textContent = 'Er zijn geen andere spelers op deze server. Speel met vrienden om naar ze toe te teleporteren.'; list.appendChild(p); return; }
+  for (const r of players) {
+    const q = r.pos(), T2 = r.d.car != null && r.d.cs ? remoteCarT(r) : null;
+    menuRow(list, r.name, `${Math.round(Math.hypot(q.x - ME.x, q.z - ME.z))} m ver · ${placeName(q.x, q.z)}${T2 ? ' · ' + T2.name : ''}`, r.dead ? 'Uitgeschakeld' : wait > 0 ? `Wacht ${wait} s` : 'Teleporteren', !r.dead && wait <= 0, () => { closeMenu(); gangTeleport(r); });
+  }
+}
+function gangTeleport(r) {
+  if (!GANG.on || ME.dead || ME.busted || r.dead || !r.d.ok || REMOTE.get(r.peer) !== r) return;
+  if (performance.now() < GANG.tpAt) return;
+  const ride = r.rideOf(), host = ride && REMOTE.get(ride.peer) && driverPose(ride.peer) ? REMOTE.get(ride.peer) : r; // a passenger: go to the vehicle
+  const P = host.pos(), veh = host.d.car != null && host.d.cs ? remoteCarT(host) : null;
+  const ground = Math.max(0, groundAt(P.x, P.z)), flying = !!(veh && veh.air && P.y > ground + 5), boat = !!(veh && veh.boat);
+  FX.burst('dsmoke', ME.x, ME.y + 1, ME.z, 0, 1, 0, 16);
+  if (CARSIM) exitCar(true); else if (ME.ride) exitRide(true);
+  ME.sit = null; ME.ride = null; ROB.kind = null; GANG.tpAt = performance.now() + GANG_TP_MS;
+  let aboard = false;
+  if (flying || boat) { ME.x = P.x; ME.y = P.y; ME.z = P.z; aboard = becomePassenger(host, veh); } // in the air or on the water: you sit down next to them
+  if (!aboard) {
+    const R = veh ? veh.W / 2 + 1.4 : 1.7, yaw = veh ? host.d.cs[3] : host.d.yaw, py = flying ? ground : P.y;
+    let x = P.x, z = P.z, y = py;
+    for (let k = 0; k < 10; k++) {
+      const a = yaw + [1, -1, 0.5, -0.5, 1.5, -1.5, 2, 0.2, -0.2, 1.2][k] * Math.PI / 2, d = R + (veh && k > 1 ? veh.L / 2 : 0) , p = { x: P.x + Math.sin(a) * d, z: P.z + Math.cos(a) * d };
+      const n = pushCircle(p, 0.42, py + 0.2, py + 1.8), g = surfaceAt(p.x, p.z, py + 0.7);
+      if (!n.hit && Math.abs(g - py) < 1.3) { x = p.x; z = p.z; y = g; break; }
+    }
+    ME.x = x; ME.z = z; ME.y = y + 0.05; ME.softFall = true;
+  }
+  ME.vx = ME.vy = ME.vz = 0; ME.yaw = Math.atan2(P.x - ME.x, P.z - ME.z); CAM.yaw = ME.yaw; CAM.pitch = -0.12; CAM.cur = 1.5; PLAYER.root.visible = true;
+  FX.burst('dsmoke', ME.x, ME.y + 1, ME.z, 0, 1, 0, 16); AUDIO.tone(220, 0.25, 'sine', 0.1); setTimeout(() => AUDIO.tone(660, 0.2, 'sine', 0.08), 110);
+  gangOrder('t', [r.peer]); UI.feed(`Poef! Je bent bij ${r.name}`, 'm');
+}
+function updateGang(dt) {
+  if (GANG.stand) GANG.stand.rotation.y = Math.PI + Math.sin(performance.now() / 1400) * 0.35;
+  wearBalaclava(PLAYER, GANG.on);
+  for (const r of REMOTE.values()) {
+    wearBalaclava(r.hum, r.pres && r.pres.mm === 1);
+    const mk = r.pres && r.pres.mk;
+    if (!Array.isArray(mk) || typeof mk[0] !== 'number' || r.pres.mm !== 1 || GANG.seen.get(r.peer) === mk[0]) continue;
+    GANG.seen.set(r.peer, mk[0]); if (!mk.slice(2).includes(NET.me)) continue;
+    if (mk[1] === 'k') gangThrown(r); else if (mk[1] === 't') UI.feed(`${r.name} van de maffia staat ineens naast je!`, 'k');
+  }
+  GANG.cand = gangCandidate();
+  if (INPUT.pressed.KeyX && GANG.cand && performance.now() > GANG.throwAt) gangThrow(GANG.cand);
+  if (INPUT.pressed.KeyN && GANG.on && !ME.dead && !ME.busted && !blocked() && !MENU.open) openMenu('gangtp');
+}
+
 // ======================= UI =======================
 const UI = {
   el: {}, paused: false, bigmap: false, board: false, mapImg: null, lastLobby: 0, lastLoc: 0, lastBeep: -1, vigT: 0, hmT: 0, bannerTO: 0, netBad: 0,
@@ -10571,7 +10755,7 @@ const UI = {
     el.className = '';
     const common = [['P', 'Telefoon'], ['M', 'Kaart'], ['J', 'Andere opdracht'], ['Tab', 'Spelers & geld'], ['Esc', 'Menu']];
     const sets = {
-      foot: ['Te voet', [['W A S D', 'Lopen'], ['Shift', 'Sprinten'], ['Spatie', 'Springen'], ['E', 'Gebruiken / kopen'], ['F', 'Instappen / stelen'], ['Rechtermuis', 'Richten'], ['Linkermuis', 'Schieten'], ['E (richten)', 'Overvallen'], ['R', 'Herladen'], ['G', ME.holster ? 'Wapen pakken' : 'Ander wapen / wegstoppen'], ['1–5', 'Wapen kiezen'], ['V / T', 'Vuurwerk'], ['B', 'Slee / ski\'s / snowboard'], ...common]],
+      foot: ['Te voet', [['W A S D', 'Lopen'], ['Shift', 'Sprinten'], ['Spatie', 'Springen'], ['E', 'Gebruiken / kopen'], ['F', 'Instappen / stelen'], ['Rechtermuis', 'Richten'], ['Linkermuis', 'Schieten'], ['E (richten)', 'Overvallen'], ['R', 'Herladen'], ['G', ME.holster ? 'Wapen pakken' : 'Ander wapen / wegstoppen'], ['1–5', 'Wapen kiezen'], ['V / T', 'Vuurwerk'], ['B', 'Slee / ski\'s / snowboard'], ...(GANG.on ? [['X', 'Uit voertuig gooien'], ['N', 'Teleporteren']] : []), ...common]],
       footH: null,
       skate: ['Schaatsen', [['W A S D', 'Schaatsen'], ['Shift', 'Harder'], ['E', 'Schaatsrace'], ...common]],
       sit: ['Zitten', [['E', 'Opstaan'], ...common]],
@@ -10679,6 +10863,7 @@ const UI = {
     else if (ridePrompt()) pr = ridePrompt();
     else if (!CARSIM && !ME.dead && !ME.busted) { const c = nearestCar(); if (c) pr = (c === PCAR ? 'F · Instappen (jouw auto)' : c.kind === 'traffic' && !c.stolen && !c.mv ? 'F · Auto stelen' : 'F · Instappen') + ` (${c.model.T.name}${c.hp < 100 ? ' · ' + Math.round(c.hp) + '%' : ''})`; }
     else if (CARSIM && CARSIM.exitPending) pr = 'Remmen om uit te stappen…';
+    if (gangPrompt()) pr = pr ? pr + ' · ' + gangPrompt() : gangPrompt();
     E.prompt.classList.toggle('hidden', !pr); if (pr) E.ptxt.textContent = pr;
     E.prog.classList.toggle('hidden', prog < 0); if (prog >= 0) E.prog.firstChild.style.width = clamp(prog * 100, 0, 100) + '%';
     E.prog.classList.toggle('red', !ROB.kind && POL.arrestT > 0.05);
@@ -10772,7 +10957,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
+  window.__TH = { GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
@@ -10950,7 +11135,7 @@ function gameUpdate(dt) {
   if (CARSIM) updateCar(dt); else if (ME.ride) updateRide(dt); else updateOnFoot(dt);
   updateTank(dt); updateJet(dt);
   if (CARSIM) fuelTick(dt);
-  updatePhone(); updateGear(); updateSled(dt); updateBase(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
+  updatePhone(); updateGear(); updateSled(dt); updateBase(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
   indoorLight(HOTEL.inside || PUB.inside || CAS.inside || homeInside(ME.x, ME.z), ME.x, ME.y, ME.z);
   updateRace(dt);
   updateWeapon(dt);

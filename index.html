@@ -477,6 +477,22 @@ function newLand(x, z) {
   const dx = x - SM.x, dz = z - SM.z, t = Math.atan2(dz, dx);
   return Math.max(1150 + 45 * Math.sin(3 * t) + 30 * Math.sin(5 * t + 1) - Math.hypot(dx, dz), desertD(x, z), 62 - segDist(x, z, ...DAM2));
 }
+// ---------- one big island: HULL is the rough outline that joins the city, the snow, the desert and the east ----------
+const HULL = [[-1500, -2740], [-700, -2780], [250, -2680], [1250, -2520], [2000, -2180], [2260, -1480], [2180, -760], [2330, -60], [2150, 400], [1760, 500], [1330, 440], [1000, 440], [0, 470], [-800, 400], [-1330, 290], [-2020, -230], [-2750, -950], [-2900, -1700], [-2300, -2480]];
+function hullD(x, z) { // metres inside (+) or outside (-) the outline
+  let d = 1e18, inn = false;
+  for (let i = 0, j = HULL.length - 1; i < HULL.length; j = i++) {
+    const a = HULL[i], b = HULL[j], ex = b[0] - a[0], ez = b[1] - a[1], t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez), 0, 1), px = x - a[0] - ex * t, pz = z - a[1] - ez * t;
+    d = Math.min(d, px * px + pz * pz); if ((a[1] > z) !== (b[1] > z) && x < ex * (z - a[1]) / ez + a[0]) inn = !inn;
+  }
+  return (inn ? 1 : -1) * Math.sqrt(d);
+}
+// ---------- the north: Wolvenbos, a forest hill with mountain bike trails (see 03za_forest.js) ----------
+const WOOD = { x: -330, z: -2080, r: 500, top: 42, base: 24, rise: 165, a0: Math.PI / 2, name: 'Wolvenbos', road: null, road2: null };
+const woodR = (x, z) => Math.hypot(x - WOOD.x, z - WOOD.z);
+const woodF = r => WOOD.base + WOOD.rise * Math.pow(1 - clamp((r - WOOD.top) / (WOOD.r - 12 - WOOD.top), 0, 1), 1.12);
+// ---------- the south-west coast: the diving bay (see 03zb_dive.js) ----------
+const DIVE = { x: -900, z: 760, r: 190, name: 'Koraalbaai' };
 function inGhost(x, z, m = 0) { return rectDist(GHOST, x, z) < m + 0.001; }
 function eastR(t) { return 600 + 70 * Math.sin(2 * t + 0.4) + 40 * Math.sin(5 * t + 1.9) + 25 * Math.sin(9 * t + 0.3); }
 function segDist(x, z, ax, az, bx, bz) { const ex = bx - ax, ez = bz - az, t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); return Math.hypot(x - (ax + ex * t), z - (az + ez * t)); }
@@ -504,14 +520,19 @@ function inland(x, z) {
   const dx = x - C1X, dz = z - C1Z;
   const a = blobR(Math.atan2(dz, dx)) - Math.hypot(dx, dz);
   const sc = sdCity(x, z);
-  let D = smax(smax(a, 85 - sc, 90), eastLand(x, z), 80); const nl = newLand(x, z); if (nl > -900) D = smax(D, nl, 80);
+  let D = smax(smax(a, 85 - sc, 90), eastLand(x, z), 80); const nl = newLand(x, z); if (nl > -900) D = smax(D, nl, 80); const hd = hullD(x, z); if (hd > -520) D = smax(D, hd + fbm(x / 420 + 7, z / 420 - 3, 3) * 130 * smooth(420, 120, Math.abs(hd)), 80);
   const nc = smooth(260, 40, sc);
   D += fbm(x / 180, z / 180, 4) * 28 * (1 - nc) + fbm(x / 40, z / 40, 2) * 4 * (1 - nc * 0.7);
   return D;
 }
 function naturalHeight(x, z) {
   const D = inland(x, z);
-  if (D < 0) return Math.max(SEA_FLOOR, D * 0.075 + fbm(x / 60, z / 60, 2) * 0.8 * smooth(0, -40, D));
+  if (D < 0) {
+    let s = Math.max(SEA_FLOOR, D * 0.075 + fbm(x / 60, z / 60, 2) * 0.8 * smooth(0, -40, D));
+    const q = Math.hypot(x - DIVE.x, z - DIVE.z); // the diving bay: a shallow reef that drops down to a deep sandy basin
+    if (q < DIVE.r + 60) { const t = z - DIVE.z, f = -4.5 - 4 * smooth(-100, -20, t) - 17 * smooth(-12, 34, t + fbm(x / 40, z / 40, 2) * 22) - 4 * smooth(50, 150, t) + fbm(x / 22, z / 22, 3) * 2.2; s = lerp(s, f, smooth(DIVE.r + 60, DIVE.r - 30, q) * smooth(0, -55, D)); }
+    return s;
+  }
   let h = D < 55 ? D * 0.042 : 2.31 + (D - 55) * 0.028 / WSC;
   const land = smooth(55, 320, D);
   h += (fbm(x / 320 + 3.1, z / 320 - 1.7, 4) * 0.5 + 0.5) * 42 * land;
@@ -524,6 +545,8 @@ function naturalHeight(x, z) {
     h = lerp(h, SM.base * lerp(0.35, 1, coast), smooth(1170, 960, sr) * smooth(0, 60, D));
     h += (peakF(sr) - SM.base + ridged(x / 240 + 9, z / 240 - 4, 5) * 170 * wild * smooth(70, 330, sr) * smooth(1040, 640, sr) + fbm(x / 60, z / 60, 3) * 7 * smooth(90, 160, sr) * smooth(1000, 800, sr)) * coast;
   }
+  const wr = woodR(x, z);
+  if (wr < 640) h = lerp(h, woodF(wr) + (fbm(x / 70, z / 70, 3) * 13 + ridged(x / 130, z / 130, 3) * 16 - 4) * smooth(60, 160, wr) * smooth(560, 380, wr), smooth(640, 500, wr) * smooth(0, 70, D));
   const dd = z < -900 && x > 400 ? desertD(x, z) : -1;
   if (dd > 0) { // the desert: low dunes and flat-topped rocks
     const w = smooth(10, 150, dd), n = fbm(x / 45, z / 45, 3) * 14; h = lerp(h, 9 + fbm(x / 130, z / 130, 3) * 7 + Math.abs(fbm(x / 60 + 5, z / 60, 2)) * 4, w);
@@ -742,7 +765,7 @@ function buildRoadNetwork() {
     poly = chaikin(poly, 2);
     TRACK.access = makeRoad(poly, 5, 'acc', trackHeight(), b.h);
   }
-  buildEastRoads(); buildNewRoads();
+  buildEastRoads(); buildNewRoads(); buildIslandRoads();
 }
 // the road to the ski village and the road over the second causeway to the desert, with a loop between the rocks
 function buildNewRoads() {
@@ -752,6 +775,15 @@ function buildNewRoads() {
   DES.road = makeRoad(chaikin([{ x: k.x, z: k.z }, { x: DAM2[0] + 60, z: DAM2[1] - 50 }, { x: 445, z: -1310 }, { x: DAM2[2], z: DAM2[3] }, { x: 960, z: -1690 }, { x: 1090, z: zm }, { x: GHOST.x1, z: zm }], 2), 6, 'desert', k.h, h);
   DES.loop = makeRoad(chaikin([{ x: GHOST.x1, z: zm }, { x: 1500, z: -1800 }, { x: 1640, z: -1700 }, { x: 1620, z: -1500 }, { x: 1450, z: -1330 }, { x: 1200, z: -1330 }, { x: 1010, z: -1480 }, { x: DAM2[2], z: DAM2[3] }], 2), 5, 'desert', h, null);
   const e = DES.loop.pts, q = DES.road.pts.reduce((a, p) => Math.hypot(p.x - DAM2[2], p.z - DAM2[3]) < Math.hypot(a.x - DAM2[2], a.z - DAM2[3]) ? p : a); for (let i = 0; i < 14; i++) { const p = e[e.length - 1 - i]; p.h = lerp(q.h, p.h, i / 14); } e[e.length - 1].x = q.x; e[e.length - 1].z = q.z;
+}
+// the forest road, the northern road to the desert and the east coast road (called after the east roads exist)
+function buildIslandRoads() {
+  const near = (r, x, z) => r.pts.reduce((a, p) => Math.hypot(p.x - x, p.z - z) < Math.hypot(a.x - x, a.z - z) ? p : a), W = WOOD, gz = W.z + W.r + 40, j = near(RING, W.x + 40, gz + 250), d = near(DES.road, 800, -1590), l = near(DES.loop, 1640, -1580);
+  W.road = makeRoad(chaikin([{ x: j.x, z: j.z }, { x: lerp(j.x, W.x + 60, 0.5), z: (j.z + gz) / 2 + 10 }, { x: W.x + 60, z: gz + 50 }, { x: W.x + 60, z: gz + 14 }], 2), 5, 'wood', j.h, W.base);
+  { const q = near(RING, DIVE.x, 420); DIVE.road = makeRoad(chaikin([{ x: q.x, z: q.z }, { x: DIVE.x + 24, z: 450 }, { x: DIVE.x + 24, z: 500 }, { x: DIVE.x + 24, z: 552 }], 2), 5, 'dive', q.h, 4.2); }
+  W.road2 = makeRoad(chaikin([{ x: W.x + 60, z: gz + 14 }, { x: W.x + 130, z: gz + 12 }, { x: 60, z: -1640 }, { x: 380, z: -1760 }, { x: 640, z: -1680 }, { x: d.x, z: d.z }], 2), 5, 'wood', W.base, d.h);
+  const t = EASTROADS.streets[0], e = t.pts[t.pts.length - 1];
+  EASTROADS.coast = makeRoad(chaikin([{ x: l.x, z: l.z }, { x: 1790, z: -1420 }, { x: 1900, z: -1150 }, { x: 1960, z: -800 }, { x: 2130, z: -480 }, { x: 2120, z: -60 }, { x: 2010, z: 220 }, { x: 1900, z: e.z }, { x: e.x, z: e.z }], 2), 6, 'coast', l.h, e.h);
 }
 // the causeway from the city's east edge to Puerto Luna, the town's streets and the road to the army base
 const EASTROADS = { dam: null, streets: [], base: null, mainZ: 340, avenues: [1560, 1700] };
@@ -1003,11 +1035,11 @@ function placeName(x, z) {
   if (inTown(x, z, 25)) return TOWN.name;
   if (inBase(x, z, 25)) return BASE.name;
   const D = inland(x, z);
-  if (D < 0) return 'Golfo Turquesa';
-  if (x > CMAXX + 20 && segDist(x, z, EAST.bx0, EAST.bz0, EAST.bx1, EAST.bz1) < 80) return 'Dique del Este';
+  if (Math.hypot(x - DIVE.x, z - DIVE.z) < DIVE.r + 70) return DIVE.name; if (D < 0) return 'Golfo Turquesa';
+  if (x > CMAXX + 20 && segDist(x, z, EAST.bx0, EAST.bz0, EAST.bx1, EAST.bz1) < 80) return 'Carretera del Este';
   const sr = Math.hypot(x - SM.x, z - SM.z); if (sr < 1180) return Math.hypot(x - SKV.x, z - SKV.z) < SKV.R + 25 ? SKV.name : pisteDist(x, z) < 8 && PISTE.near ? PISTE.near.name : SM.name;
-  if (inGhost(x, z, 25)) return GHOST.name; if (desertD(x, z) > 0 && z < -900) return DES.name; if (segDist(x, z, ...DAM2) < 90) return 'Dique del Norte';
-  if (x > CMAXX + 150) return 'Isla Este';
+  if (inGhost(x, z, 25)) return GHOST.name; if (desertD(x, z) > 0 && z < -900) return DES.name; if (segDist(x, z, ...DAM2) < 90) return 'Carretera del Norte';
+  if (woodR(x, z) < 560) return WOOD.name; if (x > CMAXX + 150) return z < -450 ? 'Costa Este' : 'Puerto Luna';
   if (apDist(x, z) < 15) return 'Aeropuerto Solara';
   if (D < 70) return sdCity(x, z) < 220 ? 'Playa Dorada' : 'Costa Salvaje';
   if (PLACES.light && Math.hypot(x - PLACES.light.x, z - PLACES.light.z) < 220) return 'Punta Faro';
@@ -1388,7 +1420,7 @@ function buildTerrain() {
   const pos = new Float32Array(NV * NV * 3), nor = new Float32Array(NV * NV * 3), col = new Float32Array(NV * NV * 3), uv = new Float32Array(NV * NV * 2);
   const cSand = colHex(0xe2cc9b), cWet = colHex(0xb39b70), cSea = colHex(0xc8b088), cGrass = colHex(0x5e8f32), cGrass2 = colHex(0x84933f), cDry = colHex(0xa79a5c),
     cRock = colHex(0x857a6e), cRock2 = colHex(0x6b625b), cDirt = colHex(0x8f7d62), cForest = colHex(0x41702a), cSnow = colHex(0xf3f7ff), cSnow2 = colHex(0xd3e0f2), tmp = new THREE.Color();
-  const cRed = colHex(0xc9733f), cRed2 = colHex(0xe0a060), cRed3 = colHex(0x8f4527), cLane = colHex(0xb9d6f5);
+  const cRed = colHex(0xc9733f), cRed2 = colHex(0xe0a060), cRed3 = colHex(0x8f4527), cLane = colHex(0xb9d6f5), cWood = colHex(0x3d4a22);
   for (let iz = 0; iz < NV; iz++) for (let ix = 0; ix < NV; ix++) {
     const i = iz * NV + ix, x = -HALF + ix * CELL, z = -HALF + iz * CELL, h = H[i];
     pos[i * 3] = x; pos[i * 3 + 1] = h; pos[i * 3 + 2] = z;
@@ -1404,6 +1436,7 @@ function buildTerrain() {
       if (D < 75) tmp.lerp(cSand, smooth(75, 58, D));
       tmp.lerp(cRock, smooth(0.32, 0.55, slope + nz * 0.08));
       tmp.lerp(cRock2, smooth(110, 170, h) * 0.8);
+      { const w = woodR(x, z); if (w < 620) tmp.lerp(cWood, smooth(620, 500, w) * 0.8).lerp(cDirt, clamp(nz * 0.9, 0, 0.35)); }
       if (CARVE[i] > 0) tmp.lerp(cDirt, CARVE[i] * 0.85);
       const dd = z < -900 && x > 400 ? desertD(x, z) : 0; if (dd > 0) { const w = smooth(0, 90, dd); tmp.lerp(cRed2, w).lerp(cRed, w * clamp(0.5 + nz * 1.3, 0, 1)); if (slope > 0.1) tmp.lerp(Math.floor(h / 7) % 2 ? cRed3 : cRed, w * smooth(0.1, 0.3, slope)); if (CARVE[i] > 0) tmp.lerp(cDirt, CARVE[i] * 0.4); }
       // snow high on the mountain; only the steepest cliffs stay rocky
@@ -1605,7 +1638,7 @@ function buildVegetation() {
   const rng = mulberry32(4242);
   const palms = [], trees = [], pines = [], bushes = [], rocks = [], caps = [];
   const slopeAt = (x, z) => { const a = heightAt(x + 2, z) - heightAt(x - 2, z), b = heightAt(x, z + 2) - heightAt(x, z - 2); return Math.hypot(a, b) / 4; };
-  const blocked = (x, z, m) => skiBlocked(x, z, m) || inGhost(x, z, m + 12) || inCityRect(x, z, m) || inTown(x, z, m + 10) || inBase(x, z, m + 14) || trackDist(x, z) < 24 + m || inAirport(x, z, m + 12) || (Math.abs(x - CX(1)) < 9 + m && z < CMINZ + 5 && z > AP.maxz - 5) || rectDist(STAD, x, z) < m + 8 || roadNearest(x, z, m) || PLATFORMS.some(p => x > p.minx - 4 && x < p.maxx + 4 && z > p.minz - 4 && z < p.maxz + 4);
+  const blocked = (x, z, m) => skiBlocked(x, z, m) || woodBlocked(x, z) || diveBlocked(x, z) || inGhost(x, z, m + 12) || inCityRect(x, z, m) || inTown(x, z, m + 10) || inBase(x, z, m + 14) || trackDist(x, z) < 24 + m || inAirport(x, z, m + 12) || (Math.abs(x - CX(1)) < 9 + m && z < CMINZ + 5 && z > AP.maxz - 5) || rectDist(STAD, x, z) < m + 8 || roadNearest(x, z, m) || PLATFORMS.some(p => !p.wide && x > p.minx - 4 && x < p.maxx + 4 && z > p.minz - 4 && z < p.maxz + 4);
   for (let k = 0, KN = Math.round(26000 * WSC * WSC * (HALF / 2000) ** 2); k < KN; k++) {
     const x = (rng() * 2 - 1) * (HALF - 60), z = (rng() * 2 - 1) * (HALF - 60);
     if (desertD(x, z) > 25 && z < -900) continue; // cacti grow there instead of trees (03z_desert.js)
@@ -1838,13 +1871,8 @@ function buildPier() {
   ESC_SPAWNS.push({ x: px, z: zr + 50, yaw: Math.PI, n: 'Muelle del Sol' });
 }
 function buildLighthouse() {
-  let best = null;
-  for (let a = -2.4; a <= -0.7; a += 0.02) {
-    for (let r = 300; r < 1100 * WSC; r += 4) {
-      const x = C1X + Math.cos(a) * r, z = C1Z + Math.sin(a) * r;
-      if (inland(x, z) < 30) { if (!best || z < best.z) best = { x, z }; break; }
-    }
-  }
+  let best = null; // on the north coast, where the land sticks out furthest
+  for (let x = -1150; x <= 500; x += 12) for (let z = -3300; z < -2200; z += 6) if (inland(x, z) >= 30) { if (!best || z < best.z) best = { x, z }; break; }
   if (!best) return;
   const { x, z } = best; const g = heightAt(x, z);
   PLACES.light = best;
@@ -3656,7 +3684,7 @@ function updateChristmas(dt) {
   if (!XMAS.snow) return;
   // the snow box follows the camera; flakes wrap around inside it. No snow indoors.
   const cam = camera.position, P = XMAS.flakes, n = P.length / 3, ind = HOTEL.inside || PUB.inside || homeInside(ME.x, ME.z) || schoolInside(ME.x, ME.z) || CAS.inside;
-  XMAS.snow.visible = !ind && cam.y < 300;
+  XMAS.snow.visible = !ind && cam.y < 300 && !DV.under;
   if (!XMAS.snow.visible) return;
   XMAS.snow.position.set(Math.floor(cam.x / 120) * 120, 0, Math.floor(cam.z / 120) * 120);
   const ox = cam.x - XMAS.snow.position.x, oz = cam.z - XMAS.snow.position.z;
@@ -5438,7 +5466,7 @@ function planSnow() {
     R.pts = P; R.S = cumLen(P); R.len = R.S[P.length - 1]; R.start = P[4]; R.end = P[P.length - 4];
   }
   PISTE.pts = PISTES[1].pts;
-  planHuts();
+  planHuts(); planWood(); planDive();
   const x0 = Math.max(0, Math.floor((SM.x - 1160 + HALF) / CELL)), x1 = Math.ceil((SM.x + 1160 + HALF) / CELL), z0 = Math.max(0, Math.floor((SM.z - 1160 + HALF) / CELL)), z1 = Math.ceil((SM.z + 1160 + HALF) / CELL);
   for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) {
     const x = -HALF + ix * CELL, z = -HALF + iz * CELL, i = iz * NV + ix, r = smR(x, z);
@@ -5839,6 +5867,8 @@ function updateBase(dt) {
 // terrain mesh is made, so every hut stands on a flat piece of ground. The gondola runs on game time: everybody sees the same cabins.
 const SKI = { huts: [], kits: [], fires: [], shops: [], rents: [], skiers: [], cannons: [], gon: null, ride: null, lit: null, mat: null, glass: null };
 const HUT_MENU = {
+  bos: [{ name: 'Sportdrank', price: 3, drink: 38, energy: 12 }, { name: 'Bananenbrood', price: 4, food: 26, energy: 5 }, { name: 'Boswandelaarssoep', price: 6, food: 34, drink: 12 }, { name: 'Reuzenpannenkoek', price: 8, food: 52 }],
+  strand: [{ name: 'Verse kokosnoot', price: 4, drink: 42 }, { name: 'Vissticks met friet', price: 7, food: 46 }, { name: 'Broodje haring', price: 5, food: 32 }, { name: 'Waterijsje', price: 2, drink: 16, energy: 6 }],
   berghut: [{ name: 'Warme chocomel met slagroom', price: 4, drink: 35, energy: 8 }, { name: 'Erwtensoep', price: 7, food: 35, drink: 10 }, { name: 'Tosti kaas', price: 6, food: 32 }, { name: 'Appelstrudel', price: 5, food: 28, energy: 5 }, { name: 'Kaasfondue', price: 12, food: 65 }],
   apres: [{ name: 'Kinderpunch', price: 4, drink: 35, energy: 5 }, { name: 'Cola', price: 4, drink: 30, energy: 6 }, { name: 'Bitterballen', price: 6, food: 30 }, { name: 'Friet met mayo', price: 5, food: 38 }],
   saloon: [{ name: 'Cactussap', price: 4, drink: 38 }, { name: 'Wortelbier', price: 4, drink: 30, energy: 6 }, { name: 'Bonen met spek', price: 7, food: 45 }, { name: 'Maïskolf', price: 4, food: 24 }],
@@ -5869,7 +5899,7 @@ function skiBlocked(x, z, m) {
 // local coordinates: u = to the right, v = towards the door, heights above the floor
 function buildHut(h, K) {
   const west = h.west, F = h.y + 0.22, [nx, nz] = HUT_DIR[h.dir], X = (u, v) => h.x + nx * v + nz * u, Z = (u, v) => h.z + nz * v - nx * u, ry = h.dir * Math.PI / 2, W = h.w / 2, D = h.d / 2, T = 0.28, HW = west ? 3.4 : 3.0;
-  const LOG = h.color, LOG2 = new THREE.Color(h.color).multiplyScalar(0.8).getHex(), DK = 0x2e1e12, TAN = 0xb98a5a, STONE = 0x8d8d8f, RED = 0xb8262b, SNOW = 0xf4f8ff;
+  const LOG = h.color, LOG2 = new THREE.Color(h.color).multiplyScalar(0.8).getHex(), DK = 0x2e1e12, TAN = 0xb98a5a, STONE = 0x8d8d8f, RED = 0xb8262b, SNOW = h.roof || 0xf4f8ff;
   const bx = (f, u0, ya, v0, u1, yb, v1, ...r) => { const a = X(u0, v0), b = X(u1, v1), c = Z(u0, v0), d = Z(u1, v1); f(Math.min(a, b), F + ya, Math.min(c, d), Math.max(a, b), F + yb, Math.max(c, d), ...r); };
   const B = (u0, ya, v0, u1, yb, v1, c, col) => bx(K.B, u0, ya, v0, u1, yb, v1, c, col), L = (u0, ya, v0, u1, yb, v1, c) => bx(K.L, u0, ya, v0, u1, yb, v1, c), Gl = (u0, ya, v0, u1, yb, v1) => bx(K.W, u0, ya, v0, u1, yb, v1);
   const G = (g, c, u, ya, v) => K.G(g.rotateY(ry), c, X(u, v), F + ya, Z(u, v)), cyl = (r0, r1, hh, c, u, ya, v, seg = 10) => G(new THREE.CylinderGeometry(r1, r0, hh, seg).translate(0, hh / 2, 0), c, u, ya, v), ball = (r, c, u, ya, v) => G(new THREE.SphereGeometry(r, 8, 6), c, u, ya, v);
@@ -5902,7 +5932,7 @@ function buildHut(h, K) {
     ex(chev(0.02, 0.2, dr), dp, 0x4a2f1c, -dp / 2); ex(chev(0.2, 0.62, dr), dp - 0.25, SNOW, -dp / 2 + 0.12);
     for (const v of [-D, D - T]) { const V = (a, b) => new THREE.Vector2(a, b); ex(new THREE.Shape([V(-W, 0), V(W, 0), V(0, R)]), T, LOG2, v); } for (const v of [-D + 1.5, 0, D - 1.5]) { B(-W, HW - 0.12, v - 0.1, W, HW + 0.1, v + 0.1, 0x5a3a22); B(-0.1, HW, v - 0.1, 0.1, HW + R, v + 0.1, 0x5a3a22); }
     { const q = [X(-O, -D - 1), X(O, D + 1), Z(-O, -D - 1), Z(O, D + 1)]; addBoxCol(Math.min(q[0], q[1]), Math.min(q[2], q[3]), Math.max(q[0], q[1]), Math.max(q[2], q[3]), F + HW + 0.3, F + HW + 0.6); const q2 = [X(-W * 0.45, -D - 1), X(W * 0.45, D + 1), Z(-W * 0.45, -D - 1), Z(W * 0.45, D + 1)]; addBoxCol(Math.min(q2[0], q2[1]), Math.min(q2[2], q2[3]), Math.max(q2[0], q2[1]), Math.max(q2[2], q2[3]), F + HW + 0.6, F + HW + R * 0.6); }
-    for (let k = 0; k < 12; k++) for (const s of [-1, 1]) { const v = -dp / 2 + 0.4 + k * (dp - 0.8) / 11, l = 0.25 + ((k * 7) % 5) * 0.09; G(new THREE.ConeGeometry(0.045, l, 5).rotateX(Math.PI).translate(0, -l / 2, 0), 0xcfe6ff, s * (O - 0.06), HW - dr + 0.02, v); }
+    if (!h.roof) for (let k = 0; k < 12; k++) for (const s of [-1, 1]) { const v = -dp / 2 + 0.4 + k * (dp - 0.8) / 11, l = 0.25 + ((k * 7) % 5) * 0.09; G(new THREE.ConeGeometry(0.045, l, 5).rotateX(Math.PI).translate(0, -l / 2, 0), 0xcfe6ff, s * (O - 0.06), HW - dr + 0.02, v); }
     for (let k = 1; k < 15; k++) for (const s of [-1, 1]) { const f = k / 15; L(s * O * f - 0.05, HW + R - (R + dr) * f - 0.1, dp / 2 + 0.02, s * O * f + 0.05, HW + R - (R + dr) * f, dp / 2 + 0.1, [0xff4a3a, 0xffd23a, 0x4aff7a, 0x4ab0ff][(k + (s > 0 ? 1 : 0)) % 4]); }
     B(W * 0.5 - 2.3, HW + R * 0.2, -D + 0.1, W * 0.5 - 1.1, HW + R + 1.2, -D + 1.1, STONE); B(W * 0.5 - 2.4, HW + R + 1.2, -D, W * 0.5 - 1.0, HW + R + 1.4, -D + 1.2, SNOW);
     SKI.fires.push({ x: X(W * 0.5 - 1.7, -D + 0.6), y: F + HW + R + 1.6, z: Z(W * 0.5 - 1.7, -D + 0.6), smoke: true });
@@ -5927,7 +5957,7 @@ function buildHut(h, K) {
   if (!west) { B(-W + 0.5, 0.01, -D + 1.2, -0.6, 0.025, D - 1.6, 0x8e2f3a); B(-W + 0.75, 0.025, -D + 1.45, -0.85, 0.032, D - 1.85, 0xd9b56a); G(new THREE.SphereGeometry(0.16, 8, 6).scale(1, 1.2, 0.9), 0x7a5230, -W * 0.5, 2.3, -D + T + 0.15); for (const s of [-1, 1]) for (let k = 0; k < 3; k++) G(new THREE.CylinderGeometry(0.02, 0.025, 0.42, 5).rotateZ(s * (0.5 + k * 0.35)), 0xd8c8a0, -W * 0.5 + s * (0.16 + k * 0.1), 2.5 + k * 0.04, -D + T + 0.15); }
   if (h.kind === 'berghut' || h.kind === 'apres' || h.kind === 'saloon') {
     fire(-W * 0.5, -D + T); table(-W + 1.9, 1.7, 0x7a5230, west ? 0 : RED); table(-0.6, -D + 2.2, 0x7a5230, west ? 0 : 0xf2f2f2); if (h.w > 14) table(-W + 5, 0.4, 0x7a5230, RED);
-    const u = counter(-D + 0.9, D - 2.4, west ? 0x6b4226 : 0x7a4a2a); person(SEED, W - 1.15, -0.8, -Math.PI / 2, { outfit: WARM(h.kind === 'apres' ? 0xe8622a : west ? 0x3a2a1c : 0xb8262b) }); shop(u - 0.75, -0.8, h.name, h.kind);
+    const u = counter(-D + 0.9, D - 2.4, west ? 0x6b4226 : 0x7a4a2a); person(SEED, W - 1.15, -0.8, -Math.PI / 2, { outfit: WARM(h.kind === 'apres' ? 0xe8622a : west ? 0x3a2a1c : 0xb8262b) }); shop(u - 0.75, -0.8, h.name, h.menu || h.kind);
     for (let v = -D + 1.4; v < D - 2.6; v += 1.1) { cyl(0.18, 0.18, 0.06, west ? 0x5a3a22 : RED, u - 0.65, 0.7, v, 10); cyl(0.03, 0.03, 0.7, DK, u - 0.65, 0, v, 6); }
     cyl(0.12, 0.12, 0.3, 0xb8bec6, u + 0.3, 1.13, -D + 1.4, 10); person(SEED + 1, -W + 0.9, 1.7, 0, { sit: true, drink: 0x5a3c22 }); person(SEED + 2, 0.4, -D + 2.2, 0, { sit: true, drink: 0xd98c3a });
     if (h.kind === 'saloon') { B(-W + 1, 0, D - 2.2, -W + 2.6, 1.3, D - 1.5, 0x4a2f1c, true); B(-W + 1.05, 0.75, D - 2.5, -W + 2.55, 0.85, D - 2.2, 0xf2f2ee); }
@@ -6133,6 +6163,359 @@ function updateDesert(dt) {
   const t = gameNow() / 1000; DESFX.mill.rotation.z = t * 1.1 % TAU; for (const p of DESFX.pumps) p.m.rotation.z = Math.sin(t * 1.3 + p.a) * 0.28;
   for (const w of DESFX.weeds) { const s = (t * 2.6 + w.a) % 190, x = 1115 + s, z = -1745 + Math.sin(s * 0.11 + w.a) * 4.5, b = Math.abs(Math.sin(s * 0.7)); w.m.position.set(x, zoneHeight(GHOST) + 0.45 + b * 0.5, z); w.m.rotation.z = -s / 0.45; }
   void dt;
+}
+
+// ======================= WOLVENBOS: MOUNTAIN BIKE TRAILS THROUGH A DENSE FOREST (dangerous!) =======================
+// Three trails run from the top of the hill (WOOD in 02_world.js) to the camp: green, red and black. Trees stand right next to
+// them, and there are logs, rocks, a ravine with narrow bridges without railings, swinging logs, rolling boulders and bears.
+// Everything that moves depends only on gameNow(), so all players see the same; a bear that chases you is your own problem.
+const MTB = {
+  camp: { x: WOOD.x + 20, z: WOOD.z + 535 }, helmet: false, bests: {}, run: 0, cur: null, feats: [], grid: new Map(), haz: [], swings: [], boulders: [], bears: [], riders: [], aid: null, stall: null, top: null, _h: -1e9, seen: {}, crashT: 0,
+  trails: [
+    { id: 'bosgroen', name: 'Eekhoornpad', lvl: 'groen', tip: 'Makkelijk… nou ja', col: 0x2fa84f, half: 2.3, prize: 60, way: [[40, -0.95], [150, -1.3], [240, -0.6], [330, -1.25], [410, -0.62], [486, -0.17]] },
+    { id: 'bosrood', name: 'Wolvenpad', lvl: 'rood', tip: 'Ravijn en rolkeien', col: 0xe0252a, half: 1.9, prize: 110, way: [[40, 0.35], [150, 0.85], [255, 0.3], [345, 0.36], [420, 0.75], [486, 0.14]] },
+    { id: 'boszwart', name: 'Dodemanspad', lvl: 'zwart', tip: 'Op eigen risico!', col: 0x24262c, half: 1.6, prize: 180, way: [[40, -0.15], [140, -0.34], [250, -0.04], [345, -0.06], [420, 0.16], [486, -0.01]] },
+  ],
+};
+const RAV = { r: 300, w: 21, d: 21, a0: -0.42, a1: 0.8 }; // the ravine: a deep cut around the hill
+const woodAt = (r, a) => ({ x: WOOD.x + Math.cos(WOOD.a0 + a) * r, z: WOOD.z + Math.sin(WOOD.a0 + a) * r });
+try { MTB.helmet = localStorage.getItem('lbt_helm') === '1'; } catch (e) { }
+function trailNear(x, z) { // nearest trail: e = metres from its edge
+  let b = null, e = 1e9; for (const R of MTB.trails) { const q = pisteNearest(R.pts, x, z), d = q.d - R.half; if (d < e) { e = d; b = R; MTB._i = q.i; } } return { R: b, e, i: MTB._i };
+}
+function woodBlocked(x, z) { const c = MTB.camp; return woodR(x, z) < 548 || (Math.abs(x - c.x) < 112 && Math.abs(z - c.z) < 52); }
+// before the terrain mesh is made: trails level from left to right, the ravine, a flat camp
+function planWood() {
+  for (const R of MTB.trails) {
+    const raw = [], W = R.way; for (let k = 0; k < W.length - 1; k++) for (let r = W[k][0]; r < W[k + 1][0]; r += 0.8) raw.push({ r, a: lerp(W[k][1], W[k + 1][1], smooth(W[k][0], W[k + 1][0], r)) });
+    const P = []; let last = null; for (const q of raw) { const p = woodAt(q.r, q.a); if (last && Math.hypot(p.x - last.x, p.z - last.z) < 4) continue; p.h = woodF(q.r); p.r = q.r; P.push(p); last = p; }
+    R.pts = P; R.S = cumLen(P); R.len = R.S[P.length - 1]; R.start = P[4]; R.end = P[P.length - 3];
+    try { const b = parseFloat(localStorage.getItem('lbt_mtb_' + R.id)); if (isFinite(b)) MTB.bests[R.id] = b; } catch (e) { }
+  }
+  const c = MTB.camp, n0 = v => clamp(Math.floor((v + HALF) / CELL), 0, N);
+  for (let iz = n0(WOOD.z - 620); iz <= n0(WOOD.z + 640); iz++) for (let ix = n0(WOOD.x - 620); ix <= n0(WOOD.x + 620); ix++) {
+    const x = -HALF + ix * CELL, z = -HALF + iz * CELL, i = iz * NV + ix, r = woodR(x, z), a = wrapA(Math.atan2(z - WOOD.z, x - WOOD.x) - WOOD.a0);
+    if (r < WOOD.top + 26) H[i] = lerp(WOOD.base + WOOD.rise, H[i], smooth(WOOD.top + 8, WOOD.top + 26, r));
+    if (r < 540) { let w = 0, h = 0, m = 0; for (const R of MTB.trails) { const q = pisteNearest(R.pts, x, z), e = q.d - R.half; if (e < 24) { const k = e < 9 ? 1 : smooth(24, 9, e), k2 = 1 / (3 + Math.max(0, e)) ** 2; h += q.h * k2; w += k2; m = Math.max(m, k); } } if (w > 0) H[i] = lerp(H[i], h / w, m); }
+    if (a > RAV.a0 - 0.15 && a < RAV.a1 + 0.15) H[i] -= RAV.d * smooth(RAV.w, RAV.w * 0.3, Math.abs(r - RAV.r)) * smooth(RAV.a0 - 0.12, RAV.a0 + 0.02, a) * smooth(RAV.a1 + 0.12, RAV.a1 - 0.02, a);
+    const d = Math.max(Math.abs(x - c.x) - 96, Math.abs(z - c.z) - 38); if (d < 24 && CARVE[i] < 0.9) H[i] = lerp(WOOD.base, H[i], smooth(2, 24, d));
+  }
+}
+const _wtp = { x: 0, z: 0, h: 0, dx: 0, dz: 1, i: 0 };
+function trailAt(R, s, o = {}) { // a point s metres along a trail, with its direction
+  const S = R.S, d = clamp(s, 0, R.len - 0.01); let lo = 0, hi = S.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= d) lo = m; else hi = m; }
+  const a = R.pts[lo], b = R.pts[hi], f = (d - S[lo]) / (S[hi] - S[lo] || 1), p = R.pts[Math.max(0, lo - 1)], n = R.pts[Math.min(R.pts.length - 1, hi + 1)], t = norm2(n.x - p.x, n.z - p.z);
+  o.x = lerp(a.x, b.x, f); o.z = lerp(a.z, b.z, f); o.h = lerp(a.h, b.h, f); o.r = lerp(a.r, b.r, f); o.dx = t[0]; o.dz = t[1]; o.i = lo; return o;
+}
+// ---------- ramps, bridges and drops are ground you can ride on: one shaped platform for the whole hill ----------
+function addFeat(f, x, z, R) { f.x = x; f.z = z; f.R = R; MTB.feats.push(f); for (let cz = Math.floor((z - R) / 16); cz <= Math.floor((z + R) / 16); cz++) for (let cx = Math.floor((x - R) / 16); cx <= Math.floor((x + R) / 16); cx++) { const k = cx * 4096 + cz; let l = MTB.grid.get(k); if (!l) MTB.grid.set(k, l = []); l.push(f); } }
+const featsAt = (x, z) => MTB.grid.get(Math.floor(x / 16) * 4096 + Math.floor(z / 16));
+function woodSurf(x, z) { const l = featsAt(x, z); MTB._h = -1e9; if (l) for (const f of l) { const h = f.hf(x, z); if (h > MTB._h) MTB._h = h; } return MTB._h > -1e8; }
+function rampNear(x, z) { const l = featsAt(x, z); return !!l && l.some(f => f.ramp && Math.hypot(x - f.x, z - f.z) < 8); }
+
+function buildForest() {
+  const kit = (x, z, r) => { const K = airKit(0); K.list = []; SKI.kits.push({ K, x, z, r, list: K.list }); return K; }, done = K => K.finish(SKI.mat, SKI.lit, SKI.glass, K.list), c = MTB.camp, y = WOOD.base, WOODC = 0x7a5230, WOOD2 = 0x8f6a42, DKW = 0x4a3220, _n = kit(WOOD.x, WOOD.z, 800);
+  for (const k of ['bos', 'strand']) SHOP_ITEMS_EXTRA['h_' + k] = HUT_MENU[k];
+  PLATFORMS.push({ wide: true, minx: WOOD.x - 520, maxx: WOOD.x + 520, minz: WOOD.z - 520, maxz: WOOD.z + 520, zr: -1e9, h0: 0, h1: 0, inside: woodSurf, hf: () => MTB._h });
+  // ---------- the dirt trails ----------
+  const dirt = new GB(), cD = [colHex(0x7d6446), colHex(0x6a5639)], plank = new GB(), under = new GB();
+  const free = (R, s, m = 48) => { const r = trailAt(R, s, _wtp).r; return Math.abs(r - RAV.r) > m || R.id === 'bosgroen'; };
+  const place = (R, f, dr = 0) => { // the straightest bit near this part of the trail, away from the ravine
+    let best = R.len * f, bk = 1e9; for (let o = -34; o <= 34; o += 4) { const s = R.len * f + o; if (s < 45 || s > R.len - 40 || !free(R, s)) continue; const a = trailAt(R, s - 10, {}), b = trailAt(R, s + 16 + dr, {}), k = Math.abs(a.dx * b.dz - a.dz * b.dx) + (MTB.feats.some(q => Math.hypot(q.x - a.x, q.z - a.z) < 34) ? 3 : 0); if (k < bk) { bk = k; best = s; } } return best; };
+  for (const R of MTB.trails) {
+    const P = R.pts, e = [0, 0.22, 0.78, 1], row = i => { const t = trailAt(R, R.S[i], {}); return e.map(k => { const o = (k * 2 - 1) * (R.half + 0.35), x = P[i].x - t.dz * o, z = P[i].z + t.dx * o; return [x, heightAt(x, z) + 0.05, z]; }); };
+    let a = row(0); for (let i = 1; i < P.length; i++) { const b = row(i); if (!(Math.abs(P[i].r - RAV.r) < RAV.w + 1 && R.id !== 'bosgroen')) for (let k = 0; k < 3; k++) dirt.quad(a[k], a[k + 1], b[k + 1], b[k], [0, 1, 0], [e[k] * 0.5, i * 0.45, e[k + 1] * 0.5, i * 0.45, e[k + 1] * 0.5, i * 0.45 + 0.45, e[k] * 0.5, i * 0.45 + 0.45], cD[k === 1 ? 0 : 1]); a = b; }
+    // ---------- posts in the colour of the trail ----------
+    for (let i = 6; i < P.length - 4; i += 7) { if (Math.abs(P[i].r - RAV.r) < RAV.w + 4 && R.id !== 'bosgroen') continue; const t = trailAt(R, R.S[i], {}); for (const s of [-1, 1]) { const x = P[i].x - t.dz * s * (R.half + 0.9), z = P[i].z + t.dx * s * (R.half + 0.9), g = heightAt(x, z); _n.B(x - 0.05, g - 0.3, z - 0.05, x + 0.05, g + 0.8, z + 0.05, DKW); _n.B(x - 0.06, g + 0.8, z - 0.06, x + 0.06, g + 1.02, z + 0.06, R.col === 0x24262c ? 0x15161a : R.col); if (R.col === 0x24262c) _n.B(x - 0.062, g + 0.92, z - 0.062, x + 0.062, g + 0.97, z + 0.062, 0xf2f2f2); } }
+    // ---------- start and finish ----------
+    for (const [p, text, col] of [[4, R.name.toUpperCase(), '#ffffff'], [P.length - 3, 'FINISH', '#ffd23a']]) {
+      const t = trailAt(R, R.S[p], {}), g = heightAt(P[p].x, P[p].z), yaw = Math.atan2(t.dx, t.dz), w = R.half + 1.6, G = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: R.col, roughness: 0.7 }), sm = new THREE.MeshBasicMaterial({ map: signTex(text, col), toneMapped: false, color: 0xdddddd }); G.position.set(P[p].x, g, P[p].z); G.rotation.y = yaw;
+      for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 4.8, 8), new THREE.MeshStandardMaterial({ color: DKW, roughness: 0.9 })); b.position.set(s * w, 2, 0); b.castShadow = true; G.add(b); addCircCol(P[p].x + Math.cos(yaw) * s * w, P[p].z - Math.sin(yaw) * s * w, 0.25, g - 1, g + 4); }
+      const bd = new THREE.Mesh(new THREE.BoxGeometry(w * 2 + 0.6, w * 0.45, 0.2), [m, m, m, m, sm, sm]); bd.position.y = 4.2; G.add(bd); scene.add(G); _n.list.push(G);
+    }
+    const s0 = trailAt(R, 2, {}); addSign(s0.x - s0.dz * 5.2, heightAt(s0.x - s0.dz * 5.2, s0.z + s0.dx * 5.2), s0.z + s0.dx * 5.2, Math.atan2(-s0.dx, -s0.dz), 3.2, [R.name, R.tip], '#' + (R.col === 0x24262c ? 0x15161a : R.col).toString(16).padStart(6, '0'), '#ffffff');
+    // ---------- the bridge over the ravine: narrow planks, no railing ----------
+    if (R.id !== 'bosgroen') {
+      const i0 = P.findIndex(p => p.r > RAV.r - RAV.w - 5), i1 = P.findIndex(p => p.r > RAV.r + RAV.w + 5), seg = P.slice(i0, i1 + 1), hw = R.id === 'boszwart' ? 0.62 : 1.1, mid = seg[seg.length >> 1], len = R.S[i1] - R.S[i0];
+      addFeat({ bridge: true, hf: (x, z) => { const q = pisteNearest(seg, x, z), last = q.i === seg.length - 2 && q.t >= 1 || q.i === 0 && q.t <= 0; return q.d < hw && !last ? q.h + 0.12 : -1e9; } }, mid.x, mid.z, len / 2 + 6);
+      for (let s = 0; s < len; s += 0.5) { const t = trailAt(R, R.S[i0] + s + 0.25, {}), j = hashf(Math.round(s * 10), i0) - 0.5, A = (u, v) => [t.x + t.dx * u - t.dz * v, t.h + 0.12, t.z + t.dz * u + t.dx * v], q = [A(-0.21, hw + j * 0.2), A(0.21, hw + j * 0.2), A(0.21, -hw + j * 0.2), A(-0.21, -hw + j * 0.2)]; plank.quad(...q, [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], colHex([WOODC, WOOD2, 0x6a4a2c][Math.floor((j + 0.5) * 2.99)])); }
+      for (let s = 0; s < len - 4; s += 4) { const a = trailAt(R, R.S[i0] + s, {}), b = trailAt(R, R.S[i0] + s + 4, {}); for (const v of [-hw * 0.7, hw * 0.7]) _n.bar(a.x - a.dz * v, a.h - 0.06, a.z + a.dx * v, b.x - b.dz * v, b.h - 0.06, b.z + b.dx * v, 0.09, DKW); const g = heightAt(a.x, a.z); if (a.h - g > 3) for (const v of [-1, 1]) _n.bar(a.x - a.dz * v * hw * 0.6, a.h - 0.1, a.z + a.dx * v * hw * 0.6, a.x - a.dz * v * (hw + 1.2), g - 0.3, a.z + a.dx * v * (hw + 1.2), 0.11, DKW); }
+      const w = trailAt(R, R.S[i0] - 26, {}); addSign(w.x - w.dz * (R.half + 2.6), heightAt(w.x - w.dz * (R.half + 2.6), w.z + w.dx * (R.half + 2.6)), w.z + w.dx * (R.half + 2.6), Math.atan2(-w.dx, -w.dz), 2.8, ['GEVAAR!', 'Ravijn · smalle brug'], '#c8262b', '#ffffff');
+    }
+  }
+  // ---------- jumps, drops, logs and rocks ----------
+  const T = id => MTB.trails.find(R => R.id === id);
+  const loc = (t, x, z) => [(x - t.x) * t.dx + (z - t.z) * t.dz, -(x - t.x) * t.dz + (z - t.z) * t.dx];
+  const deck = (t, hf, u0, u1, hw, col) => { for (let u = u0; u < u1 - 0.01; u += 0.5) { const A = (a, v, d = 0) => { const x = t.x + t.dx * a - t.dz * v, z = t.z + t.dz * a + t.dx * v; return [x, hf(x - t.dx * 0.001 * Math.sign(a), z - t.dz * 0.001 * Math.sign(a)) - d, z]; }, a = u + 0.02, b = Math.min(u + 0.48, u1 - 0.02), w = hw - 0.02; plank.quad(A(a, w), A(b, w), A(b, -w), A(a, -w), [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], colHex(col && u > u1 - 0.6 ? col : [WOODC, WOOD2][Math.round(u * 2) & 1])); for (const v of [w, -w]) { const p = A(a, v), q = A(b, v), gp = heightAt(p[0], p[2]) - 0.2, gq = heightAt(q[0], q[2]) - 0.2; under.quad([p[0], gp, p[2]], [q[0], gq, q[2]], q, p, [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], colHex(0x5a3f26)); } } };
+  for (const [id, f, HT] of [['bosgroen', 0.3, 0.9], ['bosgroen', 0.62, 1], ['bosrood', 0.2, 1.3], ['bosrood', 0.4, 1.3], ['bosrood', 0.86, 1.4], ['boszwart', 0.17, 1.6], ['boszwart', 0.78, 1.7]]) {
+    const R = T(id), t = trailAt(R, place(R, f), {}), L = 3.2, hw = R.half * 0.72, hf = (x, z) => { const q = loc(t, x, z); return Math.abs(q[0]) <= L && Math.abs(q[1]) <= hw ? heightAt(x, z) + 0.06 + HT * Math.pow((q[0] + L) / (2 * L), 1.6) : -1e9; };
+    addFeat({ ramp: true, hf }, t.x, t.z, L + 1); deck(t, hf, -L, L, hw, R.col === 0x24262c ? 0xffc531 : R.col);
+  }
+  for (const [id, f] of [['bosrood', 0.72], ['boszwart', 0.33], ['boszwart', 0.9]]) { // a wooden platform that just ends: a drop
+    const R = T(id), s0 = place(R, f), t = trailAt(R, s0, {}), L = 5, hw = R.half * 0.7, a = heightAt(t.x - t.dx * L, t.z - t.dz * L) + 0.06, hf = (x, z) => { const q = loc(t, x, z); return Math.abs(q[0]) <= L && Math.abs(q[1]) <= hw ? Math.max(heightAt(x, z) + 0.05, a) : -1e9; };
+    addFeat({ drop: true, hf }, t.x, t.z, L + 1); deck(t, hf, -L, L, hw, 0xe0252a);
+  }
+  const logs = [], rocks = [];
+  for (const [id, f] of [['bosgroen', 0.46], ['bosgroen', 0.8], ['bosrood', 0.11], ['bosrood', 0.3], ['bosrood', 0.64], ['boszwart', 0.1], ['boszwart', 0.25], ['boszwart', 0.71], ['boszwart', 0.84]]) { const R = T(id), t = trailAt(R, place(R, f), {}), g = heightAt(t.x, t.z), w = R.half + 1.3; _n.bar(t.x - t.dz * w, heightAt(t.x - t.dz * w, t.z + t.dx * w) + 0.14, t.z + t.dx * w, t.x + t.dz * w, heightAt(t.x + t.dz * w, t.z - t.dx * w) + 0.14, t.z - t.dx * w, 0.2, 0x5d4128); logs.push(t); MTB.haz.push({ k: 'log', x: t.x, z: t.z, y: g, t, w, R: w + 2 }); }
+  const rng = mulberry32(6161);
+  for (const R of MTB.trails) for (let s = 70; s < R.len - 50; s += R.id === 'bosgroen' ? 95 : R.id === 'bosrood' ? 44 : 27) { if (!free(R, s, 40)) continue; const t = trailAt(R, s + rng() * 12, {}), o = (rng() < 0.5 ? -1 : 1) * R.half * (0.45 + rng() * 0.5), x = t.x - t.dz * o, z = t.z + t.dx * o, r = 0.34 + rng() * 0.3; if (MTB.feats.some(q => Math.hypot(q.x - x, q.z - z) < (q.bridge ? q.R : 13)) || logs.some(q => Math.hypot(q.x - x, q.z - z) < 8)) continue; const g = heightAt(x, z); rocks.push({ x, y: g + r * 0.15, z, rx: rng() * 3, ry: rng() * 3, sx: r, sy: r * 0.8, sz: r, color: new THREE.Color().setHSL(0.09, 0.07, 0.34 + rng() * 0.16) }); MTB.haz.push({ k: 'rock', x, z, y: g, r: r + 0.22, R: 2 }); }
+  for (let k = 0; k < 90; k++) { const a = lerp(RAV.a0, RAV.a1, rng()), p = woodAt(RAV.r + (rng() - 0.5) * 22, a), s = 0.5 + rng() * 1.6; rocks.push({ x: p.x, y: heightAt(p.x, p.z) - s * 0.2, z: p.z, rx: rng() * 3, ry: rng() * 3, sx: s, sy: s * 0.7, sz: s, color: new THREE.Color().setHSL(0.08, 0.06, 0.3 + rng() * 0.15) }); }
+  // ---------- logs on ropes that swing across the trail ----------
+  for (const [id, f, sp] of [['bosrood', 0.8, 1.5], ['boszwart', 0.42, 1.8], ['boszwart', 0.66, 2.0]]) {
+    const R = T(id), t = trailAt(R, place(R, f), {}), g = heightAt(t.x, t.z), w = R.half + 2.2; for (const s of [-1, 1]) { const x = t.x - t.dz * s * w, z = t.z + t.dx * s * w, h = heightAt(x, z); _n.cyl(0.2, 0.16, g + 6.4 - h, DKW, x, h - 0.3, z, 8); addCircCol(x, z, 0.26, h - 1, g + 6); } _n.bar(t.x - t.dz * (w + 0.5), g + 5.9, t.z + t.dx * (w + 0.5), t.x + t.dz * (w + 0.5), g + 5.9, t.z - t.dx * (w + 0.5), 0.14, DKW);
+    const G = new THREE.Group(), m = mergeV([vcol(new THREE.CylinderGeometry(0.34, 0.34, 2.2, 10).rotateX(Math.PI / 2).translate(0, -4.75, 0), 0x6b4a2c), ...[-0.75, 0.75].map(z => vcol(new THREE.CylinderGeometry(0.03, 0.03, 4.7, 5).translate(0, -2.35, z), 0xc9b48a)), ...[-1.12, 1.12].map(z => vcol(new THREE.CylinderGeometry(0.36, 0.36, 0.06, 10).rotateX(Math.PI / 2).translate(0, -4.75, z), 0xc8262b))]), q = new THREE.Mesh(m, AIRFX.gMat); q.castShadow = true; G.add(q); G.rotation.order = 'YXZ'; G.position.set(t.x, g + 5.9, t.z); G.rotation.y = Math.atan2(t.dx, t.dz); scene.add(G); MTB.swings.push({ G, t, y: g + 5.9, sp, g });
+  }
+  // ---------- boulders that come rolling down ----------
+  const bg = vcol(new THREE.DodecahedronGeometry(1.15, 1), 0x8a8178); { const p = bg.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.9 + 0.16 * hashf(Math.round(p.getX(i) * 50), Math.round(p.getY(i) * 50 + p.getZ(i) * 90)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } bg.computeVertexNormals(); }
+  const roll = (pts, v, gap, off) => { const m = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true })); m.castShadow = true; m.rotation.order = 'YXZ'; scene.add(m); MTB.boulders.push({ m, pts, S: cumLen(pts), v, gap, off, x: 0, z: 0, y: 0, on: false }); };
+  { const R = T('boszwart'), i0 = R.pts.findIndex(p => p.r > 335), i1 = R.pts.findIndex(p => p.r > 468); roll(R.pts.slice(i0, i1), 9.5, 13, 0); const w = trailAt(R, R.S[i0] + 5, {}); addSign(w.x - w.dz * 4, heightAt(w.x - w.dz * 4, w.z + w.dx * 4), w.z + w.dx * 4, Math.atan2(-w.dx, -w.dz), 2.4, ['PAS OP!', 'Rollende keien'], '#e0a81a', '#1a1a1a'); }
+  for (const [f, off] of [[0.17, 3], [0.6, 8], [0.93, 0]]) { const R = T('bosrood'); let s = R.len * f; if (!free(R, s, 62)) s += 60; const t = trailAt(R, s, {}), a = Math.atan2(t.z - WOOD.z, t.x - WOOD.x) - WOOD.a0, pts = []; for (let r = t.r - 34; r < t.r + 30; r += 4) pts.push(woodAt(r, a)); roll(pts, 8.5, 5, off); }
+  // ---------- the trees: pines right up to the edge of the trails ----------
+  const trees = [], ferns = [], shrooms = [], stumps = [], add = (x, z, e) => {
+    const g = heightAt(x, z), s = 0.95 + rng() * 0.95; trees.push({ x, y: g - 0.3, z, ry: rng() * TAU, s, color: new THREE.Color().setHSL(0.27 + rng() * 0.08, 0.32 + rng() * 0.2, 0.44 + rng() * 0.2) }); addCircCol(x, z, 0.3 * s + 0.08, g - 1, g + 8 * s); void e; };
+  const clear = (x, z) => MTB.swings.some(q => Math.hypot(q.t.x - x, q.t.z - z) < 7) || MTB.boulders.some(b => b.pts.length < 22 && b.pts.some(p => Math.hypot(p.x - x, p.z - z) < 2.6));
+  for (const R of MTB.trails) for (let s = 12; s < R.len - 14; s += 2.6) for (const sd of [-1, 1]) { if (rng() < 0.3) continue; const t = trailAt(R, s + rng() * 2, {}), o = sd * (R.half + 1.5 + rng() * rng() * 9), x = t.x - t.dz * o, z = t.z + t.dx * o; if (Math.abs(woodR(x, z) - RAV.r) < RAV.w + 5 && R.id !== 'bosgroen') continue; if (trailNear(x, z).e < 1.35 || clear(x, z) || MTB.feats.some(q => q.drop || q.ramp ? Math.hypot(q.x - x, q.z - z) < 5 : 0)) continue; add(x, z); }
+  for (let k = 0; k < 9000; k++) {
+    const r = Math.sqrt(rng()) * 545, a = rng() * TAU, x = WOOD.x + Math.cos(a) * r, z = WOOD.z + Math.sin(a) * r, q = rng(); if (r < WOOD.top + 5 || Math.abs(x - c.x) < 106 && Math.abs(z - c.z) < 46 || roadNearest(x, z, 4)) continue; const inR = Math.abs(r - RAV.r) < RAV.w && wrapA(a - WOOD.a0) > RAV.a0 - 0.1 && wrapA(a - WOOD.a0) < RAV.a1 + 0.1; if (inR) continue;
+    const e = r < 500 ? trailNear(x, z).e : 99; if (e < 1.4 || clear(x, z)) continue;
+    if (q < 0.62) add(x, z); else if (q < 0.9) ferns.push({ x, y: heightAt(x, z) - 0.05, z, ry: rng() * TAU, s: 0.5 + rng() * 0.7, color: new THREE.Color().setHSL(0.26 + rng() * 0.06, 0.5, 0.13 + rng() * 0.08) }); else if (q < 0.96) shrooms.push({ x, y: heightAt(x, z) - 0.03, z, ry: rng() * TAU, s: 0.6 + rng() * 1.1 }); else stumps.push({ x, y: heightAt(x, z) - 0.1, z, ry: rng() * TAU, s: 0.7 + rng() * 0.6 });
+  }
+  const veg = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, flatShading: true, envMapIntensity: 0.4 }), dbl = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }); instChunks(pineGeo(), veg, trees, { size: 180 });
+  instChunks(vcol(new THREE.DodecahedronGeometry(1, 0), 0xffffff), veg, rocks);
+  const fern = mergeV(Array.from({ length: 7 }, (_, k) => vcol(new THREE.ConeGeometry(0.16, 1.1, 3).scale(1, 1, 0.25).translate(0, 0.5, 0).rotateX(0.95).rotateY(k * 0.9), 0xffffff))); instChunks(fern, dbl, ferns, { detail: true, shadow: false });
+  instChunks(mergeV([vcol(new THREE.CylinderGeometry(0.07, 0.09, 0.3, 7).translate(0, 0.15, 0), 0xf2ead8), vcol(new THREE.SphereGeometry(0.22, 9, 6, 0, TAU, 0, Math.PI / 2).translate(0, 0.27, 0), 0xd8322a), ...[[0.1, 0.4, 0.1], [-0.12, 0.4, 0.04], [0, 0.46, -0.07]].map(p => vcol(new THREE.SphereGeometry(0.04, 5, 4).translate(...p), 0xffffff))]), AIRFX.gMat, shrooms, { detail: true, shadow: false });
+  instChunks(mergeV([vcol(new THREE.CylinderGeometry(0.4, 0.5, 0.7, 9).translate(0, 0.3, 0), 0x5a3f26), vcol(new THREE.CylinderGeometry(0.36, 0.36, 0.02, 9).translate(0, 0.66, 0), 0xc9a06a)]), AIRFX.gMat, stumps, { detail: true, shadow: false });
+  const rm = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.detail, roughness: 1, envMapIntensity: 0.4, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), pm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }); _n.list.push(dirt.mesh(rm, false), plank.mesh(pm), under.mesh(pm));
+  // ---------- summit: hut, bikes, sign, campfire ----------
+  const top = WOOD.base + WOOD.rise, hp = woodAt(27, Math.PI), K = kit(WOOD.x, WOOD.z, 500); buildHut({ x: hp.x, z: hp.z, y: top, dir: 0, w: 13, d: 10, name: 'Boshut De Uil', kind: 'berghut', menu: 'bos', color: 0x6e4426, roof: 0x4d6a32 }, K); done(K);
+  MTB.top = { x: WOOD.x, z: WOOD.z + 8, yaw: 0 }; addSign(WOOD.x + 13, top, WOOD.z + 2, Math.PI, 5, ['WOLVENBOS', 'Groen · Rood · Zwart'], '#2f5a24', '#ffffff');
+  const COL = [0xd8322a, 0x2f6fd0, 0xffc531, 0x2fbf5a, 0xff7a1f, 0x7c4dff, 0x2fe3c8, 0xff5c93]; for (let k = 0; k < 8; k++) PARK_SPOTS.push({ x: WOOD.x - 9 + k * 1.6, z: WOOD.z + 15, yaw: 0, type: 'mtb', color: COL[k] });
+  // ---------- the camp at the bottom ----------
+  const V = kit(c.x, c.z, 600); buildHut({ x: c.x - 62, z: c.z - 8, y, dir: 0, w: 16, d: 11, name: 'Bikecafé De Kapotte Band', kind: 'berghut', menu: 'bos', color: 0x7a4a2a, roof: 0x4d6a32 }, V); buildHut({ x: c.x - 62, z: c.z + 24, y, dir: 2, w: 12, d: 9, name: 'Boswachter Beer', kind: 'chalet', color: 0x5a3a24, roof: 0x4d6a32 }, V);
+  const aid = MTB.aid = { x: c.x + 62, z: c.z - 22 }, st = MTB.stall = { x: c.x - 26, z: c.z - 8 };
+  { const { x, z } = aid; for (const [u, v] of [[-3, -2.5], [3, -2.5], [-3, 2.5], [3, 2.5]]) { V.cyl(0.07, 0.07, 2.6, 0xd8d8d8, x + u, y, z + v, 8); addCircCol(x + u, z + v, 0.12, y - 1, y + 2.6); } V.G(new THREE.ConeGeometry(4.6, 1.6, 4).rotateY(Math.PI / 4), 0xf6f6f6, x, y + 3.3, z); V.B(x - 2.6, y + 0.5, z - 2, x - 0.6, y + 0.65, z - 1.1, 0xf2f2f2); V.B(x - 2.6, y + 0.65, z - 2, x - 2.1, y + 0.8, z - 1.1, 0xbfe0f0); V.B(x + 0.6, y, z - 2.2, x + 2.4, y + 1.0, z - 1.5, 0xffffff); V.B(x + 1.1, y + 0.3, z - 1.49, x + 1.9, y + 0.5, z - 1.45, 0xe0252a); V.B(x + 1.4, y + 0.1, z - 1.49, x + 1.6, y + 0.75, z - 1.45, 0xe0252a); V.B(x - 0.5, y + 3.0, z + 2.6, x + 0.5, y + 3.3, z + 2.7, 0xe0252a); V.B(x - 0.15, y + 2.65, z + 2.6, x + 0.15, y + 3.65, z + 2.7, 0xe0252a); detPerson(9411, x + 1.4, z - 2.8, y, 0, { r: 70, outfit: { skin: 0xe0aa84, hair: 0x4a2f1c, shirt: 0xffffff, pants: 0xffffff, shoes: 0xffffff, shorts: false, tank: false, long: true, bald: false, vest: 0xffffff } }); addSign(x + 6, y, z + 3, 0, 3, ['EHBO', 'Gevallen? Kom hier'], '#e0252a', '#ffffff'); }
+  { const { x, z } = st; V.B(x - 1.8, y, z - 0.5, x + 1.8, y + 1, z + 0.3, 0x2f6fd0, true); V.B(x - 2, y + 1, z - 0.6, x + 2, y + 1.08, z + 0.4, WOODC); for (const u of [-1.9, 1.9]) V.cyl(0.06, 0.06, 2.8, DKW, x + u, y, z - 0.5, 7); V.G(new THREE.BoxGeometry(4.4, 0.1, 2.2).rotateX(0.2), 0xffc531, x, y + 2.8, z); for (let k = 0; k < 6; k++) { V.G(new THREE.SphereGeometry(0.17, 12, 7, 0, TAU, 0, Math.PI / 2).scale(0.9, 0.85, 1.15), COL[k], x - 1.4 + k * 0.56, y + 1.09, z - 0.1); } detPerson(9412, x, z - 1.3, y, 0, { r: 70 }); }
+  V.B(c.x - 15, y, c.z + 4.5, c.x + 11, y + 0.5, c.z + 4.7, WOODC); for (let k = 0; k < 14; k++) V.B(c.x - 15 + k * 2, y, c.z + 4.48, c.x - 14.9 + k * 2, y + 0.75, c.z + 4.72, DKW); for (let k = 0; k < 10; k++) PARK_SPOTS.push({ x: c.x - 13.2 + k * 2.4, z: c.z + 6, yaw: Math.PI, type: 'mtb', color: COL[(k + 3) % 8] });
+  { // a big board with the three trails
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), new THREE.MeshBasicMaterial({ color: 0xe0e0e0, map: canvasTex(512, 512, g => { g.fillStyle = '#31502a'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#3f6a34'; g.beginPath(); g.moveTo(256, 70); g.lineTo(505, 470); g.lineTo(7, 470); g.fill(); g.fillStyle = '#5a3a22'; g.fillRect(0, 0, 512, 52); g.fillStyle = '#ffe2a8'; g.font = '700 34px "Barlow Condensed", Arial, sans-serif'; g.textAlign = 'center'; g.fillText('WOLVENBOS · LEVENSGEVAARLIJK', 256, 37); const q = p => [256 + (p.x - WOOD.x) * 0.5, 86 + p.r * 0.72]; g.strokeStyle = '#1c1712'; g.lineWidth = 16; g.beginPath(); for (let a = RAV.a0; a <= RAV.a1; a += 0.05) { const p = woodAt(RAV.r, a); g.lineTo(256 + (p.x - WOOD.x) * 0.5, 86 + RAV.r * 0.72); } g.stroke(); g.lineWidth = 8; g.lineJoin = g.lineCap = 'round'; for (const R of MTB.trails) { g.strokeStyle = R.lvl === 'zwart' ? '#0c0c0e' : '#' + R.col.toString(16).padStart(6, '0'); g.beginPath(); for (const p of R.pts) g.lineTo(...q(p)); g.stroke(); } g.fillStyle = '#ffd23a'; g.font = '700 22px "Barlow Condensed", Arial, sans-serif'; g.fillText('RAVIJN', 330, 86 + RAV.r * 0.72 + 7); g.fillStyle = '#fff'; g.fillText('Eekhoornpad (groen) · Wolvenpad (rood) · Dodemanspad (zwart)', 256, 498); }) })); m.position.set(c.x + 26, y + 3, c.z + 2.12); scene.add(m); V.list.push(m); V.B(c.x + 23.5, y + 0.5, c.z + 1.9, c.x + 28.5, y + 5.5, c.z + 2.1, WOODC); for (const u of [23.7, 28.3]) V.cyl(0.13, 0.13, 6, DKW, c.x + u, y - 0.3, c.z + 2, 8); addBoxCol(c.x + 23.4, c.z + 1.8, c.x + 28.6, c.z + 2.2, y - 1, y + 5.5);
+  }
+  { const x = c.x - 34, z = c.z + 14; for (let k = 0; k < 9; k++) V.ball(0.2, 0x77726a, x + Math.cos(k * 0.7) * 0.9, y + 0.08, z + Math.sin(k * 0.7) * 0.9); for (let k = 0; k < 4; k++) V.G(new THREE.CylinderGeometry(0.08, 0.08, 1.1, 6).rotateZ(1.1).rotateY(k * 1.57), DKW, x, y + 0.25, z); SKI.fires.push({ x, y: y + 0.3, z }); addCircCol(x, z, 0.9, y - 1, y + 0.6); for (let k = 0; k < 5; k++) { const a = k * 1.257, u = x + Math.cos(a) * 2.6, v = z + Math.sin(a) * 2.6; V.G(new THREE.CylinderGeometry(0.24, 0.24, 1.3, 8).rotateZ(Math.PI / 2).rotateY(-a + Math.PI / 2), 0x6b4a2c, u, y + 0.22, v); addSeat(u, v, y, Math.atan2(x - u, z - v), -0.42); } detPerson(9413, x + 2.6, z, y, 0, { sit: true, drink: 0x5a3c22 }); }
+  addSign(c.x + 62, y, c.z + 14, 0, 6.4, ['WOLVENBOS', 'Mountainbiken · Pas op je botten!'], '#2f5a24', '#ffffff'); for (const [dx, t, q] of [[76, 'offroad', 0x3a5a3a], [82, 'pickup', 0xd81f2a], [88, 'van', 0xf4f4f2]]) PARK_SPOTS.push({ x: c.x + dx, z: c.z + 4, yaw: Math.PI, type: t, color: q });
+  addWalker(9421, y + 0.02, [{ x: c.x - 40, z: c.z - 2 }, { x: c.x + 18, z: c.z - 4 }, { x: c.x + 16, z: c.z + 20 }, { x: c.x - 22, z: c.z + 22 }], 1.2); done(V); done(_n);
+  // ---------- bears ----------
+  const P = (g, h, x, yy, z) => vcol(g.translate(x, yy, z), h), BR = 0x4a3020, BR2 = 0x3a2416, S = r => new THREE.SphereGeometry(r, 12, 9);
+  const body = mergeV([P(S(0.62).scale(1, 0.95, 1.55), BR, 0, 1.0, 0), P(S(0.5).scale(1, 1, 1), BR2, 0, 1.18, 0.55), P(S(0.36), BR, 0, 1.3, 1.15), P(S(0.17).scale(1, 0.8, 1.4), 0x8a6a4a, 0, 1.2, 1.5), P(S(0.07), 0x111111, 0, 1.25, 1.72), P(S(0.11), BR2, 0.24, 1.6, 1.05), P(S(0.11), BR2, -0.24, 1.6, 1.05), P(S(0.04), 0x111111, 0.14, 1.4, 1.44), P(S(0.04), 0x111111, -0.14, 1.4, 1.44), P(S(0.12), BR2, 0, 1.15, -0.98)]), leg = mergeV([P(new THREE.CylinderGeometry(0.2, 0.17, 0.85, 8), BR2, 0, -0.4, 0), P(S(0.2).scale(1, 0.6, 1.3), BR2, 0, -0.8, 0.06)]);
+  for (const [id, f, o] of [['bosgroen', 0.53, 14], ['bosrood', 0.5, -15], ['boszwart', 0.6, 15]]) { const R = T(id), t = trailAt(R, place(R, f), {}), g = new THREE.Group(), m = new THREE.Mesh(body, AIRFX.gMat); m.castShadow = true; g.add(m); const legs = [[0.34, 0.6], [-0.34, 0.6], [0.34, -0.6], [-0.34, -0.6]].map(([x, z]) => { const l = new THREE.Mesh(leg, AIRFX.gMat); l.position.set(x, 0.88, z); l.castShadow = true; g.add(l); return l; }); scene.add(g); const hx = t.x - t.dz * o, hz = t.z + t.dx * o; MTB.bears.push({ g, legs, hx, hz, x: hx, z: hz, yaw: 0, ph: 0, mode: 'walk', biteT: 0 }); }
+  // ---------- other riders ----------
+  for (let k = 0; k < 5; k++) { const o = Object.assign(randomOutfit(mulberry32(7800 + k)), { tank: false }), h = new Humanoid(o), m = new CarModel('mtb', COL[(k * 3 + 1) % 8], false); wearHelmet(h, true, COL[(k * 5) % 8]); h.root.visible = false; scene.add(h.root); m.setVisible(false); MTB.riders.push({ h, m, R: MTB.trails[[0, 1, 0, 1, 2][k]], v: [7.5, 9, 7, 8.5, 9.5][k], off: k * 90, y: null }); }
+  ESC_SPAWNS.push({ x: c.x, z: c.z + 8, yaw: Math.PI, n: WOOD.name }); PLACES.forest = { x: c.x, z: c.z };
+}
+// ---------- helmet ----------
+let HELM_GEO = null;
+function wearHelmet(hum, on, col = 0xffc531) {
+  if (!hum) return; if (on && !hum.helm) { HELM_GEO = HELM_GEO || mergeV([vcol(new THREE.SphereGeometry(0.165, 14, 8, 0, TAU, 0, Math.PI * 0.52).scale(0.98, 1, 1.14).translate(0, 0.89, -0.005), 0xffffff), vcol(new THREE.BoxGeometry(0.2, 0.02, 0.1).translate(0, 0.9, 0.2), 0x22242a), ...[-0.07, 0, 0.07].map(x => vcol(new THREE.BoxGeometry(0.022, 0.03, 0.26).translate(x, 1.045, 0), 0x22242a))]); hum.helm = new THREE.Mesh(HELM_GEO, new THREE.MeshStandardMaterial({ vertexColors: true, color: col, roughness: 0.4 })); hum.hips.add(hum.helm); } if (hum.helm) hum.helm.visible = !!on;
+}
+// ---------- riding and crashing ----------
+const flipY = c => c.flip ? 0.95 * (1 - Math.cos(c.flip)) : 0; // the bike turns around its middle, not around its wheels
+function mtbCrash(dmg, msg, ux = 0, uz = 0) {
+  const c = CARSIM; if (!c || !c.T.trail) return true; const v = { x: c.vx, z: c.vz }, sp = Math.hypot(v.x, v.z); c.hp = 100; c.flip = 0; c.pitch = 0; if (c.trick) c.trick.spin = 0; MTB.crashT = gameNow();
+  exitCar(true); ME.vx = v.x * 0.55 + ux; ME.vz = v.z * 0.55 + uz; ME.vy = 2.5 + Math.min(4, sp * 0.25); ME.y += 0.5; ME.onGround = false; ME.softFall = dmg < 60;
+  CAM.shake = 0.55; AUDIO.crash(ME.x, ME.y, ME.z, 0.9); FX.burst('dust', ME.x, ME.y + 0.5, ME.z, 0, 1, 0, 24); UI.feed(msg + (MTB.helmet ? ' Je helm redt je!' : ''), 'k'); applyDamage(Math.round(dmg * (MTB.helmet ? 0.5 : 1)), null, 'mtb'); return true;
+}
+// runs after every step on a mountain bike; returns true when you fell off. v0 = speed before this step
+function mtbTick(c, dt, st, v0) {
+  const t = c.trick || (c.trick = { spin: 0, air: 0 }), k = INPUT.k, sp = Math.hypot(c.vx, c.vz); c.hp = 100; if (c.flip == null) c.flip = 0;
+  if (c.hitWall && v0 - sp > 4) return mtbCrash(8 + (v0 - sp) * 3.4, woodR(c.x, c.z) < 560 ? pick(['Boem! Vol tegen een boom.', 'Au! Die boom stond daar al.', 'Krak! Recht tegen een boom.']) : 'Boem! Gecrasht.');
+  if (c.air) {
+    t.air += dt; if (t.air > 0.2) { // S = backflip, A/D = spin; let go and you turn back by yourself, but slowly
+      if (st) t.spin += st * dt * 6; else t.spin += clamp(Math.round(t.spin / TAU) * TAU - t.spin, -dt * 3.5, dt * 3.5);
+      if (k.KeyS || k.ArrowDown) c.flip += dt * 7; else if (c.flip) { const to = Math.ceil(c.flip / TAU - 0.4) * TAU; c.flip += clamp(to - c.flip, -dt * 5.5, dt * 5.5); }
+    } return false;
+  }
+  c.jumped = false;
+  if (t.air > 0) {
+    const air = t.air, hard = c.landV || 0, spins = Math.round(Math.abs(t.spin) / TAU), flips = Math.round(Math.abs(c.flip) / TAU), bad = Math.abs(wrapA(t.spin)) > 1.15 || Math.abs(wrapA(c.flip)) > 1.15; t.air = 0; t.spin = 0; c.flip = 0; c.landV = 0;
+    if (hard > 14) return mtbCrash((hard - 9) * 6.5, hard > 17 ? 'AAAAH! Te diep gevallen.' : 'Veel te hard geland!'); if (bad && air > 0.3) return mtbCrash(16 + sp, 'Op je gezicht geland!');
+    if (flips || spins || air > 1.15) { const name = [flips ? (flips > 1 ? flips + '× ' : '') + 'Backflip' : '', spins ? spins * 360 + '°' : ''].filter(Boolean).join(' + ') || 'Big air'; giveCash(Math.min(150, Math.round(8 + air * 14 + flips * 45 + spins * 30)), 'Trick: ' + name); AUDIO.tone(880, 0.12, 'triangle', 0.08); questEvent('trick', { spins, air, type: c.car.type }); }
+  }
+  if (woodR(c.x, c.z) > 560) return false; const low = c.y - heightAt(c.x, c.z);
+  if (low < 0.35) for (const h of MTB.haz) {
+    const dx = c.x - h.x, dz = c.z - h.z; if (Math.abs(dx) > h.R || Math.abs(dz) > h.R) continue;
+    if (h.k === 'log') { const u = dx * h.t.dx + dz * h.t.dz, v = -dx * h.t.dz + dz * h.t.dx; if (Math.abs(u) < 0.75 && Math.abs(v) < h.w) { if (sp > 5) return mtbCrash(8 + sp * 1.4, 'Over je stuur! Spring over de boomstam (Spatie).'); c.vx *= 0.97; c.vz *= 0.97; } }
+    else if (Math.hypot(dx, dz) < h.r + 0.1) { if (sp > 7.5) return mtbCrash(6 + sp * 1.5, 'Een kei! Je vliegt over je stuur.'); c.vx *= 0.95; c.vz *= 0.95; }
+  }
+  if (sp > 4 && Math.random() < dt * sp * 2.5) FX.emit(c.x - Math.sin(c.yaw) * 0.7, c.y + 0.06, c.z - Math.cos(c.yaw) * 0.7, (Math.random() - 0.5) + c.vx * 0.5, 0.8 + Math.random(), (Math.random() - 0.5) + c.vz * 0.5, 0.3 + Math.random() * 0.2, 0.04 + Math.random() * 0.06, 0.4, 0.3, 0.2, 6, 1.5);
+  return false;
+}
+const onMtb = () => !!(CARSIM && CARSIM.T.trail);
+function shuttleReady() { if (ME.dead || ME.busted || ME.ride || ME.sit || (CARSIM && !(onMtb() && Math.abs(CARSIM.vF) < 3))) return false; return Math.hypot(ME.x - MTB.camp.x, ME.z - MTB.camp.z + 24) < 34 && !(MTB.stall && Math.hypot(ME.x - MTB.stall.x, ME.z - MTB.stall.z) < 4); }
+function woodSpot() { if (!CARSIM && !ME.ride && !ME.dead && !ME.busted && !ME.sit && MTB.aid) { if (Math.hypot(ME.x - MTB.aid.x, ME.z - MTB.aid.z) < 4) return 'aid'; if (Math.hypot(ME.x - MTB.stall.x, ME.z - MTB.stall.z) < 2.6) return 'helm'; } return shuttleReady() ? 'bus' : ''; }
+function woodPrompt() {
+  if (MTB.run && onMtb()) return `${MTB.cur.name} · ${((gameNow() - MTB.run) / 1000).toFixed(1)} s${MTB.bests[MTB.cur.id] ? ` · record ${MTB.bests[MTB.cur.id].toFixed(1)} s` : ''}`;
+  const q = woodSpot(); if (q === 'aid') return ME.hp < 100 ? 'E · Laat je wonden verzorgen ($20)' : 'EHBO · je bent helemaal gezond'; if (q === 'helm') return MTB.helmet ? 'E · Helm afzetten' : 'E · Helm kopen ($25) · halve schade'; if (q === 'bus') return 'E · Shuttlebus naar de top ($5)'; return '';
+}
+function woodInput() {
+  if (!INPUT.pressed.KeyE || MENU.open || ROB.cand || ROB.kind || UI.blocking()) return false; const q = woodSpot(), pay = (n, w) => { if (ME.cash < n) { UI.feed('Je hebt niet genoeg geld', 'k'); return false; } giveCash(-n, w); return true; }; if (!q) return false;
+  if (q === 'aid') { if (ME.hp < 100 && pay(20, 'EHBO')) { ME.hp = 100; UI.feed('Weer helemaal opgelapt!', 'm'); AUDIO.tone(660, 0.2, 'sine', 0.1); } return true; }
+  if (q === 'helm') { if (MTB.helmet) MTB.helmet = false; else if (pay(25, 'Helm')) { MTB.helmet = true; UI.feed('Helm op! Je hebt nu de helft minder schade als je valt', 'm'); } try { localStorage.setItem('lbt_helm', MTB.helmet ? '1' : '0'); } catch (e) { } return true; }
+  if (!pay(5, 'Shuttlebus')) return true; UI.sleeping = true; $('sleepfade').classList.add('on');
+  setTimeout(() => { const T = MTB.top; if (CARSIM) { Object.assign(CARSIM, { x: T.x, z: T.z, y: groundAt(T.x, T.z), yaw: T.yaw, vx: 0, vz: 0, vy: 0, vF: 0, vS: 0, yawRate: 0, air: false, vyPrev: 0 }); CAM.yaw = T.yaw; } else placeMe(T.x, T.z, T.yaw); }, 800); setTimeout(() => { $('sleepfade').classList.remove('on'); UI.sleeping = false; }, 1400); return true;
+}
+const _tq = {};
+function updateForest(dt) {
+  const t = gameNow() / 1000, cx = camera.position.x, cz = camera.position.z, r = Math.hypot(cx - WOOD.x, cz - WOOD.z), near = r < 900;
+  wearHelmet(PLAYER, MTB.helmet); for (const q of REMOTE.values()) if (q.hum) wearHelmet(q.hum, !!(q.pres && num(q.pres.xw) & 1));
+  if (onMtb() && INPUT.pressed.KeyE && shuttleReady() && !UI.blocking() && !ROB.kind) { woodInput(); INPUT.pressed.KeyE = false; }
+  if (!near) { if (MTB.was) { MTB.was = false; for (const q of MTB.riders) { q.h.root.visible = false; q.m.setVisible(false); } for (const b of MTB.bears) b.g.visible = false; for (const b of MTB.boulders) b.m.visible = false; for (const s of MTB.swings) s.G.visible = false; } MTB.run = 0; return; }
+  if (!MTB.was) { MTB.was = true; for (const s of MTB.swings) s.G.visible = true; for (const b of MTB.bears) b.g.visible = true; }
+  const c = onMtb() ? CARSIM : null, px = ME.x, pz = ME.z, py = ME.y, safe = ME.dead || ME.busted || (CARSIM && !c) || UI.sleeping || gameNow() - MTB.crashT < 1500, hit = (dmg, msg, ux, uz, snd) => { if (c) mtbCrash(dmg, msg, ux, uz); else { ME.vx += ux * 1.5; ME.vz += uz * 1.5; ME.vy = 4; ME.y += 0.1; ME.onGround = false; MTB.crashT = gameNow(); UI.feed(msg, 'k'); applyDamage(Math.round(dmg * (MTB.helmet ? 0.5 : 1)), null, snd || 'mtb'); } };
+  for (const s of MTB.swings) { // swinging logs
+    const a = Math.sin(t * s.sp) * 0.95; s.G.rotation.z = a; const o = Math.sin(a) * 4.75, yy = s.y - Math.cos(a) * 4.75, dx = px - s.t.x, dz = pz - s.t.z, u = dx * s.t.dx + dz * s.t.dz, v = -dx * s.t.dz + dz * s.t.dx; // local +x = (cos yaw, -sin yaw) = the left side of the trail, so v = -o
+    if (!safe && Math.abs(u) < 1.5 && Math.abs(v + o) < 0.75 && py < yy + 0.4 && py + 1.7 > yy - 0.4) { const d = -Math.sign(Math.cos(t * s.sp)) * 7; hit(34, 'BAM! Geraakt door de slingerende boomstam.', -s.t.dz * d, s.t.dx * d); }
+  }
+  for (const b of MTB.boulders) { // rolling boulders
+    const L = b.S[b.S.length - 1], T = L / b.v + b.gap, q = (t + b.off) % T, on = q < L / b.v, vis = on && r < 800; b.m.visible = vis; b.on = on; if (!on) continue; const s = q * b.v; let i = 0; while (i < b.S.length - 2 && b.S[i + 1] < s) i++; const A = b.pts[i], B = b.pts[i + 1], f = clamp((s - b.S[i]) / (b.S[i + 1] - b.S[i]), 0, 1), x = lerp(A.x, B.x, f), z = lerp(A.z, B.z, f), hop = Math.abs(Math.sin(s * 0.45)) * 0.5; b.x = x; b.z = z; b.y = heightAt(x, z) + 0.95 + hop; b.m.position.set(x, b.y, z); b.m.rotation.set(s / 1.1, Math.atan2(B.x - A.x, B.z - A.z), 0);
+    if (vis && Math.random() < dt * 14 && Math.hypot(cx - x, cz - z) < 90) FX.burst('dust', x, b.y - 0.9, z, 0, 0.5, 0, 2);
+    if (!safe && Math.hypot(px - x, pz - z) < 1.6 && py < b.y + 0.9) { const n = norm2(B.x - A.x, B.z - A.z); hit(48, 'Platgerold door een kei!', n[0] * 7, n[1] * 7); }
+  }
+  for (const b of MTB.bears) { // a bear walks in circles; come too close and it runs after you
+    const a = t * 0.12 + b.hx, tx = b.hx + Math.cos(a) * 7, tz = b.hz + Math.sin(a) * 7, d = Math.hypot(px - b.x, pz - b.z), home = Math.hypot(b.x - b.hx, b.z - b.hz); let gx = tx, gz = tz, v = home > 12 ? 4.5 : 1.3;
+    if (gameNow() > (b.calm || 0) && !ME.dead && !UI.sleeping && !(CARSIM && !c) && d < (b.mode === 'run' ? 34 : 17) && home < 70 && Math.abs(py - heightAt(b.x, b.z)) < 6) { if (b.mode !== 'run') { b.mode = 'run'; if (gameNow() - (b.roar || 0) > 6000) { b.roar = gameNow(); AUDIO.tone(85, 0.7, 'sawtooth', 0.22); AUDIO.tone(62, 0.9, 'square', 0.12); UI.feed('GRRR! Een beer! Fietsen!!', 'k'); } } gx = px; gz = pz; v = 7.4; } else b.mode = 'walk';
+    const dx = gx - b.x, dz = gz - b.z, l = Math.hypot(dx, dz), step = Math.min(l, v * dt); if (l > 0.05 && !(b.mode === 'run' && l < 1.5)) { const p = { x: b.x + dx / l * step, z: b.z + dz / l * step }; pushCircle(p, 0.5, heightAt(p.x, p.z), heightAt(p.x, p.z) + 1.2); b.x = p.x; b.z = p.z; b.yaw = lerpA(b.yaw, Math.atan2(dx, dz), Math.min(1, dt * 6)); } b.ph += step * 2.4; const yy = heightAt(b.x, b.z); b.g.position.set(b.x, yy, b.z); b.g.rotation.y = b.yaw; b.legs.forEach((m, i) => { m.rotation.x = Math.sin(b.ph + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.55; });
+    if (b.mode === 'run' && d < 2.1 && !safe && gameNow() > b.biteT) { b.biteT = gameNow() + 1700; b.calm = gameNow() + 12000; b.mode = 'walk'; const n = norm2(px - b.x, pz - b.z); AUDIO.tone(95, 0.4, 'sawtooth', 0.2); hit(26, 'De beer geeft je een klap!', n[0] * 5, n[1] * 5, 'beer'); }
+  }
+  for (const q of MTB.riders) { const R = q.R, s = 6 + (t * q.v + q.off) % (R.len - 12), a = trailAt(R, s, _tq), o = Math.sin(s * 0.06 + q.off) * R.half * 0.25, x = a.x - a.dz * o, z = a.z + a.dx * o, vis = Math.hypot(cx - x, cz - z) < 220; q.h.root.visible = vis; q.m.setVisible(vis); if (!vis) { q.y = null; continue; } const g = groundAt(x, z), yaw = Math.atan2(a.dx, a.dz); q.y = q.y == null ? g : Math.max(g, q.y - dt * 5.5); const pi = Math.atan2(trailAt(R, s + 2, {}).h - trailAt(R, s - 2, {}).h, 4); q.m.pose(x, q.y, z, yaw, pi, 0); q.m.spin(q.v * dt, 0); poseRider(q.h, x, q.y, z, yaw, pi, 0, CAR_TYPES.mtb); q.h.update(dt, { speed: 0, anim: 'drive' }); }
+  // ---------- timing ----------
+  if (!c) { if (MTB.run && (ME.dead || ME.busted || CARSIM || gameNow() - MTB.crashT > 40000 || pisteNearest(MTB.cur.pts, ME.x, ME.z).d > 45)) MTB.run = 0; return; } const along = (p, q) => (c.x - p.x) * (q.x - p.x) + (c.z - p.z) * (q.z - p.z);
+  if (!MTB.run) for (const R of MTB.trails) { const nearS = Math.hypot(c.x - R.start.x, c.z - R.start.z) < 7, a = along(R.start, R.pts[6]); if (nearS && a > 0 && R.before) { MTB.run = gameNow(); MTB.cur = R; AUDIO.beep(1100, 0.2); UI.feed(`${R.name}: blijf op de fiets!`, 'm'); } R.before = nearS && a <= 0; }
+  else { const R = MTB.cur, E = R.end; if (Math.hypot(c.x - E.x, c.z - E.z) < 12 && along(E, R.pts[R.pts.length - 1]) > 0) {
+    const s = (gameNow() - MTB.run) / 1000, old = MTB.bests[R.id], rec = !old || s < old; MTB.run = 0; if (rec) { MTB.bests[R.id] = s; try { localStorage.setItem('lbt_mtb_' + R.id, String(s)); } catch (e) { } }
+    UI.banner(rec ? 'Nieuw record!' : 'Je leeft nog!', `${R.name} · ${s.toFixed(1)} seconden${rec ? '' : ` · record ${old.toFixed(1)} s`}`, 'win', 3200); AUDIO.stinger('win'); giveCash(R.prize + (rec ? 60 : 0), 'Mountainbiken'); questEvent('mtb', { t: s, id: R.id });
+  } else if (gameNow() - MTB.run > 300000 || pisteNearest(R.pts, c.x, c.z).d > 30) { MTB.run = 0; UI.feed('Je bent van het pad af!', ''); } }
+}
+
+// ======================= KORAALBAAI: DIVING =======================
+// Hold C in the sea to go under (anywhere), Space to come up; under water you swim where you look. Without gear you can hold
+// your breath for 25 seconds, with rented gear you have 5 minutes of air. In the bay (DIVE in 02_world.js): a coral reef, a
+// sunken ship, a crashed airliner, treasure, pearls, fish, jellyfish and sharks. Fish and sharks follow gameNow(), so everybody sees the same.
+const DV = { under: false, gear: false, air: 25, desk: { x: DIVE.x - 2, z: 603 }, y: 3, coast: 625, chests: [], shells: [], schools: [], sharks: [], jelly: [], turtles: [], list: [], wreck: null, hurtT: 0, hud: null, fog: null, ceil: null, look: false, bub: 0 };
+const DV_AIR = 300, DV_LUNG = 25;
+function diveBlocked(x, z) { return Math.abs(x - DIVE.x) < 46 && z > 535 && z < 700; }
+function planDive() {
+  let z = 540; while (inland(DIVE.x, z) > 0 && z < 760) z += 1; DV.coast = z; DV.desk.z = z - 22; DV.y = 2.6;
+  const n0 = v => Math.floor((v + HALF) / CELL);
+  for (let iz = n0(z - 130); iz <= n0(z + 10); iz++) for (let ix = n0(DIVE.x - 90); ix <= n0(DIVE.x + 90); ix++) { // a flat terrace on the beach
+    const x = -HALF + ix * CELL, zz = -HALF + iz * CELL, i = iz * NV + ix, d = Math.max(Math.abs(x - DIVE.x) - 44, Math.abs(zz - (z - 48)) - 32); if (d < 26 && H[i] > -1) H[i] = lerp(DV.y, H[i], smooth(0, 26, d)); }
+}
+const diveAt = (x, z) => heightAt(x, z);
+function buildDive() {
+  const kit = (x, z, r) => { const K = airKit(0); K.list = []; SKI.kits.push({ K, x, z, r, list: K.list }); return K; }, done = K => K.finish(SKI.mat, SKI.lit, SKI.glass, K.list), y = DV.y, X = DIVE.x, Z = DV.coast, rng = mulberry32(4747), WO = 0x9a7348, DK = 0x4a3220;
+  const V = kit(X, Z - 40, 600); buildHut({ x: X - 22, z: Z - 42, y, dir: 0, w: 16, d: 11, name: 'Strandtent De Zeester', kind: 'berghut', menu: 'strand', color: 0x2f7fa8, roof: 0xd8b46a }, V);
+  // ---------- the dive shop: an open stall with tanks, fins and masks ----------
+  { const x = X, z = Z - 24; V.B(x - 3, y, z - 1.4, x + 3, y + 1, z - 0.8, 0x0b8fa8, true); V.B(x - 3.2, y + 1, z - 1.6, x + 3.2, y + 1.08, z - 0.7, WO); V.B(x - 3.4, y, z - 4.6, x + 3.4, y + 2.9, z - 4.4, 0x2f7fa8, true); for (const u of [-3.3, 3.3]) { V.cyl(0.09, 0.09, 3, DK, x + u, y, z - 0.6, 8); addCircCol(x + u, z - 0.6, 0.14, y - 1, y + 3); } V.G(new THREE.BoxGeometry(7.6, 0.12, 5).rotateX(0.1), 0xf2f2f2, x, y + 3.1, z - 2.4); for (let k = 0; k < 4; k++) V.G(new THREE.BoxGeometry(0.95, 0.13, 5.02).rotateX(0.1), 0xe0252a, x - 2.85 + k * 1.9, y + 3.11, z - 2.4);
+    for (let k = 0; k < 9; k++) { const u = x - 2.8 + k * 0.7; V.cyl(0.13, 0.13, 0.75, k % 2 ? 0xffc531 : 0xe8e8ea, u, y + 0.3, z - 4.15, 10); V.ball(0.13, k % 2 ? 0xffc531 : 0xe8e8ea, u, y + 1.05, z - 4.15); V.cyl(0.04, 0.04, 0.12, 0x22242a, u, y + 1.15, z - 4.15, 6); V.B(u - 0.2, y + 1.75, z - 4.36, u + 0.2, y + 1.95, z - 4.3, 0x1b2430); for (const a of [-0.11, 0.11]) V.B(u + a - 0.08, y + 2.1, z - 4.38, u + a + 0.08, y + 2.65, z - 4.32, [0x2fe3c8, 0xff5c93, 0xffc531][k % 3]); }
+    detPerson(9431, x + 0.8, z - 2.2, y, 0, { r: 80, outfit: { skin: 0xc68863, hair: 0x111214, shirt: 0x0b5f78, pants: 0x0b2a3a, shoes: 0x111214, shorts: true, tank: true, long: false, bald: false, vest: 0x0b5f78 } }); DV.desk = { x, z: z + 0.6 }; addSign(x + 8.5, y, z - 2, 0, 5, ['DUIKCENTRUM', 'Duikspullen huren'], '#0b8fa8', '#ffffff'); addSign(x + 35, y, Z - 72, Math.PI, 6, ['KORAALBAAI', 'Duiken · Wrak · Koraal'], '#0b8fa8', '#ffffff'); }
+  // parasols and towels
+  for (let k = 0; k < 7; k++) { const x = X - 44 + k * 8 + (k > 4 ? 22 : 0), z = Z - 14 - (k % 2) * 3, g = heightAt(x, z); V.cyl(0.04, 0.04, 2.3, 0xf2f2f2, x, g, z, 6); V.G(new THREE.ConeGeometry(1.5, 0.5, 8), [0xe0252a, 0xffc531, 0x2f6fd0, 0x2fbf5a][k % 4], x, g + 2.3, z); V.B(x + 0.5, g + 0.01, z - 0.9, x + 1.3, g + 0.05, z + 0.9, [0xff5c93, 0x2fe3c8, 0xffffff][k % 3]); }
+  // ---------- jetty with a ladder and a dive boat ----------
+  const J0 = Z - 12, J1 = Z + 62, jy = 1.25; PLATFORMS.push({ minx: X - 2.2, maxx: X + 2.2, minz: J0, maxz: J1, zr: J0 + 8, h0: heightAt(X, J0) + 0.05, h1: jy }); for (let z = J0; z < J1; z += 0.6) { const h = lerp(heightAt(X, J0) + 0.05, jy, clamp((z - J0) / 8, 0, 1)); V.B(X - 2.2, h - 0.12, z + 0.02, X + 2.2, h, z + 0.57, [WO, 0x8a6540, 0xa57d50][Math.floor(hashf(Math.round(z * 10), 3) * 2.99)]); }
+  for (let z = J0 + 8; z <= J1; z += 9) for (const s of [-1, 1]) { const g = heightAt(X + s * 2, z); V.cyl(0.16, 0.16, jy + 0.9 - g, DK, X + s * 2.05, g - 0.3, z, 8); if (Math.round(z - J0) % 2 === 0 && s > 0) { V.cyl(0.05, 0.05, 2.2, 0x2b2d33, X + 2.05, jy, z, 6); V.L(X + 1.9, jy + 2.2, z - 0.15, X + 2.2, jy + 2.55, z + 0.15, 0xffd8a0); } }
+  { const bx = X + 8, bz = J1 - 12; V.G(new THREE.CylinderGeometry(2.1, 1.5, 11, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2 + Math.PI / 2).rotateY(Math.PI / 2), 0xf4f4f2, bx, 0.75, bz); V.B(bx - 1.9, 0.6, bz - 5.2, bx + 1.9, 0.8, bz + 5.2, 0xd9c7a4); V.B(bx - 1.3, 0.8, bz - 1, bx + 1.3, 2.9, bz + 2.2, 0xf4f4f2); V.B(bx - 1.35, 1.9, bz - 0.6, bx + 1.35, 2.5, bz + 1.8, 0x1b2430); V.B(bx - 1.6, 2.9, bz - 1.6, bx + 1.6, 3.05, bz + 2.6, 0x0b8fa8); V.cyl(0.04, 0.04, 2.6, 0xd8d8d8, bx, 3, bz, 6); V.B(bx, 4.7, bz - 0.03, bx + 1.2, 5.5, bz + 0.03, 0xe0252a); V.G(new THREE.BoxGeometry(1.35, 0.16, 0.08).rotateZ(-0.55), 0xffffff, bx + 0.6, 5.1, bz); addBoxCol(bx - 2, bz - 5.4, bx + 2, bz + 5.4, -1.2, 2.9); for (let k = 0; k < 4; k++) V.cyl(0.12, 0.12, 0.7, 0xffc531, bx - 1.4 + k * 0.3, 0.8, bz - 4.4, 8); }
+  for (const [x, z, t, c] of [[X - 12, J1 - 6, 'speedboat', 0x0b8fa8], [X - 20, J1 - 8, 'jetski', 0xffc531], [X - 26, J1 - 8, 'jetski', 0xff5c93]]) PARK_SPOTS.push({ x, z, y: WATER_Y, yaw: 0, type: t, color: c });
+  for (const [dx, t, c] of [[8, 'van', 0x0b8fa8], [13, 'offroad', 0xf4f4f2]]) PARK_SPOTS.push({ x: X + dx, z: Z - 66, yaw: 0, type: t, color: c }); done(V);
+  // ---------- coral ----------
+  const S = (r, a = 8, b = 6) => new THREE.SphereGeometry(r, a, b), cone = (r, h, x, yy, z, rx, rz) => vcol(new THREE.CylinderGeometry(r * 0.45, r, h, 5).translate(0, h / 2, 0).rotateX(rx).rotateZ(rz).translate(x, yy, z), 0xffffff);
+  const G = {
+    branch: mergeV([cone(0.14, 1, 0, 0, 0, 0, 0), cone(0.1, 0.9, 0, 0.2, 0, 0.6, 0.2), cone(0.1, 0.9, 0, 0.2, 0, -0.6, -0.2), cone(0.1, 0.8, 0, 0.3, 0, 0.1, 0.7), cone(0.1, 0.8, 0, 0.3, 0, 0, -0.75), cone(0.07, 0.6, 0.35, 0.75, 0, 0.3, -0.2), cone(0.07, 0.6, -0.4, 0.8, 0, -0.2, 0.2), cone(0.07, 0.6, 0, 0.8, 0.4, 0.2, 0.3)]),
+    brain: vcol(S(0.8, 12, 8).scale(1, 0.62, 1), 0xffffff), tube: mergeV([[0, 0, 1.1], [0.3, 0.1, 0.8], [-0.25, 0.2, 0.9], [0.05, -0.3, 0.65], [-0.2, -0.2, 0.5]].map(([x, z, h]) => vcol(new THREE.CylinderGeometry(0.16, 0.11, h, 8, 1, true).translate(x, h / 2, z), 0xffffff))),
+    fan: mergeV([vcol(new THREE.CircleGeometry(0.9, 12, 0.3, Math.PI - 0.6).translate(0, 0.1, 0), 0xffffff), cone(0.07, 0.5, 0, -0.1, 0, 0, 0)]), table: mergeV([vcol(new THREE.CylinderGeometry(1.1, 0.9, 0.12, 12).translate(0, 0.7, 0), 0xffffff), cone(0.25, 0.75, 0, 0, 0, 0, 0)]),
+    kelp: mergeV([0, 1, 2, 3].map(k => vcol(new THREE.PlaneGeometry(0.28, 4.4, 1, 6).translate(0, 2.2, 0).rotateZ((k - 1.5) * 0.09).rotateY(k * 0.8).translate(Math.cos(k * 1.6) * 0.3, 0, Math.sin(k * 1.6) * 0.3), 0xffffff))), rock: vcol(new THREE.DodecahedronGeometry(1, 0), 0xffffff),
+    star: mergeV([0, 1, 2, 3, 4].map(k => vcol(new THREE.ConeGeometry(0.09, 0.36, 4).rotateX(Math.PI / 2).translate(0, 0.03, 0.17).rotateY(k * TAU / 5), 0xffffff))),
+  }, PAL = [0xff5c7a, 0xff9a3a, 0xffd23a, 0xb45cff, 0x3ad0c8, 0xff3a8a, 0x6a8cff, 0x8ae05a], items = {}; for (const k in G) items[k] = [];
+  const W = { x: X - 14, z: DIVE.z + 92 }, PL = { x: X + 78, z: DIVE.z + 70 }; DV.wreck = W; DV.plane = PL;
+  for (let k = 0; k < 4200; k++) {
+    const a = rng() * TAU, r = Math.sqrt(rng()) * (DIVE.r + 10), x = DIVE.x + Math.cos(a) * r, z = DIVE.z + Math.sin(a) * r, h = heightAt(x, z); if (h > -3.2 || Math.abs(x - X) < 3.5 && z < J1 + 3 || Math.abs(x - W.x) < 8.5 && Math.abs(z - W.z) < 21 || Math.hypot(x - PL.x, z - PL.z) < 9) continue;
+    const deep = h < -14, q = rng(), reef = fbm(x / 26, z / 26, 2); if (reef < (deep ? 0.1 : -0.16) && q > 0.1) continue; const s = 0.6 + rng() * 1.3, c = new THREE.Color(PAL[Math.floor(rng() * 8)]), it = { x, y: h - 0.12, z, ry: rng() * TAU, s, color: c };
+    if (q < 0.1) items.star.push(Object.assign(it, { y: h + 0.02, s: 0.8 + rng() * 0.6 })); else if (q < 0.26) { items.rock.push(Object.assign(it, { rx: rng() * 3, sx: s * 1.5, sy: s, sz: s * 1.3, color: new THREE.Color().setHSL(0.55, 0.12, 0.3 + rng() * 0.15) })); if (s > 1.2) addCircCol(x, z, s * 1.1, h - 2, h + s * 0.7); } else if (q < 0.46) items.kelp.push(Object.assign(it, { s: (deep ? 1.6 : 0.65) * (0.7 + rng() * 0.6), color: new THREE.Color().setHSL(0.24 + rng() * 0.12, 0.6, 0.3 + rng() * 0.12) })); else items[['branch', 'brain', 'tube', 'fan', 'table'][Math.floor(rng() * 5)]].push(it);
+  }
+  const cm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, emissive: 0x224455, emissiveIntensity: 0.35 }); DV.mat = cm; for (const k in G) { const n = scene.children.length; instChunks(G[k], cm, items[k], { shadow: false, size: 130 }); for (let i = n; i < scene.children.length; i++) DV.list.push(scene.children[i]); }
+  // ---------- the wreck: an old galleon you can swim into ----------
+  const K = kit(W.x, W.z, 170), wy = Math.min(...[-16, -8, 0, 8, 16].map(d => heightAt(W.x, W.z + d))) - 0.4, hwid = z => 4.6 * Math.sqrt(Math.max(0.05, 1 - Math.pow(Math.abs(z) / 17, 2.4))), PK = [0x4a3a28, 0x3f3122, 0x55452f, 0x3a4434];
+  for (let k = -11; k < 11; k++) { const z0 = k * 1.5, zc = z0 + 0.75, w = hwid(zc), hole = k === 2 || k === 3, hole2 = k === -5; for (const s of [-1, 1]) for (let r = 0; r < 5; r++) { if (s > 0 && hole && r > 0 && r < 4 || s < 0 && hole2 && r > 0 && r < 4 || r === 4 && hashf(k, s + 9) < 0.35) continue; const in_ = (r === 0 ? 1 : 0) + (r === 1 ? 0.35 : 0), x = W.x + s * (w - in_); K.B(Math.min(x, x - s * 0.28), wy + r * 1.1, W.z + z0, Math.max(x, x - s * 0.28), wy + r * 1.1 + 1.06, W.z + z0 + 1.46, PK[(k + r * 3 + 40) % 4], true); }
+    K.B(W.x - w + 0.2, wy, W.z + z0, W.x + w - 0.2, wy + 0.2, W.z + z0 + 1.5, PK[(k + 41) % 4]); if (!(k >= -3 && k <= 0) && !(k === 6)) K.B(W.x - w + 0.2, wy + 3.5, W.z + z0, W.x + w - 0.2, wy + 3.72, W.z + z0 + 1.48, PK[(k + 42) % 4], true); for (const s of [-1, 1]) K.B(W.x + s * (w - 0.5) - 0.12, wy, W.z + z0, W.x + s * (w - 0.5) + 0.12, wy + 4.6, W.z + z0 + 0.22, 0x2e2419); }
+  { const z = W.z - 15, B = (...a) => K.B(...a); for (const [x0, x1] of [[-3, -0.9], [0.9, 3]]) B(W.x + x0, wy + 3.7, z + 5.3, W.x + x1, wy + 6.6, z + 5.6, PK[0], true); B(W.x - 0.9, wy + 6, z + 5.3, W.x + 0.9, wy + 6.6, z + 5.6, PK[0]); for (const s of [-1, 1]) B(W.x + s * 3 - 0.15, wy + 3.7, z, W.x + s * 3 + 0.15, wy + 6.6, z + 5.6, PK[1], true); B(W.x - 3, wy + 3.7, z - 0.2, W.x + 3, wy + 6.6, z, PK[2], true); B(W.x - 3.3, wy + 6.6, z - 0.4, W.x + 3.3, wy + 6.85, z + 5.8, PK[3], true); for (const u of [-1.6, 0, 1.6]) K.L(W.x + u - 0.4, wy + 5, z - 0.24, W.x + u + 0.4, wy + 5.8, z - 0.2, 0x7fd8c8); } // captain's cabin
+  K.bar(W.x, wy + 0.2, W.z + 6.6, W.x + 1.4, wy + 14, W.z + 7, 0.3, 0x4a3a28); K.bar(W.x - 3.4, wy + 10.5, W.z + 6.9, W.x + 5, wy + 11.4, W.z + 6.9, 0.14, 0x4a3a28); K.bar(W.x, wy + 0.2, W.z - 4.6, W.x, wy + 5.4, W.z - 4.6, 0.32, 0x4a3a28); K.bar(W.x + 0.5, wy + 5.2, W.z - 4.2, W.x + 11, wy + 1.2, W.z + 2, 0.28, 0x4a3a28); K.bar(W.x, wy + 4, W.z + 16, W.x, wy + 6.4, W.z + 22.5, 0.2, 0x4a3a28); addCircCol(W.x, W.z + 6.6, 0.4, wy, wy + 10); K.G(new THREE.PlaneGeometry(6, 4.5, 4, 4), 0xb8b09a, W.x + 1.2, wy + 8.4, W.z + 6.9); K.G(new THREE.PlaneGeometry(6, 4.5, 4, 4).rotateY(Math.PI), 0xa8a08a, W.x + 1.2, wy + 8.4, W.z + 6.88);
+  for (const [u, v] of [[-2.6, 1.8], [2.4, 9], [-2.2, 10.4]]) { K.G(new THREE.CylinderGeometry(0.2, 0.28, 1.9, 10).rotateZ(Math.PI / 2), 0x2b2d33, W.x + u, wy + 4.2, W.z + v); } for (const [u, v] of [[2.2, -2], [2.6, -0.8], [-2.4, 4], [1.6, 10]]) { K.cyl(0.36, 0.36, 0.9, 0x5a4128, W.x + u, wy + 0.2, W.z + v, 10); addCircCol(W.x + u, W.z + v, 0.38, wy, wy + 1.1); }
+  for (let k = 0; k < 8; k++) K.ball(0.16, 0xe8e2d0, W.x + 1.2 + (k % 4) * 0.2, wy + 0.3, W.z - 6 + Math.floor(k / 4) * 0.3); done(K);
+  // ---------- the crashed airliner ----------
+  { const h = heightAt(PL.x, PL.z), m = new THREE.Mesh(airlinerGeo(0xe0252a, 0x8a9a94), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, color: 0x9fb8b0 })); m.position.set(PL.x, h - 2.2, PL.z); m.rotation.order = 'YXZ'; m.rotation.set(0.09, 0.7, 0.2); scene.add(m); DV.list.push(m); for (let k = -3; k <= 3; k++) addCircCol(PL.x + Math.sin(0.7) * k * 4.4, PL.z + Math.cos(0.7) * k * 4.4, 1.9, h - 4, h + 3.2); }
+  // ---------- treasure chests and pearl shells ----------
+  const chest = mergeV([vcol(new THREE.BoxGeometry(1.1, 0.5, 0.7).translate(0, 0.25, 0), 0x6b4226), vcol(new THREE.BoxGeometry(1.0, 0.14, 0.6).translate(0, 0.52, 0), 0xffd23a), vcol(new THREE.CylinderGeometry(0.36, 0.36, 1.1, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-1.9).translate(0, 0.62, -0.42), 0x6b4226), ...[-0.45, 0, 0.45].map(x => vcol(new THREE.BoxGeometry(0.08, 0.52, 0.74).translate(x, 0.26, 0), 0xc9a03a)), ...[-0.3, -0.1, 0.12, 0.3].map((x, i) => vcol(S(0.1).translate(x, 0.6, 0.1 - (i % 2) * 0.2), i % 2 ? 0xffe27a : 0xffc531))]), gold = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, emissive: 0x6a4a10, emissiveIntensity: 0.5 });
+  const cave = [DIVE.x + 110, DIVE.z + 118]; for (const [x, z, yy, a, p] of [[W.x, W.z + 2.6, wy + 0.2, 0, 350], [W.x, W.z - 13.6, wy + 3.72, 0, 450], [PL.x - 9, PL.z + 9, null, 1, 300], [cave[0], cave[1], null, 2, 500]]) { const h = yy == null ? heightAt(x, z) - 0.05 : yy, m = new THREE.Mesh(chest, gold); m.position.set(x, h, z); m.rotation.y = a; scene.add(m); DV.chests.push({ x, y: h, z, m, pay: p, t: -1e12 }); }
+  const shell = mergeV([vcol(S(0.34, 10, 5).scale(1, 0.3, 0.85).translate(0, 0.08, 0), 0xd8c0b0), vcol(S(0.34, 10, 5).scale(1, 0.25, 0.85).rotateX(-0.9).translate(0, 0.34, -0.2), 0xe8d0c0), vcol(S(0.1, 10, 8).translate(0, 0.22, 0.05), 0xffffff)]); for (let k = 0, n = 0; k < 400 && n < 16; k++) { const a = rng() * TAU, r = 40 + rng() * 130, x = DIVE.x + Math.cos(a) * r, z = DIVE.z + Math.sin(a) * r, h = heightAt(x, z); if (h > -4.5 || Math.abs(x - W.x) < 7 && Math.abs(z - W.z) < 19 || queryCols(x - 1, z - 1, x + 1, z + 1).length || DV.shells.some(s => Math.hypot(s.x - x, s.z - z) < 20)) continue; const m = new THREE.Mesh(shell, gold); m.position.set(x, h + 0.02, z); m.rotation.y = a; m.scale.setScalar(1.4); scene.add(m); DV.shells.push({ x, y: h, z, m, t: -1e12 }); n++; }
+  // ---------- fish, turtles, jellyfish, sharks ----------
+  const fg = mergeV([vcol(S(0.2, 8, 6).scale(0.42, 0.75, 1.3), 0xffffff), vcol(new THREE.ConeGeometry(0.15, 0.24, 4).scale(0.25, 1, 1).rotateX(Math.PI / 2).translate(0, 0, -0.33), 0xffffff), vcol(new THREE.BoxGeometry(0.17, 0.3, 0.07).translate(0, 0, 0.06), 0xf4f4f4), vcol(S(0.03, 5, 4).translate(0.07, 0.05, 0.18), 0x111111), vcol(S(0.03, 5, 4).translate(-0.07, 0.05, 0.18), 0x111111)]), low = SETTINGS.quality === 'low';
+  for (const [dx, dz, d, R, n, c, s, v] of [[-30, -55, 0.5, 13, 30, 0xff8a1a, 1, 1.5], [35, -40, 0.5, 16, 34, 0xffd23a, 0.9, 1.8], [-60, -20, 0.5, 18, 30, 0x3a8cff, 1.2, 2], [60, 5, 0.5, 20, 26, 0xff5c93, 1, 1.6], [-14, 92, 0.6, 15, 40, 0xb8d8e8, 1.1, 2.4], [78, 70, 0.45, 16, 30, 0x8ae05a, 1.3, 1.9], [-80, 60, 0.5, 24, 36, 0xd8e4ea, 1.8, 2.8], [20, 40, 0.4, 22, 30, 0xb45cff, 1.1, 2.1]]) {
+    const N_ = low ? n >> 1 : n, im = new THREE.InstancedMesh(fg, new THREE.MeshStandardMaterial({ vertexColors: true, color: c, roughness: 0.45, metalness: 0.2, emissive: c, emissiveIntensity: 0.12 }), N_), x = DIVE.x + dx, z = DIVE.z + dz, f = []; im.frustumCulled = false; for (let k = 0; k < N_; k++) f.push([rng() * 1.5, (rng() - 0.5) * 4, (rng() - 0.5) * 2.6, 0.7 + rng() * 0.6]); scene.add(im); DV.schools.push({ im, x, z, y: Math.max(heightAt(x, z) * d, heightAt(x, z) + 2.4), R, f, s, v, n: N_ }); }
+  const gm = AIRFX.gMat, E = (g, c, x, yy, z) => vcol(g.translate(x, yy, z), c);
+  const shark = mergeV([E(S(0.55, 14, 10).scale(0.9, 0.95, 3.1), 0x66757f, 0, 0, 0), E(S(0.5, 12, 8).scale(0.85, 0.7, 2.7), 0xdfe6ea, 0, -0.14, 0.1), E(new THREE.ConeGeometry(0.4, 0.95, 4).scale(0.18, 1, 1).rotateX(-0.45), 0x5a6871, 0, 0.8, 0), ...[-1, 1].map(s => E(new THREE.ConeGeometry(0.3, 1.2, 4).scale(1, 1, 0.2).rotateX(Math.PI / 2 * 0.1).rotateZ(-s * 1.95), 0x5a6871, s * 0.85, -0.22, 0.45)), ...[-1, 1].map(s => E(S(0.06, 6, 5), 0x111111, s * 0.36, 0.1, 1.25)), E(new THREE.BoxGeometry(0.5, 0.05, 0.3), 0x7a1f24, 0, -0.28, 1.28), ...[-2, -1, 0, 1, 2].map(k => E(new THREE.ConeGeometry(0.045, 0.12, 4), 0xffffff, k * 0.1, -0.22, 1.42))]), tail = mergeV([E(new THREE.ConeGeometry(0.3, 1.2, 4).scale(0.15, 1, 1).rotateX(-0.5), 0x5a6871, 0, 0.42, -0.35), E(new THREE.ConeGeometry(0.22, 0.8, 4).scale(0.15, 1, 1).rotateX(Math.PI + 0.6), 0x5a6871, 0, -0.3, -0.25)]);
+  for (const [dx, dz, R, o] of [[-14, 92, 34, 0], [70, 80, 30, 2], [-85, 80, 26, 4]]) { const g = new THREE.Group(), b = new THREE.Mesh(shark, gm), tl = new THREE.Mesh(tail, gm); tl.position.z = -1.65; g.add(b, tl); g.rotation.order = 'YXZ'; g.scale.setScalar(1.35); scene.add(g); DV.sharks.push({ g, tl, hx: DIVE.x + dx, hz: DIVE.z + dz, R, o, x: DIVE.x + dx + R, y: -15, z: DIVE.z + dz, yaw: 0, mode: 'swim', biteT: 0 }); }
+  const turtle = mergeV([E(S(0.6, 12, 8).scale(1, 0.4, 1.2), 0x4a6a3a, 0, 0.05, 0), E(S(0.56, 12, 6).scale(1, 0.25, 1.15), 0xd8c88a, 0, -0.08, 0), E(S(0.2), 0x8a9a5a, 0, 0.02, 0.85)]), flip = vcol(S(0.4, 8, 5).scale(1.3, 0.12, 0.5).translate(0.5, 0, 0), 0x7a8a4a); for (const [dx, dz, R, o] of [[10, -30, 26, 0], [-50, 10, 30, 3], [50, 60, 30, 5]]) { const g = new THREE.Group(); g.add(new THREE.Mesh(turtle, gm)); const fl = [-1, 1].map(s => { const p = new THREE.Group(), m = new THREE.Mesh(flip, gm); p.position.set(s * 0.45, 0, 0.45); p.rotation.y = s > 0 ? 0 : Math.PI; p.add(m); g.add(p); return p; }); scene.add(g); DV.turtles.push({ g, fl, x: DIVE.x + dx, z: DIVE.z + dz, R, o }); }
+  const jm = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.62, side: THREE.DoubleSide, emissive: 0xff7ad0, emissiveIntensity: 0.4, depthWrite: false }), jg = mergeV([vcol(new THREE.SphereGeometry(0.5, 12, 7, 0, TAU, 0, Math.PI / 2).scale(1, 0.8, 1), 0xffb0e0), ...Array.from({ length: 8 }, (_, k) => vcol(new THREE.CylinderGeometry(0.015, 0.005, 1.6, 4).translate(Math.cos(k * 0.785) * 0.34, -0.8, Math.sin(k * 0.785) * 0.34), 0xffd0f0))]); for (let k = 0; k < 12; k++) { const a = rng() * TAU, r = 60 + rng() * 110, x = DIVE.x + Math.cos(a) * r, z = DIVE.z + Math.abs(Math.sin(a)) * r * 0.9 + 10, h = heightAt(x, z); if (h > -8) continue; const m = new THREE.Mesh(jg, jm); scene.add(m); DV.jelly.push({ m, x, z, y: h * (0.35 + rng() * 0.35), o: rng() * 9 }); }
+  // ---------- the look under water ----------
+  DV.fog = new THREE.FogExp2(0x1f86a8, 0.03); DV.bg = new THREE.Color(0x1f86a8); DV.ceil = new THREE.Mesh(new THREE.PlaneGeometry(500, 500, 40, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9fe6f5, transparent: true, opacity: 0.55, depthWrite: false })); DV.ceil.visible = false; DV.ceil.renderOrder = 3; scene.add(DV.ceil);
+  const hud = DV.hud = document.createElement('div'); hud.style.cssText = 'position:absolute;left:50%;bottom:172px;transform:translateX(-50%);display:none;padding:7px 14px;border-radius:9px;background:rgba(6,28,44,.78);color:#dff6ff;font:700 17px "Barlow Condensed",sans-serif;letter-spacing:.03em;text-align:center;min-width:210px;pointer-events:none'; hud.innerHTML = '<span></span><div style="height:7px;border-radius:4px;background:rgba(255,255,255,.18);margin-top:5px;overflow:hidden"><i style="display:block;height:100%;width:100%;background:#5fe3ff"></i></div>'; $('hud').appendChild(hud);
+  ESC_SPAWNS.push({ x: X + 6, z: Z - 20, yaw: 0, n: DIVE.name }); PLACES.dive = { x: X + 6, z: Z - 20 };
+}
+// ---------- moving under water (called from updateOnFoot) ----------
+const diveSpeed = sprint => (DV.gear ? (sprint ? 6.2 : 4.2) : DV.under ? (sprint ? 4 : 2.9) : sprint ? 3.6 : 2.4) * (DV.under ? Math.max(0.35, Math.cos(CAM.pitch)) : 1);
+function diveFloor(x, z) { let g = heightAt(x, z); for (const c of queryCols(x - 0.05, z - 0.05, x + 0.05, z + 0.05)) if (c.y1 > g && c.y1 <= ME.y + 0.6 && (c.t === 0 ? x >= c.minx && x <= c.maxx && z >= c.minz && z <= c.maxz : Math.hypot(x - c.x, z - c.z) <= c.r)) g = c.y1; return g; }
+function diveStep(dt, g, f, frozen) {
+  const k = INPUT.k, down = !frozen && k.KeyC, up = !frozen && k.Space; if (ME.dead || g > -1.6 || !DV.under && !(down && ME.y < -0.9)) { DV.under = false; return false; }
+  const V = DV.gear ? 4.4 : 3.2, want = up ? V : down ? -V : f ? f * Math.sin(CAM.pitch) * V * 1.3 : DV.gear ? 0 : 0.35; ME.vy += (want - ME.vy) * Math.min(1, dt * 5);
+  let y = ME.y + ME.vy * dt; for (const c of queryCols(ME.x - 0.3, ME.z - 0.3, ME.x + 0.3, ME.z + 0.3)) if (c.y0 > ME.y + 0.5 && y + 0.95 > c.y0 && (c.t === 0 ? ME.x > c.minx - 0.3 && ME.x < c.maxx + 0.3 && ME.z > c.minz - 0.3 && ME.z < c.maxz + 0.3 : Math.hypot(ME.x - c.x, ME.z - c.z) < c.r)) y = Math.min(y, c.y0 - 0.95); // decks above you stop you
+  ME.y = clamp(y, Math.min(g + 0.25, -1.12), -1.12); if (ME.y <= g + 0.26) ME.vy = Math.max(0, ME.vy); ME.onGround = true; const was = DV.under; DV.under = ME.y < -1.6 || !!down; if (!was && DV.under) { AUDIO.splash(ME.x, 0, ME.z); FX.burst('splash', ME.x, 0.1, ME.z, 0, 1, 0, 14); ME.holster = ME.holster || false; } return true;
+}
+function diveSpot() {
+  if (CARSIM || ME.ride || ME.dead || ME.busted || ME.sit) return null; const now = gameNow();
+  if (Math.hypot(ME.x - DV.desk.x, ME.z - DV.desk.z) < 2.8 && ME.y > 0) return { k: 'desk' };
+  if (!DV.under) return null; for (const c of DV.chests) if (now - c.t > 720000 && Math.hypot(ME.x - c.x, ME.z - c.z) < 2.2 && Math.abs(ME.y - c.y) < 2.2) return { k: 'chest', c }; for (const c of DV.shells) if (now - c.t > 600000 && Math.hypot(ME.x - c.x, ME.z - c.z) < 1.9 && Math.abs(ME.y - c.y) < 2) return { k: 'pearl', c }; return null;
+}
+function divePrompt() { const q = diveSpot(); if (!q) return ME.swim && !DV.under && !ME.dead && Math.hypot(ME.x - DIVE.x, ME.z - DIVE.z) < 320 ? 'C · Duiken' : ''; return q.k === 'desk' ? (DV.gear ? 'E · Duikspullen teruggeven' : 'E · Duikspullen huren ($30) · 5 minuten lucht') : q.k === 'chest' ? 'E · Schatkist openen' : 'E · Parel pakken'; }
+function diveInput() {
+  if (!INPUT.pressed.KeyE || MENU.open || ROB.kind) return false; const q = diveSpot(); if (!q) return false;
+  if (q.k === 'desk') { if (DV.gear) { DV.gear = false; DV.air = DV_LUNG; UI.feed('Duikspullen teruggegeven', ''); } else if (ME.cash < 30) UI.feed('Je hebt niet genoeg geld', 'k'); else { giveCash(-30, 'Duikspullen'); DV.gear = true; DV.air = DV_AIR; UI.feed('Loop de steiger af, spring in het water en houd C ingedrukt!', 'm'); } return true; }
+  q.c.t = gameNow(); if (q.k === 'chest') { giveCash(q.c.pay, 'Schatkist'); AUDIO.cash(); AUDIO.stinger('win'); UI.banner('Schat gevonden!', 'Gouden munten uit de diepte', 'win', 2600); questEvent('schat', q.c); } else { giveCash(35, 'Parel'); AUDIO.tone(1320, 0.15, 'triangle', 0.1); } return true;
+}
+// tank on the back, fins and a mask
+function wearTank(hum, on) {
+  if (!hum) return; if (on && !hum.tank) { DV.tg = DV.tg || mergeV([...[-0.09, 0.09].flatMap(x => [vcol(new THREE.CylinderGeometry(0.085, 0.085, 0.5, 10).translate(x, 0.36, -0.24), 0xffc531), vcol(new THREE.SphereGeometry(0.085, 10, 6).translate(x, 0.61, -0.24), 0xffc531)]), vcol(new THREE.BoxGeometry(0.4, 0.06, 0.34).translate(0, 0.3, -0.05), 0x15161a), vcol(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 6).rotateX(0.9).translate(0.1, 0.72, -0.12), 0x15161a), vcol(new THREE.BoxGeometry(0.2, 0.1, 0.06).translate(0, 0.88, 0.13), 0x15161a), vcol(new THREE.BoxGeometry(0.16, 0.065, 0.02).translate(0, 0.88, 0.165), 0x7fd8ff), vcol(new THREE.BoxGeometry(0.07, 0.05, 0.06).translate(0, 0.79, 0.15), 0x15161a)]); const fin = vcol(new THREE.BoxGeometry(0.17, 0.03, 0.55).translate(0, -0.46, 0.24), 0x2fe3c8); hum.tank = [new THREE.Mesh(DV.tg, CHAR_MAT)]; hum.hips.add(hum.tank[0]); for (const k of [hum.kneeL, hum.kneeR]) { const m = new THREE.Mesh(fin, CHAR_MAT); k.add(m); hum.tank.push(m); } }
+  if (hum.tank) for (const m of hum.tank) m.visible = !!on;
+}
+const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _de = new THREE.Euler(0, 0, 0, 'YXZ'), _dv = new THREE.Vector3(), _ds = new THREE.Vector3();
+function updateDive(dt) {
+  if (!DV.hud) return; const now = gameNow(), t = now / 1000, cx = camera.position.x, cz = camera.position.z, d = Math.hypot(cx - DIVE.x, cz - DIVE.z), near = d < (camera.position.y < 0 ? 420 : 340);
+  if (ME.dead || ME.busted) { DV.under = false; DV.gear = false; DV.air = DV_LUNG; } if (!ME.swim || CARSIM) DV.under = false;
+  wearTank(PLAYER, DV.gear && !CARSIM); for (const q of REMOTE.values()) if (q.hum) wearTank(q.hum, !!(q.pres && num(q.pres.xw) & 2));
+  const max = DV.gear ? DV_AIR : DV_LUNG; if (DV.under && !UI.paused) { DV.air = Math.max(0, DV.air - dt); if (DV.air <= 0 && now > DV.hurtT) { DV.hurtT = now + 1000; applyDamage(12, null, 'lucht'); UI.feed('Je hebt geen lucht meer! Naar boven! (Spatie)', 'k'); } DV.bub -= dt; if (DV.bub < 0) { DV.bub = DV.gear ? 2.4 : 4; AUDIO.tone(240 + Math.random() * 120, 0.18, 'sine', 0.05); for (let k = 0; k < 9; k++) FX.emit(ME.x + Math.sin(ME.yaw) * 0.5 + (Math.random() - 0.5) * 0.3, ME.y + 0.6, ME.z + Math.cos(ME.yaw) * 0.5 + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.4, 1 + Math.random(), (Math.random() - 0.5) * 0.4, 1.6 + Math.random(), 0.05 + Math.random() * 0.07, 0.8, 0.95, 1, -0.6, 0.6); } } else DV.air = Math.min(max, DV.air + dt * (DV.gear ? 40 : 12));
+  const show = DV.under || (ME.swim && DV.air < max - 0.5); DV.hud.style.display = show && !UI.bigmap ? 'block' : 'none'; if (show) { const p = DV.air / max; DV.hud.firstChild.textContent = `${Math.max(0, Math.round(-ME.y - 1))} m diep · ${DV.gear ? 'lucht' : 'adem'} ${Math.floor(DV.air / 60)}:${String(Math.floor(DV.air % 60)).padStart(2, '0')}`; const i = DV.hud.lastChild.firstChild; i.style.width = p * 100 + '%'; i.style.background = p < 0.25 ? '#ff5a4a' : '#5fe3ff'; }
+  if (DV.on !== near) { DV.on = near; for (const m of DV.list) m.visible = near; for (const q of [...DV.schools.map(s => s.im), ...DV.sharks.map(s => s.g), ...DV.turtles.map(s => s.g), ...DV.jelly.map(s => s.m)]) q.visible = near; } for (const [l, w] of [[DV.chests, 720000], [DV.shells, 600000]]) for (const c of l) c.m.visible = near && now - c.t > w; if (!near) return;
+  for (const s of DV.schools) { for (let k = 0; k < s.n; k++) { const f = s.f[k], a = -(t * s.v / s.R) % TAU - f[0], r = s.R + f[1] + Math.sin(t * 0.5 + k) * 0.6, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r, y = Math.max(heightAt(x, z) + 0.7, Math.min(-1, s.y + f[2] + Math.sin(t * 0.7 + k * 1.7) * 0.4)); _de.set(0, -a + Math.PI + Math.sin(t * 9 + k * 2) * 0.16, 0); _dm.compose(_dv.set(x, y, z), _dq.setFromEuler(_de), _ds.setScalar(s.s * f[3])); s.im.setMatrixAt(k, _dm); } s.im.instanceMatrix.needsUpdate = true; }
+  for (const q of DV.turtles) { const a = t * 0.05 + q.o, x = q.x + Math.cos(a) * q.R, z = q.z + Math.sin(a) * q.R; q.g.position.set(x, Math.min(-1.4, heightAt(x, z) * 0.5 + Math.sin(t * 0.3 + q.o)), z); q.g.rotation.y = -a; q.fl.forEach((p, i) => { p.rotation.z = Math.sin(t * 1.8) * 0.5 * (i ? 1 : 1); }); }
+  const prey = DV.under && !ME.dead, bite = (dmg, msg) => { UI.feed(msg, 'k'); CAM.shake = 0.4; applyDamage(dmg, null, 'zee'); };
+  for (const j of DV.jelly) { const y = j.y + Math.sin(t * 0.4 + j.o) * 1.5; j.m.position.set(j.x + Math.sin(t * 0.1 + j.o) * 3, y, j.z); const p = 1 + Math.sin(t * 2.4 + j.o) * 0.12; j.m.scale.set(p, 2 - p, p); if (prey && now > DV.hurtT && Math.hypot(ME.x - j.m.position.x, ME.z - j.z) < 0.9 && ME.y + 0.5 > y - 1.8 && ME.y < y + 0.4) { DV.hurtT = now + 1800; bite(9, 'Au! Een kwal.'); } }
+  for (const s of DV.sharks) {
+    const a = -(t * 0.11 + s.o), hx = s.hx + Math.cos(a) * s.R, hz = s.hz + Math.sin(a) * s.R, hy = Math.min(-4, heightAt(hx, hz) * 0.55), l = Math.hypot(ME.x - s.x, ME.y + 0.4 - s.y, ME.z - s.z), home = Math.hypot(s.x - s.hx, s.z - s.hz); let gx = hx, gy = hy, gz = hz, v = 6;
+    if (prey && ME.y < -5 && home < 75 && now > s.biteT && l < (s.mode === 'hunt' ? 30 : 15)) { if (s.mode !== 'hunt') { s.mode = 'hunt'; UI.feed('HAAI! Zwem weg of ga omhoog!', 'k'); [82, 87, 82, 87, 98].forEach((f, i) => setTimeout(() => AUDIO.tone(f, 0.22, 'sawtooth', 0.16), i * 260)); } gx = ME.x; gy = ME.y + 0.4; gz = ME.z; v = 5.4; } else s.mode = 'swim';
+    const dx = gx - s.x, dy = gy - s.y, dz = gz - s.z, L = Math.hypot(dx, dy, dz) || 1, st = Math.min(L, v * dt); if (!(s.mode === 'hunt' && L < 1.2)) { s.x += dx / L * st; s.y = clamp(s.y + dy / L * st, heightAt(s.x, s.z) + 0.9, -1.6); s.z += dz / L * st; } if (L > 0.02) s.yaw = lerpA(s.yaw, Math.atan2(dx, dz), Math.min(1, dt * 4)); s.g.position.set(s.x, s.y, s.z); s.g.rotation.set(-Math.atan2(dy, Math.hypot(dx, dz) + 1.5) * 0.7, s.yaw + Math.sin(t * 5) * 0.06, 0); s.tl.rotation.y = Math.sin(t * (s.mode === 'hunt' ? 11 : 5)) * 0.5;
+    if (s.mode === 'hunt' && l < 2.3) { s.biteT = now + 5000; s.mode = 'swim'; FX.burst('blood', ME.x, ME.y + 0.5, ME.z, 0, 0, 0, 24); AUDIO.crash(ME.x, ME.y, ME.z, 0.6); bite(30, 'De haai heeft je gebeten!'); }
+  }
+}
+// called every frame after the camera has moved: blue haze below the surface, normal above it
+function diveLook() {
+  if (!DV.fog) return; const on = GAME.playing && camera.position.y < -0.2 && DV.under; if (on !== DV.look) { DV.look = on; if (on) { DV.old = [scene.fog, scene.background]; scene.fog = DV.fog; scene.background = DV.bg; } else if (DV.old) { scene.fog = DV.old[0]; scene.background = DV.old[1]; } sky.visible = !on; DV.ceil.visible = on; }
+  if (!on) return; const dp = smooth(0, 30, -camera.position.y), day = 0.25 + 0.75 * smooth(-0.1, 0.35, SUN_DIR.y); DV.fog.color.setRGB(lerp(0.035, 0.008, dp) * day, lerp(0.3, 0.085, dp) * day, lerp(0.42, 0.2, dp) * day); DV.bg.copy(DV.fog.color); DV.fog.density = lerp(0.02, 0.028, dp); DV.ceil.material.color.setRGB(0.4 * day, 0.85 * day, 0.95 * day);
+  const t = gameNow() / 1000, p = DV.ceil.geometry.attributes.position; DV.ceil.position.set(Math.round(camera.position.x / 12.5) * 12.5, -0.1, Math.round(camera.position.z / 12.5) * 12.5); for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * 0.11 + t * 1.1) * 0.12 + Math.sin(p.getZ(i) * 0.17 - t * 0.9) * 0.12); p.needsUpdate = true;
 }
 
 // ======================= CHARACTER & CAR MODELS =======================
@@ -6508,6 +6891,8 @@ Object.assign(CAR_TYPES, {
   snowboard: { L: 1.55, W: 0.45, r: 0.05, wb: 0.9, yb: 0.1, yr: 1.7, max: 14, acc: 12, grip: 9, bike: true, human: true, stand: true, sled: true, board: true, seat: 0.55, name: 'Snowboard', glide: 0.14, drag: 0.0002, boost: 3.1, carve: 36, vmax: 58 },
   // a snowmobile: climbs any slope, only fast on snow
   sneeuwscooter: { L: 2.7, W: 1.1, r: 0.2, wb: 1.7, yb: 0.6, yr: 1.4, max: 34, acc: 17, grip: 7, bike: true, snow: true, seat: 0.86, name: 'Sneeuwscooter' },
+  // mountain bike: for the trails in Wolvenbos (03za_forest.js). trail: can crash, can do flips
+  mtb: { L: 1.8, W: 0.62, r: 0.37, wb: 1.16, yb: 0.95, yr: 1.7, max: 12.5, acc: 6.5, grip: 9, bike: true, human: true, trail: true, seat: 0.98, wheelW: 0.075, name: 'Mountainbike' },
   // fighter jet (Base Militar): short take-off from the base road, very fast, never runs dry
   fighter: { L: 14, W: 2.4, r: 0.32, wb: 5.5, yb: 2.1, yr: 3.3, max: 150, acc: 32, vr: 36, grip: 8, air: 'plane', span: 12, fighter: true, infFuel: true, name: 'Straaljager' },
 });
@@ -6552,7 +6937,7 @@ function vehicleParts(T, type, carry) {
       const stem = new THREE.CylinderGeometry(0.025, 0.025, 0.85, 8); stem.rotateX(-0.12); trim.push(P(stem, 0x9a9da3, 0, 0.55, hw - 0.04));
       paint.push(B(0.5, 0.035, 0.035, 0xffffff, 0, 0.97, hw - 0.1)); for (const s of [-1, 1]) trim.push(B(0.08, 0.05, 0.05, 0x15161a, s * 0.26, 0.97, hw - 0.1));
     } else {
-      const big = type === 'bicycle', top = big ? 0.82 : 0.6;
+      const mtb = type === 'mtb', big = type === 'bicycle', top = big || mtb ? 0.82 : 0.6;
       const tube = (x0, y0, z0, x1, y1, z1, c, w = 0.04) => { const L = Math.hypot(x1 - x0, y1 - y0, z1 - z0), g = new THREE.CylinderGeometry(w, w, L, 6); g.lookAt && 0; const m = new THREE.Matrix4().lookAt(new THREE.Vector3(x1, y1, z1), new THREE.Vector3(x0, y0, z0), new THREE.Vector3(0, 1, 0)); g.rotateX(Math.PI / 2); g.applyMatrix4(m); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return vcol(g, c); };
       paint.push(tube(0, top, hw * 0.55, 0, top - 0.02, -hw * 0.3, 0xffffff));         // top tube
       paint.push(tube(0, top, hw * 0.55, 0, 0.32, -0.05, 0xffffff));                  // down tube
@@ -6561,6 +6946,7 @@ function vehicleParts(T, type, carry) {
       trim.push(tube(0, top + 0.18, hw * 0.55, 0, T.r, hw, 0x9a9da3, 0.03));         // fork
       trim.push(B(big ? 0.56 : 0.6, 0.035, 0.035, 0x15161a, 0, top + 0.2, hw * 0.55)); // handlebar
       trim.push(B(0.14, 0.06, 0.26, 0x15161a, 0, top + (big ? 0.16 : 0.08), -hw * 0.35)); // saddle
+      if (mtb) { for (const s of [-1, 1]) { trim.push(B(0.05, 0.42, 0.06, 0x2b2d33, s * 0.075, 0.62, hw - 0.1)); trim.push(B(0.12, 0.05, 0.05, 0x15161a, s * 0.36, top + 0.2, hw * 0.55)); trim.push(B(0.1, 0.03, 0.16, 0x2b2d33, s * 0.14, 0.32 + s * 0.12, -0.05)); } trim.push(B(0.74, 0.04, 0.04, 0x15161a, 0, top + 0.2, hw * 0.55)); trim.push(B(0.12, 0.02, 0.4, 0x15161a, 0, T.r * 2 + 0.07, -hw + 0.02)); trim.push(B(0.05, 0.3, 0.05, 0xffc531, 0, 0.6, -0.22)); }
       if (big) { trim.push(B(0.32, 0.18, 0.26, 0x8a6a4e, 0, top + 0.1, hw + 0.12)); lights.push(B(0.08, 0.06, 0.04, 0xffffff, 0, top + 0.05, hw + 0.27)); }
       lights.push(B(0.06, 0.04, 0.03, 0xff1208, 0, big ? 0.55 : 0.45, -hw - 0.1));
     }
@@ -7701,8 +8087,8 @@ function sortedPlayers() { return [NET.me, ...[...REMOTE.keys()].filter(k => REM
 function buildPresence() {
   const s = [r2(ME.x), r2(ME.y), r2(ME.z), r3(ME.yaw), ANIMS.indexOf(ME.anim), r2(CAM.pitch), ME.aim ? 1 : 0, ME.busted ? 1 : 0];
   const p = { v: 2, n: GAME.name, av: SETTINGS.avatar || null, jt: GAME.joinTime, ts: Math.round(gameNow()), s, c: ME.carId, cs: null, ct: ME.ct, hp: Math.round(ME.hp), dd: ME.dead ? 1 : 0, kb: ME.killedBy, sh: ME.shots, hk: ME.hits, mv: [...MY_MV.values()], kp: ME.kp,
-    wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), mm: GANG.on ? 1 : 0, mk: gangPresence(), ma: mafiaPresenceCrew(), rd: ridePresence(), ge: gearPresence(), ar: armyPresence(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
-  if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y), r2(c.z), r3(c.yaw), r3(c.pitch), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; if (c.T.tank && c.car.model.turret) p.cs.push(r3(c.car.model.turret.rotation.y)); }
+    wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), mm: GANG.on ? 1 : 0, mk: gangPresence(), ma: mafiaPresenceCrew(), rd: ridePresence(), xw: (MTB.helmet ? 1 : 0) | (DV.gear && !CARSIM ? 2 : 0), ge: gearPresence(), ar: armyPresence(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
+  if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y + flipY(c)), r2(c.z), r3(c.yaw + (c.T.trail && c.trick ? c.trick.spin : 0)), r3(wrapA(c.pitch + (c.flip || 0))), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; if (c.T.tank && c.car.model.turret) p.cs.push(r3(c.car.model.turret.rotation.y)); }
   if (GAME.isHost) p.now = Math.round(gameNow());
   if (JSON.stringify(p).length > 3600) { p.mv = p.mv.slice(-5); p.kp = p.kp.slice(-4); p.sh = p.sh.slice(-3); p.pu = p.pu.slice(0, 8); p.rs = p.rs.slice(-3); if (p.ar) p.ar = p.ar.slice(0, 6); }
   return p;
@@ -7817,7 +8203,7 @@ function stepCar(c, dt, thr, brk, st, hb) {
     if (T.sled) { const sn = isSnow(c.x, c.z); a -= Math.sign(vF) * Math.min(Math.abs(vF) / dt, sn ? T.glide || 0.35 : 7) + (T.drag || 0.0028) * vF * Math.abs(vF); if (brk && vF <= 0.5) a = 0; if (thr && !sn) a *= 0.5; }
     else if (!thr && !brk) a -= Math.sign(vF) * Math.min(Math.abs(vF) / dt, 1.4);
     if (hb) a -= Math.sign(vF) * Math.min(Math.abs(vF) / dt, 6);
-    a -= 0.0016 * vF * Math.abs(vF);
+    a -= (T.trail ? 0.0062 : 0.0016) * vF * Math.abs(vF);
     a -= 9.8 * Math.sin(c.pitch) * 0.85 * (T.boost && vF > 0 && c.pitch < 0 && isSnow(c.x, c.z) ? T.boost : 1); // skis and snowboards fly downhill
     if (T.vmax && vF + a * dt > T.vmax) a = (T.vmax - vF) / dt; // hard top speed (secret supercar)
     vF += a * dt;
@@ -7836,12 +8222,12 @@ function stepCar(c, dt, thr, brk, st, hb) {
     c.vy -= (T.boost ? (c.jumped ? 12 : 26) : T.human ? 15 : 22) * dt; // skis/snowboard: floaty after a jump or a ramp, quick back on the snow after a bump
     c.y += c.vy * dt;
     c.pitch += (-0.05 - c.pitch) * dt * 0.8;
-    if (c.y <= _tl.gy) { if (c.vy < -7 && c === CARSIM) { AUDIO.crash(c.x, c.y, c.z, -c.vy / 14); CAM.shake = Math.min(0.5, -c.vy * 0.03); } c.y = _tl.gy; c.vy = 0; c.vyPrev = 0; c.air = false; }
+    if (c.y <= _tl.gy) { c.landV = -c.vy + vF * Math.sin(_tl.pitch); if (c.vy < -7 && c === CARSIM) { AUDIO.crash(c.x, c.y, c.z, -c.vy / 14); CAM.shake = Math.min(0.5, -c.vy * 0.03); } c.y = _tl.gy; c.vy = 0; c.vyPrev = 0; c.air = false; }
   } else {
     const ballistic = c.y + c.vyPrev * dt - 11 * dt * dt;
-    if (sp > (T.human ? 2.5 : 9) && _tl.gy < ballistic - (T.boost ? 0.3 : 0.04)) { // skis hug the snow over small bumps; only big drops make you fly
-      c.air = true; c.vy = c.vyPrev; c.y = ballistic; if (T.boost) { c.jumped = true; c.vy += 5; } } // off a ramp: extra pop, so there is time for a trick
-    else { c.vyPrev = clamp((_tl.gy - c.y) / dt, -30, 30); c.y = _tl.gy; }
+    if (sp > (T.human ? 2.5 : 9) && _tl.gy < ballistic - (T.boost ? 0.3 : T.trail ? 0.2 : 0.04)) { // skis hug the snow over small bumps; only big drops make you fly
+      c.air = true; c.vy = c.vyPrev; c.y = ballistic; if (T.boost) { c.jumped = true; c.vy += 5; } else if (T.trail && rampNear(c.x, c.z)) { c.jumped = true; c.vy += 4.6; } } // off a ramp: extra pop, so there is time for a trick
+    else { c.vyPrev = clamp((_tl.gy - c.y) / dt, -30, T.trail ? sp * 0.42 : 30); c.y = _tl.gy; } // a mountain bike rolls up a small step instead of being shot into the air
     c.pitch += (_tl.pitch - c.pitch) * Math.min(1, dt * 14); c.roll += (_tl.roll - c.roll) * Math.min(1, dt * 14);
   }
   const lat = vF * c.yawRate;
@@ -7903,14 +8289,15 @@ function updateCar(dt) {
   if (!useFuel(c, dt, thr)) thr = 0;
   c.thr = thr;
   const subs = Math.max(1, Math.ceil(dt / 0.0167), T.boost ? Math.ceil(Math.abs(c.vF) * dt / 0.45) : 1), h = dt / subs;
+  const v0 = Math.hypot(c.vx, c.vz);
   for (let i = 0; i < subs; i++) stepCar(c, h, thr, brk, st, hb);
   const g = groundAt(c.x, c.z);
   if (g < -1.4 && c.y < 0.3) { if (c.waterT === 0) { AUDIO.splash(c.x, 0, c.z); FX.burst('splash', c.x, 0.2, c.z, 0, 1, 0, 30); } c.waterT += dt; if (c.waterT > 1.6) { exitCar(true); ME.y = -1.1; return; } }
   else c.waterT = 0;
   const car = c.car;
   Object.assign(car.st, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, speed: c.vF });
-  if (T.human && trickTick(c, dt, st)) return; // fell off
-  car.model.pose(c.x, c.y, c.z, c.yaw + (c.trick ? c.trick.spin : 0), c.pitch, c.roll); car.model.roll(T.bike ? bikeLean(c, dt) : c.bodyRoll, T.bike ? 0 : c.bodyPitch); car.model.spin(c.vF * dt, c.steer * 0.55);
+  if (T.trail ? mtbTick(c, dt, st, v0) : T.human && trickTick(c, dt, st)) return; // fell off
+  car.model.pose(c.x, c.y + flipY(c), c.z, c.yaw + (c.trick ? c.trick.spin : 0), c.pitch + (c.flip || 0), c.roll); car.model.roll(T.bike ? bikeLean(c, dt) : c.bodyRoll, T.bike ? 0 : c.bodyPitch); car.model.spin(c.vF * dt, c.steer * 0.55);
   ME.x = c.x; ME.y = c.y; ME.z = c.z; ME.yaw = c.yaw; ME.anim = 'drive'; ME.speed = 0;
   const sp = Math.abs(c.vF);
   if (Math.abs(c.vS || 0) > 3.5 && !c.air && sp > 5) FX.burst('smoke', c.x - Math.sin(c.yaw) * T.wb / 2, c.y + 0.2, c.z - Math.cos(c.yaw) * T.wb / 2, 0, 0, 0, 1);
@@ -7974,7 +8361,7 @@ function updateOnFoot(dt) {
   ME.aim = INPUT.rmb && canShoot();
   const sprint = (k.ShiftLeft || k.ShiftRight) && !ME.aim;
   const ice = onIce(ME.x, ME.z), skating = ice && ME.skates; // on the ice rink you glide; with skates you really skate
-  const spd = (skating ? (sprint ? 10.5 : 7.2) : ME.swim ? (sprint ? 3.6 : 2.4) : ME.aim ? 2.6 : ice ? (sprint ? 4.5 : 3.0) : sprint ? 7.8 : 4.3) * tiredFactor();
+  const spd = (skating ? (sprint ? 10.5 : 7.2) : ME.swim ? diveSpeed(sprint) : ME.aim ? 2.6 : ice ? (sprint ? 4.5 : 3.0) : sprint ? 7.8 : 4.3) * tiredFactor();
   const acc = ME.onGround ? (skating ? (ml > 0 ? 2.6 : 0.28) : ice ? (ml > 0 ? 1.1 : 0.3) : (ml > 0 ? 13 : 16)) : 2.2;
   ME.vx += (mx * spd - ME.vx) * Math.min(1, acc * dt); ME.vz += (mz * spd - ME.vz) * Math.min(1, acc * dt);
   if (ME.aim || now - ME.lastShotT < 700) ME.yaw = lerpA(ME.yaw, cy, Math.min(1, dt * 22));
@@ -7983,7 +8370,7 @@ function updateOnFoot(dt) {
   ME.jumpHeld = !!k.Space;
   if (!ME.swim) ME.vy -= 22 * dt;
   const p = { x: ME.x + ME.vx * dt, z: ME.z + ME.vz * dt };
-  const n = pushCircle(p, 0.38, ME.y, ME.y + 1.8);
+  const n = pushCircle(p, 0.38, ME.y, ME.y + (DV.under ? 0.9 : 1.8));
   if (n.hit) { const vn = ME.vx * n.x + ME.vz * n.z; if (vn < 0) { ME.vx -= n.x * vn; ME.vz -= n.z * vn; } }
   for (const c of CARS) {
     if (c.mine || !c.model.group.visible) continue; const st = c.st, dx = st.x - p.x, dz = st.z - p.z;
@@ -7998,12 +8385,13 @@ function updateOnFoot(dt) {
   for (const pd of PEDS) { if (!pd.hum || !pd.hum.root.visible || pd.st.dead) continue; const dx = p.x - pd.st.x, dz = p.z - pd.st.z; if (Math.abs(dx) > 1 || Math.abs(dz) > 1) continue; const d = Math.hypot(dx, dz); if (d < 0.7 && d > 1e-4 && Math.abs(pd.st.y - ME.y) < 1.5) { p.x = pd.st.x + dx / d * 0.7; p.z = pd.st.z + dz / d * 0.7; } }
   for (const cop of POL.cops) { if (cop.state !== 'out' || cop.dead) continue; const dx = p.x - cop.x, dz = p.z - cop.z, d = Math.hypot(dx, dz); if (d < 0.72 && d > 1e-4) { p.x = cop.x + dx / d * 0.72; p.z = cop.z + dz / d * 0.72; } }
   p.x = clamp(p.x, -HALF + 30, HALF - 30); p.z = clamp(p.z, -HALF + 30, HALF - 30);
-  const gN = surfaceAt(p.x, p.z, ME.y + 0.5);
+  const gN = DV.under ? diveFloor(p.x, p.z) : surfaceAt(p.x, p.z, ME.y + 0.5);
   if (ME.onGround && !ME.swim && gN - ME.y > 1.15 && !(sdCity(p.x, p.z) > 12 && Math.abs(gN - heightAt(p.x, p.z)) < 0.05 && gN - ME.y < 3)) { p.x = ME.x; p.z = ME.z; ME.vx *= 0.2; ME.vz *= 0.2; }
   ME.x = p.x; ME.z = p.z;
-  const g = surfaceAt(ME.x, ME.z, ME.y + 0.5);
+  const g = DV.under ? diveFloor(ME.x, ME.z) : surfaceAt(ME.x, ME.z, ME.y + 0.5);
   const wasSwim = ME.swim;
-  if (g < -1.25) {
+  if (g < -1.25 && diveStep(dt, g, f, frozen)) ME.swim = true;
+  else if (g < -1.25) {
     const ty = -1.12;
     if (!wasSwim) { ME.swim = true; if (ME.y > ty + 0.4) { AUDIO.splash(ME.x, 0, ME.z); FX.burst('splash', ME.x, 0.1, ME.z, 0, 1, 0, 18); } }
     ME.vy = Math.min(ME.vy - 22 * dt, ME.vy);
@@ -8026,7 +8414,7 @@ function updateOnFoot(dt) {
     const c = nearestCar(), rc = RIDE.cand;
     if (rc && (!c || rc.d < boxDist(ME.x, ME.z, c.st, c.model.T))) enterRide(rc); else if (c) enterCar(c);
   }
-  if (!frozen && !(casinoInput() || seatInput() || stadInput() || jobInput() || airportInput() || skiInput() || doorInput() || iceRaceInput() || marketInput() || mafiaInput())) { storeInput(); homeInput(); hotelInput(); pubInput(); }
+  if (!frozen && !(casinoInput() || seatInput() || stadInput() || jobInput() || airportInput() || diveInput() || skiInput() || woodInput() || doorInput() || iceRaceInput() || marketInput() || mafiaInput())) { storeInput(); homeInput(); hotelInput(); pubInput(); }
   if (INPUT.pressed.KeyK && !frozen && now - GAME.unstuckT > 8000) { GAME.unstuckT = now; unstick(); }
 }
 function unstick() {
@@ -8215,7 +8603,7 @@ function updateCamera(dt) {
   if (allow < CAM.cur) CAM.cur = allow; else CAM.cur += (allow - CAM.cur) * Math.min(1, dt * 3.5);
   let x = px - dx * CAM.cur, y = py - dy * CAM.cur, z = pz - dz * CAM.cur;
   const gy = groundAt(x, z); if (y < gy + 0.35) y = gy + 0.35;
-  if (y < 0.35 && gy < 0.35) y = 0.35;
+  if (DV.under) y = Math.min(y, -0.45); else if (y < 0.35 && gy < 0.35) y = 0.35;
   if (CAM.shake > 0.001) { x += (Math.random() - 0.5) * CAM.shake; y += (Math.random() - 0.5) * CAM.shake; z += (Math.random() - 0.5) * CAM.shake; CAM.shake *= Math.exp(-7 * dt); }
   camera.position.set(x, y, z);
   camera.rotation.set(CAM.pitch, CAM.yaw + Math.PI, 0);
@@ -9731,6 +10119,8 @@ const QUEST_POOL = [
   { id: 'sled', make() { return PISTE.top ? { title: 'Slee van Monte Blanco af', desc: 'Kies een piste en ga van de start tot de FINISH (Sl op de kaart).', reward: 300, target: PISTE.top, on: t => t === 'sled' } : null; } },
   { id: 'snowboard', make() { return PISTE.top ? { title: 'Snowboard van Monte Blanco af', desc: 'Pak een snowboard op de top (Sl op de kaart) en ga naar de FINISH.', reward: 320, target: PISTE.top, on: t => t === 'snowboard' } : null; } },
   { id: 'offpiste', make() { return PISTE.top ? { title: 'Ga 150 meter off-piste', desc: 'Doe je ski\'s, snowboard of slee op je rug (B), loop naar boven en glij naast de piste omlaag.', reward: 340, target: PISTE.top, on: (t, d) => t === 'offpiste' && d >= 150 } : null; } },
+  { id: 'mtb', make() { return { title: 'Haal de finish met een mountainbike', desc: 'In Wolvenbos (Mb op de kaart). Pas op voor bomen, beren en het ravijn!', reward: 360, target: MTB.camp, on: t => t === 'mtb' }; } },
+  { id: 'duik', make() { return { title: 'Vind een schatkist onder water', desc: 'Huur duikspullen bij Koraalbaai (Du op de kaart) en zoek het scheepswrak.', reward: 380, target: DV.desk, on: t => t === 'schat' }; } },
   { id: 'ski', make() { return PISTE.top ? { title: 'Ski van Monte Blanco af', desc: 'Pak ski\'s op de top (Sl op de kaart) en ga van de start naar de FINISH.', reward: 320, target: PISTE.top, on: t => t === 'ski' } : null; } },
   { id: 'job', make() { return YARD.desk ? { title: 'Maak een baantje helemaal af', desc: 'Kies er een op het Werkplein (Wp op de kaart) of met je telefoon (P).', reward: 350, target: YARD.desk, on: t => t === 'job' } : null; } },
   { id: 'ticket', when: () => { const h = gameHour(); return h >= 12 && h < 16 && !stTicketOk(); }, make() { return ST.booth ? { title: 'Koop een kaartje voor het voetbal', desc: 'Bij het stadion, van 13:00 tot 17:00 (St op de kaart).', reward: 120, target: ST.booth, on: t => t === 'ticket' } : null; } },
@@ -9980,6 +10370,7 @@ function taxiDests() {
   if (PLACES.yard) out.push({ n: 'Het Werkplein (baantjes)', x: PLACES.yard.x, z: PLACES.yard.z });
   if (PLACES.stadium) out.push({ n: 'Het voetbalstadion', x: PLACES.stadium.x, z: PLACES.stadium.z });
   if (PISTE.top) out.push({ n: 'Sneeuwdorp (gondel en pistes)', x: SKV.x + 12, z: SKV.z + 10 }, { n: 'De top van Monte Blanco', x: PISTE.top.x, z: PISTE.top.z });
+  out.push({ n: 'Wolvenbos (mountainbiken)', x: MTB.camp.x, z: MTB.camp.z }, { n: 'Koraalbaai (duiken)', x: DV.desk.x + 4, z: DV.desk.z });
   out.push({ n: 'Pueblo Seco (woestijn)', x: GHOST.x0 + 20, z: -1745 });
   if (STORES.garage) out.push({ n: 'Garage Rápido', x: STORES.garage.door.x + 3, z: STORES.garage.door.z });
   out.push({ n: 'Vliegveld', x: 12, z: -155 });
@@ -11293,7 +11684,7 @@ const UI = {
       if (h < 0) col = mix(cShal, cDeep, smooth(0, 22, -h));
       else {
         if (h < 3.3 && inland(x, z) < 60) col = cSand;
-        else { col = mix(cLow, cHigh, smooth(6, 70, h)); col = mix(col, cRock, smooth(100, 170, h)); col = mix(col, [247, 250, 255], snowAt(x, z)); const dd = z < -900 && x > 400 ? desertD(x, z) : 0; if (dd > 0) col = mix(col, h > 30 ? [170, 92, 58] : [226, 164, 106], smooth(0, 60, dd)); }
+        else { col = mix(cLow, cHigh, smooth(6, 70, h)); { const w = woodR(x, z); if (w < 620) col = mix(col, [58, 88, 46], smooth(620, 480, w) * 0.85); } col = mix(col, cRock, smooth(100, 170, h)); col = mix(col, [247, 250, 255], snowAt(x, z)); const dd = z < -900 && x > 400 ? desertD(x, z) : 0; if (dd > 0) col = mix(col, h > 30 ? [170, 92, 58] : [226, 164, 106], smooth(0, 60, dd)); }
         const sh = clamp(1 + (heightAt(x - 5, z - 5) - heightAt(x + 5, z + 5)) * 0.022, 0.72, 1.2);
         col = [col[0] * sh, col[1] * sh, col[2] * sh];
       }
@@ -11309,6 +11700,7 @@ const UI = {
       for (const [cw, cc] of [[w + 2.2, '#5b5a57'], [w, '#f6f3ec']]) { g.strokeStyle = cc; g.lineWidth = cw; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p.x), Z(p.z)) : g.moveTo(X(p.x), Z(p.z))); g.stroke(); }
     };
     for (const r of ROADS) strokeRoad(r.pts, r.half * 2 * k * 1.25);
+    for (const R of MTB.trails) { g.strokeStyle = '#' + R.col.toString(16).padStart(6, '0'); g.lineWidth = 2.6; g.beginPath(); R.pts.forEach((p, i) => i ? g.lineTo(X(p.x), Z(p.z)) : g.moveTo(X(p.x), Z(p.z))); g.stroke(); }
     for (const R of PISTES) { g.strokeStyle = '#' + R.col.toString(16).padStart(6, '0'); g.lineWidth = R.half * 1.3 * k; g.beginPath(); R.pts.forEach((p, i) => i ? g.lineTo(X(p.x), Z(p.z)) : g.moveTo(X(p.x), Z(p.z))); g.stroke(); }
     if (SKI.gon) { g.save(); g.setLineDash([4, 3]); g.strokeStyle = '#7a4fd0'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(SKI.gon.A.x), Z(SKI.gon.A.z)); g.lineTo(X(SKI.gon.T.x), Z(SKI.gon.T.z)); g.stroke(); g.restore(); }
     g.fillStyle = '#8a5a34'; for (const h of SKI.huts) g.fillRect(X(h.x - 7), Z(h.z - 7), 14 * k, 14 * k); g.fillStyle = '#6b4226'; for (const u of [1142, 1172, 1202, 1232]) g.fillRect(X(u - 7), Z(-1767), 14 * k, 10 * k);
@@ -11333,6 +11725,7 @@ const UI = {
     if (YARD.desk) out.push({ x: YARD.desk.x, z: YARD.desk.z, kind: 'tag', a: { t: 'Wp', c: '#1d5fa8' } });
     if (ST.gate) out.push({ x: STAD.cx, z: STAD.cz, kind: 'tag', a: { t: 'St', c: '#ff7a1f' } });
     if (PISTE.top) { out.push({ x: PISTE.top.x, z: PISTE.top.z, kind: 'tag', a: { t: 'Sl', c: '#3aa0d8' } }, { x: SKV.x, z: SKV.z, kind: 'tag', a: { t: 'Dp', c: '#1b6f9a' } }); for (const h of SKI.huts) if (h.onHill) out.push({ x: h.x, z: h.z, kind: 'tag', a: { t: 'Hu', c: '#8a5a34' } }); }
+    out.push({ x: MTB.camp.x, z: MTB.camp.z, kind: 'tag', a: { t: 'Mb', c: '#3f7a2c' } }, { x: DV.desk.x, z: DV.desk.z, kind: 'tag', a: { t: 'Du', c: '#0b8fa8' } });
     out.push({ x: (GHOST.x0 + GHOST.x1) / 2, z: -1745, kind: 'tag', a: { t: 'We', c: '#b5562e' } });
     const jb = jobBlip(); if (jb) out.push(jb);
     if (SCHOOL.door) out.push({ x: SCHOOL.door.x, z: SCHOOL.door.z, kind: 'tag', a: { t: 'Sc', c: '#2f6fd0' } });
@@ -11439,7 +11832,7 @@ const UI = {
   toggleLegend() { this.legendOn = !this.legendOn; try { localStorage.setItem('lbt_legend', this.legendOn ? '1' : '0'); } catch (e) { } },
   keyHints() {
     const el = $('keyhints'); if (!el) return;
-    let mode = CARSIM && CARSIM.T.sled && this.keysOn ? (CARSIM.T.ski ? 'ski' : CARSIM.T.board ? 'board' : 'sled') : !this.keysOn ? 'off' : ME.dead || ME.busted ? 'dead' : !CARSIM ? (ME.sit ? 'sit' : ME.swim ? 'swim' : 'foot') : CARSIM.T.air === 'heli' ? 'heli' : CARSIM.T.fighter ? 'fighter' : CARSIM.T.air ? 'plane' : CARSIM.T.boat ? 'boat' : CARSIM.T.tank ? 'tank' : CARSIM.T.human ? 'human' : CARSIM.T.bike ? 'bike' : 'car';
+    let mode = CARSIM && CARSIM.T.sled && this.keysOn ? (CARSIM.T.ski ? 'ski' : CARSIM.T.board ? 'board' : 'sled') : !this.keysOn ? 'off' : ME.dead || ME.busted ? 'dead' : !CARSIM ? (ME.sit ? 'sit' : ME.swim ? 'swim' : 'foot') : CARSIM.T.air === 'heli' ? 'heli' : CARSIM.T.fighter ? 'fighter' : CARSIM.T.air ? 'plane' : CARSIM.T.boat ? 'boat' : CARSIM.T.tank ? 'tank' : CARSIM.T.trail ? 'mtb' : CARSIM.T.human ? 'human' : CARSIM.T.bike ? 'bike' : 'car';
     if (mode === 'foot' && ME.skates && onIce(ME.x, ME.z)) mode = 'skate';
     if (mode === 'foot' && ME.holster) mode = 'footH';
     if (mode === this.keyMode) return; this.keyMode = mode;
@@ -11452,12 +11845,13 @@ const UI = {
       footH: null,
       skate: ['Schaatsen', [['W A S D', 'Schaatsen'], ['Shift', 'Harder'], ['E', 'Schaatsrace'], ...common]],
       sit: ['Zitten', [['E', 'Opstaan'], ...common]],
-      swim: ['Zwemmen', [['W A S D', 'Zwemmen'], ['Shift', 'Sneller'], ...common]],
+      swim: ['Zwemmen / duiken', [['W A S D', 'Zwemmen'], ['Shift', 'Sneller'], ['C', 'Duiken / omlaag'], ['Spatie', 'Omhoog'], ['Muis', 'Richting (onder water)'], ['E', 'Oppakken'], ...common]],
       dead: ['Even wachten', [['Esc', 'Menu']]],
       car: ['Auto', [['W / ↑', 'Gas'], ['S / ↓', 'Rem / achteruit'], ['A D / ← →', 'Sturen'], ['Spatie', 'Handrem'], ['H', 'Toeter'], ['F', 'Uitstappen'], ['E', 'Tanken / garage'], ['K', 'Vast? Terug op de weg'], ...common]],
       tank: ['Tank', [['W / ↑', 'Gas'], ['S / ↓', 'Rem / achteruit'], ['A D', 'Sturen'], ['Muis', 'Koepel richten'], ['Linkermuis', 'Kanon (1,7 s)'], ['Rechtermuis', 'Inzoomen'], ['F', 'Uitstappen'], ...common]],
       bike: ['Motor', [['W / ↑', 'Gas'], ['S / ↓', 'Rem'], ['A D', 'Sturen'], ['Spatie', 'Handrem'], ['H', 'Toeter'], ['F', 'Afstappen'], ['K', 'Vast? Terug op de weg'], ...common]],
       human: ['Skate / fiets', [['W', 'Trappen / duwen'], ['S', 'Remmen'], ['A D', 'Sturen'], ['Spatie', 'Springen'], ['A D (lucht)', 'Draaien (truc)'], ['F', 'Afstappen'], ...common]],
+      mtb: ['Mountainbike', [['W', 'Trappen'], ['S', 'Remmen'], ['A D', 'Sturen'], ['Spatie', 'Springen'], ['S (lucht)', 'Achterwaartse salto'], ['A D (lucht)', 'Draaien (truc)'], ['E', 'Shuttlebus (beneden)'], ['F', 'Afstappen'], ...common]],
       ski: ['Skiën', [['W', 'Afzetten'], ['S', 'Remmen'], ['A D', 'Sturen'], ['Spatie', 'Springen'], ['A D (lucht)', 'Draaien (truc)'], ['E', 'Skilift (beneden)'], ['B', 'Op je rug doen'], ['F', 'Ski\'s uitdoen'], ...common]],
       board: ['Snowboarden', [['W', 'Afzetten'], ['S', 'Remmen'], ['A D', 'Sturen'], ['Spatie', 'Springen'], ['A D (lucht)', 'Draaien (truc)'], ['E', 'Skilift (beneden)'], ['B', 'Op je rug doen'], ['F', 'Afstappen'], ...common]],
       sled: ['Slee', [['W', 'Afzetten'], ['S', 'Remmen'], ['A D', 'Sturen'], ['Spatie', 'Springen'], ['A D (lucht)', 'Draaien (truc)'], ['E', 'Skilift (beneden)'], ['B', 'Op je rug doen'], ['F', 'Afstappen'], ...common]],
@@ -11476,7 +11870,7 @@ const UI = {
     ['shop', null, 'Winkel overvallen'], ['shopx', null, 'Net overvallen'], ['hotel', null, 'Hotel (overvallen)'], ['search', null, 'Politie zoekt hier'],
     ['buy', { sell: 'super' }, 'Supermarkt'], ['buy', { sell: 'food' }, 'Eten'], ['buy', { sell: 'drink' }, 'Drinken'], ['buy', { sell: 'cafe' }, 'Café'],
     ['buy', { sell: 'pub' }, 'Kroeg'], ['buy', { sell: 'market' }, 'Markt'], ['buy', { sell: 'fireworks' }, 'Vuurwerk'], ['tag', { t: 'Km', c: '#c0392b' }, 'Kerstmarkt'],
-    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
+    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
     ['sgarage', null, 'Garage'], ['gas', null, 'Tankstation'], ['sair', null, 'Vliegveld'], ['race', null, 'F1-race'], ['brace', null, 'Bootrace'],
   ],
   MINI_LEGEND: ['Thuis', 'Opdracht', 'Jouw auto', 'Politieauto', 'Winkel overvallen', 'Supermarkt', 'Eten', 'Drinken', 'Garage', 'Tankstation', 'Kerstmarkt', 'Markt'],
@@ -11544,7 +11938,9 @@ const UI = {
     else if (gearPrompt()) pr = gearPrompt();
     else if (stadPrompt()) pr = stadPrompt();
     else if (airportPrompt()) pr = airportPrompt();
+    else if (divePrompt()) pr = divePrompt();
     else if (skiPrompt()) pr = skiPrompt();
+    else if (woodPrompt()) pr = woodPrompt();
     else if (doorPrompt()) pr = doorPrompt();
     else if (iceRacePrompt()) pr = iceRacePrompt();
     else if (marketPrompt()) pr = marketPrompt();
@@ -11634,7 +12030,7 @@ async function boot() {
   await step(28, 'Wegen aanleggen…'); buildRoadNetwork(); carveRoads(); indexRoads(); planGasStations(); planSnow();
   await step(36, 'Texturen schilderen…'); buildTextures();
   await step(46, 'Zee en lucht…'); buildEnvironment(); buildTerrain(); buildWater(); buildRoadMeshes();
-  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildEast(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildDesert(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
+  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildEast(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildDesert(); buildForest(); buildDive(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
   await step(70, 'Palmbomen planten…'); buildVegetation(); collectSpawns();
   for (const sp of ESC_SPAWNS) if (inCityRect(sp.x, sp.z, 80)) RESPAWNS.push(sp); if (RESPAWNS.length < 2) RESPAWNS.push(...ESC_SPAWNS);
   await step(80, 'Inwoners en verkeer…'); buildPeds(); buildCars(); FX.init();
@@ -11652,7 +12048,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
+  window.__TH = { MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
@@ -11816,7 +12212,7 @@ function tick(draw) {
     if (GAME.playing) gameUpdate(dt);
     else { const tMs = gameNow(); updateCamera(dt); updatePeds(dt, tMs, camera.position); updateShops(dt, tMs, null); updateStoreKeepers(dt); buildObstacles(); updateWorldCars(dt, tMs, camera.position, OBST); updateSun(camera.position.x, 0, camera.position.z); flashSirens(performance.now() / 1000); }
     updateDayNight();
-    worldAnim(dt, gameNow());
+    worldAnim(dt, gameNow()); diveLook();
     FX.update(dt);
     if (draw) render();
   } catch (err) { console.error(err); }
@@ -11830,12 +12226,12 @@ function gameUpdate(dt) {
   if (CARSIM) updateCar(dt); else if (ME.ride) updateRide(dt); else updateOnFoot(dt);
   updateTank(dt); updateJet(dt);
   if (CARSIM) fuelTick(dt);
-  updatePhone(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateDesert(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
+  updatePhone(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateDesert(dt); updateForest(dt); updateDive(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
   indoorLight(HOTEL.inside || PUB.inside || CAS.inside || homeInside(ME.x, ME.z), ME.x, ME.y, ME.z);
   updateRace(dt);
   updateWeapon(dt);
   updateRob(dt);
-  if (CARSIM && CARSIM.T.bike) { const c = CARSIM; poseRider(PLAYER, c.x, c.y, c.z, c.yaw + (c.trick ? c.trick.spin : 0), c.pitch, (c.lean || 0) + (T_BIKE_ROLL(c)), c.T); PLAYER.update(dt, { speed: 0, anim: c.T.stand ? 'idle' : 'drive' }); if (c.T.ski || c.T.board) skiPose(PLAYER, c.vF, c.T); }
+  if (CARSIM && CARSIM.T.bike) { const c = CARSIM; poseRider(PLAYER, c.x, c.y + flipY(c), c.z, c.yaw + (c.trick ? c.trick.spin : 0), c.pitch + (c.flip || 0), (c.lean || 0) + (T_BIKE_ROLL(c)), c.T); PLAYER.update(dt, { speed: 0, anim: c.T.stand ? 'idle' : 'drive' }); if (c.T.ski || c.T.board) skiPose(PLAYER, c.vF, c.T); }
   else if (PLAYER.root.visible) {
     PLAYER.root.position.set(ME.x, ME.y, ME.z); PLAYER.root.rotation.set(0, ME.yaw, 0);
     const aimPose = ME.aim || (gameNow() - ME.lastShotT < 700 && canShoot());

@@ -8244,8 +8244,8 @@ function snowTrick(c, t, dt, st) {
     const h = c.y - groundAt(c.x, c.z), fall = t.h == null || t.air <= dt ? 0 : (t.h - h) / dt, soon = fall > 0 && h < fall * 0.28, // fall = how fast the snow comes closer (the slope drops away under you)
       unit = soon ? Math.PI : TAU, goal = Math.round(t.spin / unit) * unit;
     t.h = h;
-    if (st && !soon) { t.spin += st * dt * 11; t.dir = Math.sign(st); }
-    else { const to = soon || !t.dir ? goal : (t.dir > 0 ? Math.ceil(t.spin / TAU - 0.35) : Math.floor(t.spin / TAU + 0.35)) * TAU; t.spin += clamp(to - t.spin, -dt * 11, dt * 11); }
+    if (st && !soon) { t.spin += st * dt * 6.5; t.dir = Math.sign(st); }
+    else { const to = soon || !t.dir ? goal : (t.dir > 0 ? Math.ceil(t.spin / TAU - 0.35) : Math.floor(t.spin / TAU + 0.35)) * TAU; const r = dt * (soon ? 11 : 6.5); t.spin += clamp(to - t.spin, -r, r); } // calm turning; only lining up for the landing is quick
     return;
   }
   c.jumped = false;

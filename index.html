@@ -7833,13 +7833,14 @@ function stepCar(c, dt, thr, brk, st, hb) {
   collideCar(c, c.x + c.vx * dt, c.z + c.vz * dt);
   terrainTilt(c.x, c.z, c.yaw, T, _tl);
   if (c.air) {
-    c.vy -= (T.boost && !c.jumped ? 26 : T.human ? 15 : 22) * dt; c.y += c.vy * dt;
+    c.vy -= (T.boost ? (c.jumped ? 12 : 26) : T.human ? 15 : 22) * dt; // skis/snowboard: floaty after a jump or a ramp, quick back on the snow after a bump
+    c.y += c.vy * dt;
     c.pitch += (-0.05 - c.pitch) * dt * 0.8;
     if (c.y <= _tl.gy) { if (c.vy < -7 && c === CARSIM) { AUDIO.crash(c.x, c.y, c.z, -c.vy / 14); CAM.shake = Math.min(0.5, -c.vy * 0.03); } c.y = _tl.gy; c.vy = 0; c.vyPrev = 0; c.air = false; }
   } else {
     const ballistic = c.y + c.vyPrev * dt - 11 * dt * dt;
-    if (sp > (T.human ? 2.5 : 9) && _tl.gy < ballistic - (T.boost ? 1.0 : 0.04)) { // skis hug the snow over small bumps; only big drops make you fly
-      c.air = true; c.vy = c.vyPrev; c.y = ballistic; }
+    if (sp > (T.human ? 2.5 : 9) && _tl.gy < ballistic - (T.boost ? 0.3 : 0.04)) { // skis hug the snow over small bumps; only big drops make you fly
+      c.air = true; c.vy = c.vyPrev; c.y = ballistic; if (T.boost) { c.jumped = true; c.vy += 5; } } // off a ramp: extra pop, so there is time for a trick
     else { c.vyPrev = clamp((_tl.gy - c.y) / dt, -30, 30); c.y = _tl.gy; }
     c.pitch += (_tl.pitch - c.pitch) * Math.min(1, dt * 14); c.roll += (_tl.roll - c.roll) * Math.min(1, dt * 14);
   }
@@ -7894,7 +7895,7 @@ function updateCar(dt) {
   const c = CARSIM, T = c.T, k = INPUT.k;
   let thr = (k.KeyW || k.ArrowUp) ? 1 : 0, brk = (k.KeyS || k.ArrowDown) ? 1 : 0, st = ((k.KeyA || k.ArrowLeft) ? 1 : 0) - ((k.KeyD || k.ArrowRight) ? 1 : 0), hb = !!k.Space;
   // skateboard, step, BMX, bike: Space jumps (ollie / bunny hop) instead of the handbrake
-  if (T.human) { hb = false; if (INPUT.pressed.Space && !c.air && !blocked()) { c.air = true; c.jumped = true; c.vy = 5.8; c.y += 0.05; AUDIO.tone(180, 0.06, 'square', 0.04); } }
+  if (T.human) { hb = false; if (INPUT.pressed.Space && !c.air && !blocked()) { c.air = true; c.jumped = true; c.vy = T.boost ? clamp((c.vyPrev || 0) + 5.5, 7, 13) : 5.8; c.y += 0.05; AUDIO.tone(180, 0.06, 'square', 0.04); } }
   if (blocked()) { thr = brk = 0; st = 0; hb = true; }
   storeInput();
   if (c.exitPending) { thr = 0; brk = 0; hb = true; if (Math.abs(c.vF) < 3) { exitCar(); return; } }
@@ -8234,12 +8235,34 @@ function updateSun(fx, fy, fz) {
   sunLight.target.updateMatrixWorld();
 }
 
+// ---------- tricks on skis and snowboard: easy to land ----------
+// Spinning is fast, also off a ramp without Space. Let go of A/D and you finish the turn by yourself; just before the ground
+// you are helped to point forwards or backwards. Landing really sideways only costs speed, you never fall off.
+function snowTrick(c, t, dt, st) {
+  if (c.air) {
+    t.air += dt; if (!c.jumped && t.air < 0.15) return;
+    const h = c.y - groundAt(c.x, c.z), fall = t.h == null || t.air <= dt ? 0 : (t.h - h) / dt, soon = fall > 0 && h < fall * 0.28, // fall = how fast the snow comes closer (the slope drops away under you)
+      unit = soon ? Math.PI : TAU, goal = Math.round(t.spin / unit) * unit;
+    t.h = h;
+    if (st && !soon) { t.spin += st * dt * 11; t.dir = Math.sign(st); }
+    else { const to = soon || !t.dir ? goal : (t.dir > 0 ? Math.ceil(t.spin / TAU - 0.35) : Math.floor(t.spin / TAU + 0.35)) * TAU; t.spin += clamp(to - t.spin, -dt * 11, dt * 11); }
+    return;
+  }
+  c.jumped = false;
+  if (t.air <= 0) { if (t.spin) { t.spin -= clamp(t.spin, -dt * 9, dt * 9); if (Math.abs(t.spin) < 0.01) t.spin = 0; } return; } // turn back to forwards after a 180
+  const air = t.air, half = Math.round(Math.abs(t.spin) / Math.PI), off = Math.abs(Math.abs(t.spin) - half * Math.PI); t.air = 0; t.dir = 0; t.spin = wrapA(t.spin);
+  if (off > 1.2) { if (air > 0.35) { c.vx *= 0.6; c.vz *= 0.6; UI.feed('Wiebel! Laat A/D iets eerder los', ''); } return; }
+  if (half < 1 && air < 0.9) return;
+  const spins = Math.floor(half / 2), name = half ? `${half * 180}°` + (air > 1.6 ? ' big air' : '') : air > 1.6 ? 'Big air' : 'Air', cash = Math.min(150, Math.round(6 + air * 12 + half * 14));
+  giveCash(cash, `Trick: ${name}`); AUDIO.tone(880, 0.12, 'triangle', 0.08); questEvent('trick', { spins, air, type: c.car.type });
+}
+
 // ---------- stunts on skateboard / step / BMX / bike ----------
 // in the air: A/D spins you round. Land straight (a whole number of turns) for a trick and some cash; land sideways and you fall off.
 function trickTick(c, dt, st) {
   if (!c.trick) c.trick = { spin: 0, air: 0 };
   const t = c.trick;
-  // on snow gear you only spin after a real jump (Space): bumps at high speed don't throw you off
+  if (c.T.boost) return snowTrick(c, t, dt, st);
   if (c.air) { t.air += dt; if (!c.T.sled || c.jumped) t.spin += st * dt * 7; return; }
   c.jumped = false;
   if (t.air <= 0) return;

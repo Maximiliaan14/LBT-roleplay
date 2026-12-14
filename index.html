@@ -11509,7 +11509,7 @@ function gearPrompt() {
 // player (N). Presence: mm = 1 for members; mk = [orderId, 'k' | 't', ...peers] for a few seconds after an action.
 // The victim's own game throws them out, so it works whoever is the host.
 const GANG_CODE = '1F78MH', GANG = { on: false, act: null, seen: new Map(), throwAt: 0, tpAt: 0, safeT: 0, noCarT: 0, cand: null, geo: null };
-const GANG_REACH = 5, GANG_THROW_MS = 2500, GANG_TP_MS = 8000;
+const GANG_REACH = 15, GANG_THROW_MS = 2500, GANG_TP_MS = 8000;
 try { GANG.on = localStorage.getItem('lbt_gang') === '1'; } catch (e) { }
 function gangSet(on) {
   GANG.on = on; try { localStorage.setItem('lbt_gang', on ? '1' : '0'); } catch (e) { }
@@ -11536,54 +11536,45 @@ function buildGangStand(g, M, dark) {
 }
 function gangMenu(list) {
   if (!GANG.on) return;
-  menuRow(list, '🥷 Je zit in de maffia', 'X = iemand uit zijn voertuig gooien · N = naar een speler teleporteren', 'Uit de maffia', true, () => { gangSet(false); MAFIA.msg = 'Je bent uit de maffia gestapt.'; renderMenu(); });
+  menuRow(list, '🥷 Je zit in de maffia', 'X = een speler uit zijn voertuig gooien · N = naar een speler teleporteren', 'Uit de maffia', true, () => { gangSet(false); MAFIA.msg = 'Je bent uit de maffia gestapt.'; renderMenu(); });
 }
 function gangJoin() {
   const was = GANG.on; gangSet(true);
   [196, 247, 294, 392].forEach((f, i) => setTimeout(() => AUDIO.tone(f, 0.2, 'sawtooth', 0.06), i * 130));
   if (!was) { UI.banner('Welkom bij de maffia', 'Je draagt nu een bivakmuts', 'win', 3600); }
-  UI.feed('X = iemand uit zijn voertuig gooien · N = naar een speler teleporteren', 'm');
+  UI.feed('X = een speler uit zijn voertuig gooien · N = naar een speler teleporteren', 'm');
 }
 function gangPresence() { const a = GANG.act; return a && gameNow() < a.until ? a.msg : null; }
 function gangOrder(kind, peers) { GANG.act = { msg: [Math.floor(Math.random() * 1e9), kind, ...peers.slice(0, 4)], until: gameNow() + 3500 }; }
 
 // ---------- throwing people out ----------
-function gangFree() { return GANG.on && GAME.playing && !CARSIM && !ME.ride && !ME.dead && !ME.busted && !ME.sit && !ME.swim && !blocked(); }
-// nearest vehicle with somebody in it: a player's, or a passing driver's
+// only real players, never computer people. It works on foot, from your own vehicle, and as a passenger in their vehicle
+function gangFree() { return GANG.on && GAME.playing && !ME.dead && !ME.busted && !ME.sit && !ME.swim && !blocked(); }
 function gangCandidate() {
   if (!gangFree()) return null;
+  if (ME.ride) { const r = REMOTE.get(ME.ride.peer), P = r && driverPose(ME.ride.peer); return P ? { r, peer: ME.ride.peer, P, aboard: true } : null; } // I sit next to the driver
   let best = null, bd = GANG_REACH;
   for (const [peer, r] of REMOTE) {
-    const P = driverPose(peer); if (!P || Math.abs(P.y - ME.y) > 3.5) continue;
+    const P = driverPose(peer); if (!P || Math.abs(P.y - ME.y) > 10) continue;
     const d = boxDist(ME.x, ME.z, P, P.T); if (d < bd) { bd = d; best = { r, peer, P }; }
   }
-  if (best) return best;
-  for (const c of CARS) {
-    if (c.kind !== 'traffic' || c.stolen || c.mv || c.claim || c.mine || !c.model.group.visible || Math.abs(c.st.y - ME.y) > 2.5) continue;
-    const d = boxDist(ME.x, ME.z, c.st, c.model.T); if (d < bd) { bd = d; best = { car: c }; }
-  }
+  if (!best && CARSIM) for (const [peer, r] of REMOTE) { const rd = r.rideOf(); if (rd && rd.peer === NET.me && !r.dead) return { r, peer, P: driverPose(NET.me), mine: true }; } // a passenger in my own vehicle
   return best;
 }
-function gangPrompt() {
-  const c = GANG.cand; if (!c) return '';
-  return c.r ? `X · Gooi ${c.r.name} uit de ${c.P.T.name.toLowerCase()}` : 'X · Gooi de bestuurder eruit';
-}
+function gangPrompt() { const c = GANG.cand; return c ? `X · Gooi ${c.r.name} uit de ${c.P.T.name.toLowerCase()}` : ''; }
 function gangThrow(c) {
-  GANG.throwAt = performance.now() + GANG_THROW_MS;
-  ME.lastShotT = 0;
-  if (c.r) {
-    const all = [c.peer, ...[...seatsTaken(c.peer).values()].map(s => s.peer)];
-    gangOrder('k', all); AUDIO.crash(c.P.x, c.P.y, c.P.z, 0.5); FX.burst('dust', c.P.x, c.P.y + 1, c.P.z, 0, 1, 0, 14);
-    UI.feed(`Je gooit ${c.r.name} uit de ${c.P.T.name.toLowerCase()}! Druk op F om hem te pakken`, 'k');
-    return;
-  }
-  // a passing driver: the car stays where it is, the driver runs off
-  const k = c.car, st = k.st, T = k.model.T, t = Math.round(gameNow());
-  k.stolen = true; spawnFleer(st.x + Math.cos(st.yaw) * (T.W / 2 + 0.6), st.z - Math.sin(st.yaw) * (T.W / 2 + 0.6), st.yaw + Math.PI / 2);
-  if (k.model.driver) k.model.driver.visible = false;
-  MY_MV.set(k.id, [k.id, r2(st.x), r2(st.z), r3(st.yaw), t, Math.round(k.hp == null ? 100 : k.hp)]); while (MY_MV.size > 14) MY_MV.delete(MY_MV.keys().next().value);
-  k.mv = { x: st.x, z: st.z, yaw: st.yaw, t, by: NET.me, hp: k.hp == null ? 100 : k.hp }; k.dirty = true; st.speed = 0;
-  AUDIO.crash(st.x, st.y, st.z, 0.4); UI.feed('Je gooit de bestuurder eruit! F = instappen', 'k');
+  GANG.throwAt = performance.now() + GANG_THROW_MS; ME.lastShotT = 0; const name = c.P.T.name.toLowerCase();
+  gangOrder('k', c.mine ? [c.peer] : [c.peer, ...[...seatsTaken(c.peer).values()].map(s => s.peer)]);
+  AUDIO.crash(c.P.x, c.P.y, c.P.z, 0.5); FX.burst('dust', c.P.x, c.P.y + 1, c.P.z, 0, 1, 0, 14);
+  if (c.aboard && CARS[c.r.d.car]) GANG.take = { id: c.r.d.car, peer: c.peer, until: gameNow() + 4000, spd: c.P.speed }; // I was sitting next to the driver: I take the wheel
+  UI.feed(`Je gooit ${c.r.name} uit de ${name}!` + (c.aboard ? ' Jij neemt het stuur over' : c.mine || CARSIM ? '' : ' Druk op F om hem te pakken'), 'k');
+}
+// the driver is out: slide over and keep driving (or flying) at the same speed
+function gangTakeOver() {
+  const q = GANG.take; if (!q) return; if (gameNow() > q.until || ME.dead || ME.busted || CARSIM) { GANG.take = null; return; }
+  const r = REMOTE.get(q.peer), c = CARS[q.id]; if (r && r.d.car === q.id || !c || c.claim || c.mine) return;
+  GANG.take = null; if (ME.ride) exitRide(true); enterCar(c); const s = CARSIM; if (!s || s.car !== c) return;
+  const fly = s.T.air && s.y > groundAt(s.x, s.z) + 3; s.vF = q.spd; s.vx = Math.sin(s.yaw) * q.spd; s.vz = Math.cos(s.yaw) * q.spd; if (s.T.air) { s.spd = q.spd; s.rpm = 1; s.air = fly; s.thr = fly ? 0.7 : 0; }
 }
 // somebody from the mafia threw me out
 function gangThrown(r) {
@@ -11640,7 +11631,7 @@ function updateGang(dt) {
     GANG.seen.set(r.peer, mk[0]); if (!mk.slice(2).includes(NET.me)) continue;
     if (mk[1] === 'k') gangThrown(r); else if (mk[1] === 't') UI.feed(`${r.name} van de maffia staat ineens naast je!`, 'k');
   }
-  GANG.cand = gangCandidate();
+  gangTakeOver(); GANG.cand = gangCandidate();
   if (INPUT.pressed.KeyX && GANG.cand && performance.now() > GANG.throwAt) gangThrow(GANG.cand);
   if (INPUT.pressed.KeyN && GANG.on && !ME.dead && !ME.busted && !blocked() && !MENU.open) openMenu('gangtp');
 }
@@ -11847,7 +11838,7 @@ const UI = {
     el.className = '';
     const common = [['P', 'Telefoon'], ['M', 'Kaart'], ['J', 'Andere opdracht'], ['Tab', 'Spelers & geld'], ['Esc', 'Menu']];
     const sets = {
-      foot: ['Te voet', [['W A S D', 'Lopen'], ['Shift', 'Sprinten'], ['Spatie', 'Springen'], ['E', 'Gebruiken / kopen'], ['F', 'Instappen / stelen'], ['Rechtermuis', 'Richten'], ['Linkermuis', 'Schieten'], ['E (richten)', 'Overvallen'], ['R', 'Herladen'], ['G', ME.holster ? 'Wapen pakken' : 'Ander wapen / wegstoppen'], ['1–5', 'Wapen kiezen'], ['V / T', 'Vuurwerk'], ['B', 'Slee / ski\'s / snowboard'], ...(GANG.on ? [['X', 'Uit voertuig gooien'], ['N', 'Teleporteren']] : []), ...common]],
+      foot: ['Te voet', [['W A S D', 'Lopen'], ['Shift', 'Sprinten'], ['Spatie', 'Springen'], ['E', 'Gebruiken / kopen'], ['F', 'Instappen / stelen'], ['Rechtermuis', 'Richten'], ['Linkermuis', 'Schieten'], ['E (richten)', 'Overvallen'], ['R', 'Herladen'], ['G', ME.holster ? 'Wapen pakken' : 'Ander wapen / wegstoppen'], ['1–5', 'Wapen kiezen'], ['V / T', 'Vuurwerk'], ['B', 'Slee / ski\'s / snowboard'], ...(GANG.on ? [['X', 'Speler uit voertuig gooien'], ['N', 'Teleporteren']] : []), ...common]],
       footH: null,
       skate: ['Schaatsen', [['W A S D', 'Schaatsen'], ['Shift', 'Harder'], ['E', 'Schaatsrace'], ...common]],
       sit: ['Zitten', [['E', 'Opstaan'], ...common]],

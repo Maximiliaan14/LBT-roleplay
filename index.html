@@ -6325,7 +6325,7 @@ function mtbCrash(dmg, msg, ux = 0, uz = 0) {
 // runs after every step on a mountain bike; returns true when you fell off. v0 = speed before this step
 function mtbTick(c, dt, st, v0) {
   const t = c.trick || (c.trick = { spin: 0, air: 0 }), k = INPUT.k, sp = Math.hypot(c.vx, c.vz); c.hp = 100; if (c.flip == null) c.flip = 0;
-  if (c.hitWall && v0 - sp > 4) return mtbCrash(8 + (v0 - sp) * 3.4, woodR(c.x, c.z) < 560 ? pick(['Boem! Vol tegen een boom.', 'Au! Die boom stond daar al.', 'Krak! Recht tegen een boom.']) : 'Boem! Gecrasht.');
+  if (c.hitWall && v0 - sp > 4) return mtbCrash(8 + (v0 - sp) * 2.8, woodR(c.x, c.z) < 560 ? pick(['Boem! Vol tegen een boom.', 'Au! Die boom stond daar al.', 'Krak! Recht tegen een boom.']) : 'Boem! Gecrasht.');
   if (c.air) {
     t.air += dt; if (t.air > 0.2) { // S = backflip, A/D = spin; let go and you turn back by yourself, but slowly
       if (st) t.spin += st * dt * 6; else t.spin += clamp(Math.round(t.spin / TAU) * TAU - t.spin, -dt * 3.5, dt * 3.5);
@@ -6892,7 +6892,7 @@ Object.assign(CAR_TYPES, {
   // a snowmobile: climbs any slope, only fast on snow
   sneeuwscooter: { L: 2.7, W: 1.1, r: 0.2, wb: 1.7, yb: 0.6, yr: 1.4, max: 34, acc: 17, grip: 7, bike: true, snow: true, seat: 0.86, name: 'Sneeuwscooter' },
   // mountain bike: for the trails in Wolvenbos (03za_forest.js). trail: can crash, can do flips
-  mtb: { L: 1.8, W: 0.62, r: 0.37, wb: 1.16, yb: 0.95, yr: 1.7, max: 12.5, acc: 6.5, grip: 9, bike: true, human: true, trail: true, seat: 0.98, wheelW: 0.075, name: 'Mountainbike' },
+  mtb: { L: 1.8, W: 0.62, r: 0.37, wb: 1.16, yb: 0.95, yr: 1.7, max: 30, acc: 8, grip: 9, carve: 16, vmax: 22.23, bike: true, human: true, trail: true, seat: 0.98, wheelW: 0.075, name: 'Mountainbike' },
   // fighter jet (Base Militar): short take-off from the base road, very fast, never runs dry
   fighter: { L: 14, W: 2.4, r: 0.32, wb: 5.5, yb: 2.1, yr: 3.3, max: 150, acc: 32, vr: 36, grip: 8, air: 'plane', span: 12, fighter: true, infFuel: true, name: 'Straaljager' },
 });
@@ -8133,7 +8133,7 @@ function enterCar(c) {
   if (T.police) { ensureWanted(2); UI.feed('Je hebt een politieauto gestolen!', 'k'); }
   if (T.air && c.kind !== 'personal' && !c.mv && !jobFlying()) { ensureWanted(c.home && c.home.y != null ? 2 : 1); UI.feed(`${T.name} gestolen!`, 'k'); }
   if (T.air === 'heli') UI.feed('Helikopter: muis of ←/→ = draaien · W/S of ↑/↓ vooruit/achteruit · A/D opzij · Spatie omhoog · Shift omlaag', '');
-  if (T.air === 'plane') UI.feed(`Vliegtuig: W = gas · S = minder gas/remmen · muis of pijltjes = sturen (↑ = neus omhoog) · opstijgen vanaf ${Math.round(T.vr * 3.6)} km/u`, '');
+  if (T.air === 'plane') UI.feed(`Vliegtuig: W = gas · S = minder gas/remmen (stilstaan + S = achteruit) · muis of pijltjes = sturen (↑ = neus omhoog) · opstijgen vanaf ${Math.round(T.vr * 3.6)} km/u`, '');
   if (T.fighter) UI.feed('Linkermuis = raket afschieten · rechtermuis = inzoomen · oranje kruis = doelwit vast, de raket volgt hem', '');
   const sp = (c.kind === 'traffic' && !c.mv) ? st.speed * 0.4 : 0;
   CARSIM = { hp: c.hp == null ? 100 : c.hp, rpm: c.model.rpm || 0, spd: 0, lean: 0, car: c, T, x: st.x, y: st.y, z: st.z, yaw: st.yaw, vx: Math.sin(st.yaw) * sp, vz: Math.cos(st.yaw) * sp, vF: sp, yawRate: 0, vy: 0, vyPrev: 0, pitch: st.pitch, roll: st.roll, steer: 0, air: false, exitPending: false, bodyRoll: 0, bodyPitch: 0, waterT: 0, thr: 0, rpm: 0 };
@@ -8203,7 +8203,7 @@ function stepCar(c, dt, thr, brk, st, hb) {
     if (T.sled) { const sn = isSnow(c.x, c.z); a -= Math.sign(vF) * Math.min(Math.abs(vF) / dt, sn ? T.glide || 0.35 : 7) + (T.drag || 0.0028) * vF * Math.abs(vF); if (brk && vF <= 0.5) a = 0; if (thr && !sn) a *= 0.5; }
     else if (!thr && !brk) a -= Math.sign(vF) * Math.min(Math.abs(vF) / dt, 1.4);
     if (hb) a -= Math.sign(vF) * Math.min(Math.abs(vF) / dt, 6);
-    a -= (T.trail ? 0.0062 : 0.0016) * vF * Math.abs(vF);
+    a -= (T.trail ? 0.0022 : 0.0016) * vF * Math.abs(vF);
     a -= 9.8 * Math.sin(c.pitch) * 0.85 * (T.boost && vF > 0 && c.pitch < 0 && isSnow(c.x, c.z) ? T.boost : 1); // skis and snowboards fly downhill
     if (T.vmax && vF + a * dt > T.vmax) a = (T.vmax - vF) / dt; // hard top speed (secret supercar)
     vF += a * dt;
@@ -9403,18 +9403,24 @@ function heliStep(c, dt, bl) {
   c.roll += ((c.air ? ls / 14 * 0.26 : 0) - c.roll) * Math.min(1, dt * 3);
   c.vF = Math.hypot(c.vx, c.vz); c.thr = Math.min(1, Math.abs(up) + Math.abs(fwd) * 0.6);
 }
+const PLANE_BACK = 7; // m/s
 function planeStep(c, dt, bl) {
   const k = INPUT.k, T = c.T;
   if (!bl && c.hp > 0 && c.fuel > 0) { if (k.KeyW) c.thr = Math.min(1, c.thr + dt * 0.6); if (k.KeyS) c.thr = Math.max(0, c.thr - dt * 0.9); }
   if (c.hp <= 0) c.thr = 0;
+  // standing still on the ground: hold S for a moment and the plane drives backwards; W stops it again
+  if (c.air || bl || c.hp <= 0 || c.fuel <= 0 || (c.spd >= 0 && (!k.KeyS || k.KeyW || c.spd > 0.05 || c.thr > 0))) c.revT = 0; else c.revT = (c.revT || 0) + dt;
+  const back = !c.air && (c.spd < 0 || c.revT > 0.3);
   const drag = T.acc / (T.max * T.max);
   let a = c.thr * T.acc * c.rpm - drag * c.spd * c.spd - 9.8 * Math.sin(c.pitch) * 0.7;
   if (!c.air) { a -= 0.8; if (k.KeyS && !bl) a -= 9; }
-  c.spd = Math.max(0, c.spd + a * dt);
+  if (back) { if (k.KeyS && !k.KeyW && !bl && c.revT > 0.3) c.spd = Math.max(-PLANE_BACK, c.spd - 4 * dt); else { c.spd = Math.min(0, c.spd + (k.KeyW ? 12 : 5) * dt); c.thr = Math.min(c.thr, 0.1); } } else c.spd = Math.max(0, c.spd + a * dt);
   const want = bl ? c.yaw : CAM.yaw, diff = wrapA(want - c.yaw);
-  const turn = c.air ? 0.75 * clamp(c.spd / T.vr, 0.3, 1) : 0.9 * clamp(c.spd / 6, 0, 1);
+  const turn = c.air ? 0.75 * clamp(c.spd / T.vr, 0.3, 1) : 0.9 * clamp(Math.abs(c.spd) / 6, 0, 1);
   const ad = bl ? 0 : (k.KeyA ? 1 : 0) - (k.KeyD ? 1 : 0);
-  c.yaw = wrapA(c.yaw + clamp(diff, -turn * dt, turn * dt) + ad * turn * 0.6 * dt);
+  if (back) { // steering backwards works like in a car, and you can look around freely
+    const st = bl ? 0 : clamp(ad + (k.ArrowLeft ? 1 : 0) - (k.ArrowRight ? 1 : 0), -1, 1), d = -st * turn * 0.7 * dt; c.yaw = wrapA(c.yaw + d); CAM.yaw += d;
+  } else c.yaw = wrapA(c.yaw + clamp(diff, -turn * dt, turn * dt) + ad * turn * 0.6 * dt);
   const canLift = c.spd > T.vr;
   let tp = 0;
   if (c.air || canLift) tp = clamp(bl ? 0 : CAM.pitch + 0.12, -0.55, 0.5);
@@ -9428,7 +9434,7 @@ function planeStep(c, dt, bl) {
   if (c.y > 1300) vy = Math.min(vy, 0);
   const p = { x: c.x + vx * dt, z: c.z + vz * dt }; let ny = c.y + vy * dt;
   const n = pushCircle(p, 2.0, ny + 0.6, ny + T.yr);
-  if (n.hit) { airImpact(c, c.spd * 0.8); c.spd *= 0.25; }
+  if (n.hit) { airImpact(c, Math.abs(c.spd) * 0.8); c.spd *= 0.25; }
   const s = airSurface(p.x, p.z, Math.max(c.y, ny) + 0.3);
   if (ny <= s) { if (c.air && (vy < -7 || Math.abs(c.roll) > 0.6)) airImpact(c, Math.max(-vy, 9)); ny = s; c.air = false; if (c.pitch < 0) c.pitch = 0; vy = 0; }
   else c.air = ny > s + 0.3;
@@ -9444,7 +9450,7 @@ function updateAir(dt) {
   // arrow keys steer like the mouse: left/right turn, up/down = nose up/down (plane); heli uses up/down to fly forward/back
   if (!bl) {
     const k = INPUT.k, ax = (k.ArrowLeft ? 1 : 0) - (k.ArrowRight ? 1 : 0), ay = (k.ArrowUp ? 1 : 0) - (k.ArrowDown ? 1 : 0);
-    if (ax) CAM.yaw += ax * (T.air === 'heli' ? 1.6 : 1.2) * dt;
+    if (ax && !(T.air === 'plane' && c.spd < 0)) CAM.yaw += ax * (T.air === 'heli' ? 1.6 : 1.2) * dt;
     if (ay && T.air !== 'heli') CAM.pitch = clamp(CAM.pitch + ay * 0.8 * dt, -1.25, 0.95);
   }
   if (T.air === 'heli') heliStep(c, dt, bl); else planeStep(c, dt, bl);
@@ -11857,8 +11863,8 @@ const UI = {
       sled: ['Slee', [['W', 'Afzetten'], ['S', 'Remmen'], ['A D', 'Sturen'], ['Spatie', 'Springen'], ['A D (lucht)', 'Draaien (truc)'], ['E', 'Skilift (beneden)'], ['B', 'Op je rug doen'], ['F', 'Afstappen'], ...common]],
       boat: ['Boot', [['W / ↑', 'Gas'], ['S / ↓', 'Achteruit'], ['A D', 'Sturen'], ['F', 'Uitstappen'], ['E', 'Race starten'], ...common]],
       heli: ['Helikopter', [['Spatie', 'Omhoog'], ['Shift', 'Omlaag'], ['W S / ↑ ↓', 'Vooruit / achteruit'], ['A D', 'Opzij'], ['← → / muis', 'Draaien'], ['F', 'Uitstappen'], ...common]],
-      fighter: ['Straaljager', [['Linkermuis', 'Raket afschieten'], ['Rechtermuis', 'Inzoomen'], ['W / S', 'Meer / minder gas'], ['↑ ↓ / muis', 'Neus omhoog / omlaag'], ['← → / muis', 'Draaien'], ['A D', 'Sturen'], ['F', 'Uitstappen (geland)'], ...common]],
-      plane: ['Vliegtuig', [['W / S', 'Meer / minder gas'], ['↑ ↓ / muis', 'Neus omhoog / omlaag'], ['← → / muis', 'Draaien'], ['A D', 'Sturen'], ['F', 'Uitstappen (geland)'], ...common]],
+      fighter: ['Straaljager', [['Linkermuis', 'Raket afschieten'], ['Rechtermuis', 'Inzoomen'], ['W / S', 'Meer / minder gas'], ['S (stilstaan)', 'Achteruit rijden'], ['↑ ↓ / muis', 'Neus omhoog / omlaag'], ['← → / muis', 'Draaien'], ['A D', 'Sturen'], ['F', 'Uitstappen (geland)'], ...common]],
+      plane: ['Vliegtuig', [['W / S', 'Meer / minder gas'], ['S (stilstaan)', 'Achteruit rijden'], ['↑ ↓ / muis', 'Neus omhoog / omlaag'], ['← → / muis', 'Draaien'], ['A D', 'Sturen'], ['F', 'Uitstappen (geland)'], ...common]],
     };
     if (!sets.footH) { sets.footH = sets.foot; }
     const [title, rows] = sets[mode];

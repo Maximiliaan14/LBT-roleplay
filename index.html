@@ -12143,7 +12143,7 @@ const UI = {
     if (PISTE.top) { out.push({ x: PISTE.top.x, z: PISTE.top.z, kind: 'tag', a: { t: 'Sl', c: '#3aa0d8' } }, { x: SKV.x, z: SKV.z, kind: 'tag', a: { t: 'Dp', c: '#1b6f9a' } }); for (const h of SKI.huts) if (h.onHill) out.push({ x: h.x, z: h.z, kind: 'tag', a: { t: 'Hu', c: '#8a5a34' } }); }
     if (PLACES.light) out.push({ x: PLACES.light.x, z: PLACES.light.z, kind: 'light' });
     out.push({ x: MEGA.x, z: MEGA.z, kind: 'tag', a: { t: 'XL', c: '#1d7a3a' } });
-    if (PLACES.king) out.push({ x: PLACES.king.x, z: PLACES.king.z - 7, kind: 'tag', a: { t: 'K', c: '#c9a227' } });
+    if (PLACES.king) out.push({ x: PLACES.king.x, z: PLACES.king.z - 7, kind: 'king' });
     out.push({ x: MTB.camp.x, z: MTB.camp.z, kind: 'tag', a: { t: 'Mb', c: '#3f7a2c' } }, { x: DV.desk.x, z: DV.desk.z, kind: 'tag', a: { t: 'Du', c: '#0b8fa8' } });
     out.push({ x: (GHOST.x0 + GHOST.x1) / 2, z: -1745, kind: 'tag', a: { t: 'We', c: '#b5562e' } });
     const jb = jobBlip(); if (jb) out.push(jb);
@@ -12185,6 +12185,12 @@ const UI = {
     else if (kind === 'mycar') { g.fillStyle = '#2fe3c8'; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x + 6, y + 5); g.lineTo(x - 6, y + 5); g.closePath(); g.fill(); g.stroke(); }
     else if (kind === 'brace') { g.fillStyle = '#0e7fa8'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 9, y - 7.5, 18, 15); g.strokeRect(x - 9, y - 7.5, 18, 15); g.fillStyle = '#fff'; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('⚓', x, y + 0.5); }
     else if (kind === 'race') { g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 9, y - 7.5, 18, 15); g.strokeRect(x - 9, y - 7.5, 18, 15); g.fillStyle = '#fff'; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('F1', x, y + 0.5); }
+    else if (kind === 'king') { // a golden crown with red and blue gems
+      g.fillStyle = '#5a1f6e'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 9, y - 9, 18, 18); g.strokeRect(x - 9, y - 9, 18, 18);
+      g.fillStyle = '#ffd23a'; g.strokeStyle = '#8a6400'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x - 7, y + 5); g.lineTo(x - 7, y - 4); g.lineTo(x - 3.5, y); g.lineTo(x, y - 6.5); g.lineTo(x + 3.5, y); g.lineTo(x + 7, y - 4); g.lineTo(x + 7, y + 5); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#e02a2a'; g.beginPath(); g.arc(x, y + 2, 1.5, 0, TAU); g.fill(); g.fillStyle = '#2a6ae0'; g.beginPath(); g.arc(x - 4, y + 2.4, 1.1, 0, TAU); g.arc(x + 4, y + 2.4, 1.1, 0, TAU); g.fill();
+      g.fillStyle = '#fff6c0'; for (const [px, py] of [[-7, -4], [0, -6.5], [7, -4]]) { g.beginPath(); g.arc(x + px, y + py, 1, 0, TAU); g.fill(); }
+    }
     else if (kind === 'light') { // a red and white lighthouse with a beam
       g.fillStyle = '#16324f'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 9, y - 9, 18, 18); g.strokeRect(x - 9, y - 9, 18, 18);
       g.fillStyle = 'rgba(255,226,120,0.85)'; g.beginPath(); g.moveTo(x + 1, y - 5); g.lineTo(x + 8, y - 8); g.lineTo(x + 8, y - 2); g.closePath(); g.fill();
@@ -12295,7 +12301,7 @@ const UI = {
     ['shop', null, 'Winkel overvallen'], ['shopx', null, 'Net overvallen'], ['hotel', null, 'Hotel (overvallen)'], ['search', null, 'Politie zoekt hier'],
     ['buy', { sell: 'super' }, 'Supermarkt'], ['buy', { sell: 'food' }, 'Eten'], ['buy', { sell: 'drink' }, 'Drinken'], ['buy', { sell: 'cafe' }, 'Café'],
     ['buy', { sell: 'pub' }, 'Kroeg'], ['buy', { sell: 'market' }, 'Markt'], ['buy', { sell: 'fireworks' }, 'Vuurwerk'], ['tag', { t: 'Km', c: '#c0392b' }, 'Kerstmarkt'],
-    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['light', null, 'Vuurtoren'], ['tag', { t: 'XL', c: '#1d7a3a' }, 'Megakerstboom'], ['tag', { t: 'K', c: '#c9a227' }, 'Standbeeld The King'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
+    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['light', null, 'Vuurtoren'], ['tag', { t: 'XL', c: '#1d7a3a' }, 'Megakerstboom'], ['king', null, 'Standbeeld The King'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
     ['sgarage', null, 'Garage'], ['gas', null, 'Tankstation'], ['sair', null, 'Vliegveld'], ['race', null, 'F1-race'], ['brace', null, 'Bootrace'],
   ],
   MINI_LEGEND: ['Thuis', 'Opdracht', 'Jouw auto', 'Politieauto', 'Winkel overvallen', 'Supermarkt', 'Eten', 'Drinken', 'Garage', 'Tankstation', 'Kerstmarkt', 'Markt'],

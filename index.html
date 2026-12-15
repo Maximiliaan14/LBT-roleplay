@@ -6643,7 +6643,7 @@ function buildVerde() {
     if (floors === 2) slab(-0.7, 0.7, 4.3, 5.6, 0.05, glass, WHITE);
     // a path from the pavement to the door and a low hedge on both sides of the front garden
     const px = fcx + fx * 2.6, pz = fcz + fz * 2.6;
-    walk.box(Math.min(fcx, fcx + fx * 5.2) - (fz ? 0.7 : 0), y - 0.2, Math.min(fcz, fcz + fz * 5.2) - (fx ? 0.7 : 0), Math.max(fcx, fcx + fx * 5.2) + (fz ? 0.7 : 0), ys + 0.01, Math.max(fcz, fcz + fz * 5.2) + (fx ? 0.7 : 0), 4, WHITE, { sides: false });
+    walk.box(Math.min(fcx, fcx + fx * 5.2) - (fz ? 0.7 : 0), y - 0.2, Math.min(fcz, fcz + fz * 5.2) - (fx ? 0.7 : 0), Math.max(fcx, fcx + fx * 5.2) + (fz ? 0.7 : 0), ys + 0.035, Math.max(fcz, fcz + fz * 5.2) + (fx ? 0.7 : 0), 4, WHITE, { sides: false });
     for (const s of [-1, 1]) { const hx = px + lx * s * (half + 0.2), hz = pz + lz * s * (half + 0.2); dark.box(hx - (fz ? 0.3 : 2.6), y - 0.1, hz - (fx ? 0.3 : 2.6), hx + (fz ? 0.3 : 2.6), y + 0.9, hz + (fx ? 0.3 : 2.6), 4, colHex(0x3f6b2e)); }
     addBoxCol(x0, z0, x1, z1, yb - 1, yb + h + 1.1);
     hn[street] = (hn[street] || 0) + 1;
@@ -6728,13 +6728,13 @@ function buildVerde() {
       for (const [a, c] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) { const px = cx + a * 34, pz = z1 - 6 - c * 30; palms.push({ x: px, y: ys, z: pz, ry: rng() * TAU, s: 1 + rng() * 0.2 }); addCircCol(px, pz, 0.3, y - 1, y + 8); }
       ESC_SPAWNS.push({ x: cx - 18, z: z1 - 14, yaw: Math.PI, n: 'Plaza Verde' });
     } else if (b.type === 'park') {
-      flat(grass, x0 + 4, z0 + 4, x1 - 4, z1 - 4, y + 0.03, 8);
-      walk.box(cx - 2.5, y - 0.3, z0 + 4, cx + 2.5, ys + 0.01, z1 - 4, 4, WHITE, { sides: false }); walk.box(x0 + 4, y - 0.3, cz - 2.5, x1 - 4, ys + 0.01, cz + 2.5, 4, WHITE, { sides: false });
+      flat(grass, x0 + 4, z0 + 4, x1 - 4, z1 - 4, y + 0.015, 8);
+      walk.box(cx - 2.5, y - 0.3, z0 + 4, cx + 2.5, y + 0.06, z1 - 4, 4, WHITE, { sides: false }); walk.box(x0 + 4, y - 0.3, cz - 2.5, x1 - 4, y + 0.06, cz - 2.5 + 5, 4, WHITE, { sides: false });
       // a pond with a little wooden jetty
-      const pq = { x: cx + 20, z: cz - 20 }, pond = new THREE.Mesh(new THREE.CircleGeometry(12, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a8a9a, roughness: 0.08, metalness: 0.2 }));
-      pond.position.set(pq.x, y + 0.08, pq.z); scene.add(pond);
+      const pq = { x: cx + 20, z: cz - 20 }, pond = new THREE.Mesh(new THREE.CircleGeometry(12, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a8a9a, roughness: 0.08, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
+      pond.position.set(pq.x, y + 0.1, pq.z); scene.add(pond);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(12, 0.5, 6, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9a9488, roughness: 0.9 })); rim.position.set(pq.x, y + 0.1, pq.z); scene.add(rim);
-      addCircCol(pq.x, pq.z, 12, y - 1, y + 0.4);
+      addCircCol(pq.x, pq.z, 12.3, y - 1, y + 1.1); // tall enough that you can't stand on it
       if (b.i === 5) { // a tiny note with the secret codes, pinned to a little post at the pond (you have to stand right in front of it)
         const nx = pq.x - 13.5, nz = pq.z + 3, post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.1, 0.09), new THREE.MeshStandardMaterial({ color: 0x6a4a2c, roughness: 0.9 }));
         post.position.set(nx, y + 0.55, nz); scene.add(post); addCircCol(nx, nz, 0.1, y - 1, y + 1.1);

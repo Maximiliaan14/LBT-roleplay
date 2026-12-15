@@ -1043,6 +1043,7 @@ function placeName(x, z) {
   if (rectDist(STAD, x, z) < 20) return STAD.name;
   if (inTown(x, z, 25)) return TOWN.name;
   if (inBase(x, z, 25)) return BASE.name;
+  for (const v of VILLAS) if (Math.abs(x - v.cx) < 22 && z > v.cz - 16 && z < v.cz + 36) return v.name;
   if (Math.hypot(x - MEGA.x, z - MEGA.z) < 130) return 'Megakerstboom';
   if (PLACES.king && Math.hypot(x - PLACES.king.x, z - PLACES.king.z + 12) < 20) return 'The King';
   if (inVerde(x, z, 30)) { const p = VV.plaza; return p && Math.abs(x - p.cx) < 50 && Math.abs(z - p.cz) < 50 ? 'Plaza Verde' : VV.name; }
@@ -1916,7 +1917,7 @@ function buildRadioTower() {
   PLACES.tower = { x, z };
   ESC_SPAWNS.push({ x: x + 14, z: z + 10, yaw: 0, n: 'Monte Fuego' });
 }
-function buildVillas() {
+function buildVillasOld() { // replaced by the villas for sale in 03zf_villas.js
   const rng = mulberry32(9090); const villas = [];
   const white = colHex(0xf6f3ee), wood = colHex(0xb7835a);
   const gb = new GB(), glassG = new GB(), roof = new GB();
@@ -2136,7 +2137,7 @@ let SHOP_LIGHT = null;
 function shopReady(s, now) { return !s.robbedAt || now - s.robbedAt > SHOP_COOLDOWN; }
 function updateShops(dt, now, robShop) {
   let ns = null, nd = 1e9;
-  for (const s of [...SHOPS, ...Object.values(STORES), ...(HOME.cx != null ? [HOME] : [])]) { const d = Math.hypot(s.cx - camera.position.x, s.cz - camera.position.z); if (d < nd) { nd = d; ns = s; } }
+  for (const s of [...SHOPS, ...VILLAS, ...Object.values(STORES), ...(HOME.cx != null ? [HOME] : [])]) { const d = Math.hypot(s.cx - camera.position.x, s.cz - camera.position.z); if (d < nd) { nd = d; ns = s; } }
   if (ns && nd < 45) { SHOP_LIGHT.position.set(ns.cx, (ns.y0 != null ? ns.y0 : CH + SLAB) + 4.3, ns.cz); SHOP_LIGHT.intensity = 38 * smooth(45, 25, nd); } else SHOP_LIGHT.intensity = 0;
   for (const s of SHOPS) {
     if (s.dead && now - s.deadAt > 60000) s.dead = false;
@@ -2877,8 +2878,8 @@ function setDoor(d, open) {
   if (Math.hypot(d.x - camera.position.x, d.z - camera.position.z) < 40) AUDIO.tone(open ? 300 : 220, 0.12, 'triangle', 0.05);
 }
 function doorNear() { if (CARSIM || ME.dead || ME.busted || ME.sit) return null; let b = null, bd = 1.7; for (const d of DOORS) { const dd = Math.hypot(d.x - ME.x, d.z - ME.z); if (dd < bd && Math.abs(d.y - ME.y) < 1.2) { bd = dd; b = d; } } return b; }
-function doorPrompt() { const d = doorNear(); return d ? (d.open ? 'E · Deur sluiten' : 'E · Deur openen') : ''; }
-function doorInput() { if (!INPUT.pressed.KeyE || MENU.open || ROB.cand || ROB.kind) return false; const d = doorNear(); if (!d) return false; setDoor(d, !d.open); return true; }
+function doorPrompt() { const d = doorNear(); if (d && d.lock && d.lock()) return typeof d.lockText === 'function' ? d.lockText() : 'Op slot'; return d ? (d.open ? 'E · Deur sluiten' : 'E · Deur openen') : ''; }
+function doorInput() { if (!INPUT.pressed.KeyE || MENU.open || ROB.cand || ROB.kind) return false; const d = doorNear(); if (!d) return false; if (d.lock && d.lock()) { if (d.onLocked) d.onLocked(); return true; } setDoor(d, !d.open); return true; }
 function updateDoors(dt) { for (const d of DOORS) { const t = d.open ? Math.PI / 2 : 0; if (Math.abs(d.a - t) > 0.001) { d.a += clamp(t - d.a, -dt * 4, dt * 4); d.pivot.rotation.y = d.a; } } }
 
 // ---------- people who walk around indoors (pub, hotel, market) ----------
@@ -3696,7 +3697,7 @@ function updateChristmas(dt) {
   XMAS.bulbs.forEach((m, g) => { const k = 0.55 + 0.45 * Math.max(0, Math.sin(XMAS.t * 2.2 + g * 2.1)); m.color.setScalar(k); });
   if (!XMAS.snow) return;
   // the snow box follows the camera; flakes wrap around inside it. No snow indoors.
-  const cam = camera.position, P = XMAS.flakes, n = P.length / 3, ind = HOTEL.inside || PUB.inside || homeInside(ME.x, ME.z) || schoolInside(ME.x, ME.z) || CAS.inside;
+  const cam = camera.position, P = XMAS.flakes, n = P.length / 3, ind = !!villaInsideOf(ME.x, ME.z) || HOTEL.inside || PUB.inside || homeInside(ME.x, ME.z) || schoolInside(ME.x, ME.z) || CAS.inside;
   XMAS.snow.visible = !ind && cam.y < 300 && !DV.under;
   if (!XMAS.snow.visible) return;
   XMAS.snow.position.set(Math.floor(cam.x / 120) * 120, 0, Math.floor(cam.z / 120) * 120);
@@ -6885,6 +6886,257 @@ function buildKingStatue() {
   PLACES.king = { x, z: z + 12 };
 }
 
+// ======================= VILLAS FOR SALE / FOR RENT: luxury villas in the western hills =======================
+// Each villa stands on a stone plinth with a ramp up from the hillside. Glass front, terrace with a pool, and a fully
+// furnished inside: living room with fireplace and TV, open kitchen with an island, dining table, grand piano,
+// bedroom with a king-size bed and a bathroom. Buy one (yours for good) or rent it for a day; then the front
+// door opens for you, and you can sleep in the bed, take food from the fridge and sit on the furniture.
+// Ownership is kept on this computer (localStorage), like your cars and guns.
+const VILLA_NAMES = ['Villa Sol', 'Villa Brisa', 'Villa Luna', 'Villa Palmera', 'Villa Coral', 'Villa Mirador', 'Villa Oro', 'Villa Esmeralda', 'Villa Paraíso', 'Villa Cielo', 'Villa Marina', 'Villa Real'];
+const VILLA_PRICES = [20000, 25000, 30000, 40000, 50000, 60000, 75000, 90000, 110000, 130000, 160000, 200000];
+const VILLA_ACCENT = [0x2a9d8f, 0xc0392b, 0x2f6fd0, 0x8e44ad, 0xe07a2a, 0x3f7a2c, 0xc9a227, 0x1d7a5a, 0xd6457a, 0x3a8fd0, 0x16607a, 0x7a2a3a];
+const VILLAS = [];
+const VOWN = { owned: new Set(), rent: {} }; // rent: villa id -> Date.now() when the rental ends
+try { const o = JSON.parse(localStorage.getItem('lbt_villas') || '{}'); for (const i of o.owned || []) VOWN.owned.add(i | 0); for (const k in o.rent || {}) VOWN.rent[k] = num(o.rent[k]); } catch (e) { }
+function saveVillas() { try { localStorage.setItem('lbt_villas', JSON.stringify({ owned: [...VOWN.owned], rent: VOWN.rent })); } catch (e) { } }
+const villaOwned = v => VOWN.owned.has(v.id);
+const villaRented = v => num(VOWN.rent[v.id]) > Date.now();
+const villaMine = v => villaOwned(v) || villaRented(v);
+const villaRentPrice = v => Math.round(v.price * 0.04 / 50) * 50;
+function buildVillas() {
+  // ---------- find the sites: same hills as before, but flatter ground ----------
+  const rng = mulberry32(9090), sites = [];
+  for (let k = 0; k < 9000 && sites.length < 12; k++) {
+    const x = ANX + (-1000 - ANX) * WSC + rng() * 1300 * WSC, z = ANZ + (-1000 - ANZ) * WSC + rng() * 1500 * WSC;
+    if (x > -100 && z > -150) continue;
+    const D = inland(x, z), h = heightAt(x, z); if (D < 150 || h < 14 || h > 75) continue;
+    if (rectDist(STAD, x, z) < 60 || Math.hypot(x - MX, z - MZ) < 260 || trackDist(x, z) < 100) continue;
+    const rn = roadNearest(x, z, 60); if (!rn || rn.d < 26) continue;
+    if (roadNearest(x, z + 26, 12) || roadNearest(x - 14, z, 12) || roadNearest(x + 14, z, 12)) continue;
+    let mn = 1e9, mxh = -1e9; for (let ox = -14; ox <= 14; ox += 7) for (let oz = -10; oz <= 28; oz += 6.3) { const hh = heightAt(x + ox, z + oz); mn = Math.min(mn, hh); mxh = Math.max(mxh, hh); }
+    if (mxh - mn > 4.5) continue;
+    if (sites.some(v => Math.hypot(v.x - x, v.z - z) < 150)) continue;
+    sites.push({ x, z, y: mxh + 0.3, lo: mn });
+  }
+  // shared materials and geometry builders (all villas go into the same few meshes)
+  const G = { ceil: new GB(), wall: new GB(), stone: new GB(), inner: new GB(), wood: new GB(), marble: new GB(), planks: new GB(), deck: new GB(), glass: new GB(), glow: new GB(), water: new GB(), roof: new GB() };
+  sites.forEach((s, id) => buildVilla(Object.assign(s, { id, name: VILLA_NAMES[id], price: VILLA_PRICES[id], accent: VILLA_ACCENT[id] }), G));
+  G.wall.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  G.ceil.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0xb8b4ac, emissiveIntensity: 0.55 }), false);
+  G.stone.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.detail, roughness: 0.85 }));
+  G.roof.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }));
+  G.inner.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }));
+  G.wood.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.planks, roughness: 0.6 }));
+  G.marble.mesh(new THREE.MeshStandardMaterial({ map: TEX.shopfloor, roughness: 0.25, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false).castShadow = false;
+  G.planks.mesh(new THREE.MeshStandardMaterial({ map: TEX.planks, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false).castShadow = false;
+  G.deck.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.planks, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false).castShadow = false;
+  G.glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), false);
+  G.water.mesh(new THREE.MeshStandardMaterial({ color: 0x2ed3e0, roughness: 0.04, metalness: 0.2, emissive: 0x0a5f70, emissiveIntensity: 0.45, transparent: true, opacity: 0.88 }), false).castShadow = false;
+  const gm = G.glass.mesh(new THREE.MeshStandardMaterial({ color: 0xa8d4e4, transparent: true, opacity: 0.22, roughness: 0.03, metalness: 0.4, envMapIntensity: 1.6, depthWrite: false }), false);
+  gm.castShadow = false; gm.renderOrder = 2;
+}
+function buildVilla(v, G) {
+  const { x: X, z: Z, y: Y } = v, H = 4.2, t = 0.25;
+  const c = h => colHex(h);
+  // local box (u = x offset, v = z offset, floor = 0) into a builder, optionally solid
+  const B = (gb, u0, y0, v0, u1, y1, v1, col, solid, opts) => { gb.box(X + u0, Y + y0, Z + v0, X + u1, Y + y1, Z + v1, 4, typeof col === 'number' ? c(col) : col, opts || {}); if (solid) addBoxCol(X + Math.min(u0, u1), Z + Math.min(v0, v1), X + Math.max(u0, u1), Z + Math.max(v0, v1), Y + y0 - 0.05, Y + y1); };
+  const floorQ = (gb, u0, v0, u1, v1, yy, tile, col = WHITE) => gb.quad([X + u0, Y + yy, Z + v1], [X + u1, Y + yy, Z + v1], [X + u1, Y + yy, Z + v0], [X + u0, Y + yy, Z + v0], [0, 1, 0], [(X + u0) / tile, (Z + v1) / tile, (X + u1) / tile, (Z + v1) / tile, (X + u1) / tile, (Z + v0) / tile, (X + u0) / tile, (Z + v0) / tile], col);
+  const seat = (u, w, yy, yaw, lift = 0) => addSeat(X + u, Z + w, Y + yy, yaw, lift, () => villaMine(v));
+  const WALL = 0xf6f3ee, WOODD = 0x4a3220, ACC = v.accent;
+  // ---------- the plinth, the terrace and the railing ----------
+  const bot = v.lo - Y - 1.5;
+  B(G.stone, -14.5, bot, -10.5, 14.5, -0.02, 18.5, 0xd9d2c5);
+  addBoxCol(X - 14.5, Z - 10.5, X + 14.5, Z + 18.5, Y + bot, Y - 0.4);
+  PLATFORMS.push({ minx: X - 14.5, maxx: X + 14.5, minz: Z - 10.5, maxz: Z + 18.5, zr: Z - 10.5, h0: Y, h1: Y });
+  floorQ(G.deck, -14.5, 7, 14.5, 18.5, 0.01, 2, c(0xc9a27a));
+  for (const [u0, v0, u1, v1] of [[-14.5, -10.5, 14.5, -10.2], [-14.5, -10.5, -14.2, 18.5], [14.2, -10.5, 14.5, 18.5], [-14.5, 18.2, -8.2, 18.5], [-3.8, 18.2, 14.5, 18.5]]) {
+    B(G.wall, u0, 0, v0, u1, 0.95, v1, WALL, true); B(G.glass, u0, 0.95, v0, u1, 1.15, v1, WHITE);
+  }
+  // the ramp down to the hillside in front of the gate
+  const rz0 = Z + 18.5, gy = heightAt(X - 6, rz0 + 6), L = clamp((Y - gy) * 3.2, 3, 16), rz1 = rz0 + L;
+  const rh = z => lerp(Y, heightAt(X - 6, rz1), clamp((z - rz0) / L, 0, 1));
+  PLATFORMS.push({ minx: X - 8.2, maxx: X - 3.8, minz: rz0 - 0.2, maxz: rz1, zr: rz0, h0: Y, h1: Y, hf: (px, pz) => rh(pz) });
+  for (let k = 0; k < 8; k++) { const za = lerp(rz0, rz1, k / 8), zb = lerp(rz0, rz1, (k + 1) / 8); G.stone.quad([X - 8.2, rh(zb), zb], [X - 3.8, rh(zb), zb], [X - 3.8, rh(za), za], [X - 8.2, rh(za), za], [0, 1, 0], [0, zb / 4, 1.1, zb / 4, 1.1, za / 4, 0, za / 4], c(0xcfc7b8)); }
+  for (const u of [-8.3, -3.7]) for (let k = 0; k < 8; k++) { const za = lerp(rz0, rz1, k / 8), zb = lerp(rz0, rz1, (k + 1) / 8), lo = Math.min(rh(za), rh(zb)) - 3; G.stone.box(X + u - 0.1, lo, za, X + u + 0.1, Math.max(rh(za), rh(zb)) + 0.1, zb, 4, c(0xcfc7b8)); }
+  // ---------- outer walls ----------
+  B(G.wall, -13, 0, -9, 13, H, -8.75, WALL, true);
+  B(G.wall, -13, 0, -9, -12.75, H, 7, WALL, true); B(G.wall, 12.75, 0, -9, 13, H, 7, WALL, true);
+  // a strip of dark wood cladding on the left part, and windows in the side walls
+  B(G.wood, -13.02, 0, -9.02, -6, H, -8.98, c(0x7a5236)); B(G.wood, -13.05, 0, -9, -13.0, H, 7, c(0x7a5236));
+  for (const w of [-5, 1]) { B(G.glass, 12.98, 1.1, w, 13.03, 3.2, w + 3, WHITE); B(G.inner, 12.68, 0.95, w - 0.15, 12.75, 3.35, w + 3.15, c(0xf0ece4)); B(G.glow, 12.66, 1.1, w, 12.7, 3.2, w + 3, c(0xa9cfe8)); }
+  // front: glass from floor to ceiling, with a door
+  B(G.wall, -13, 0, 6.75, -11, H, 7, WALL, true); B(G.wall, 12, 0, 6.75, 13, H, 7, WALL, true);
+  B(G.wall, -7, 2.7, 6.75, -5, H, 7, WALL, false);
+  for (const [a, b] of [[-11, -7], [-5, 12]]) { B(G.glass, a, 0.05, 6.86, b, 3.7, 6.92, WHITE, true); B(G.inner, a, 3.7, 6.8, b, H, 6.98, c(0x2b2d33)); B(G.inner, a, 0, 6.8, b, 0.06, 6.98, c(0x2b2d33)); for (let u = a + 2.5; u < b - 0.5; u += 2.5) B(G.inner, u - 0.04, 0, 6.82, u + 0.04, 3.7, 6.96, c(0x2b2d33)); }
+  const door = addDoor(X - 7, X - 5, Z + 6.88, Y, 2.7, 0x3a2a1c); v.door = door;
+  door.lock = () => !villaMine(v); door.lockText = () => `E · ${v.name} bekijken (${villaOwned(v) ? 'van jou' : 'te koop / te huur'})`; door.onLocked = () => openVillaMenu(v);
+  // ---------- roof, with an upper storey box and an overhang over the terrace ----------
+  B(G.roof, -14, H, -10, 14, H + 0.45, 9.5, 0xf0ece4, true); B(G.roof, -14.05, H + 0.1, 9.45, 14.05, H + 0.4, 9.55, c(ACC));
+  B(G.wall, -13, H + 0.45, -9, 2, H + 3.8, -1, WALL, true); B(G.glass, -12, H + 1.1, -0.98, 1, H + 3.3, -0.93, WHITE); B(G.inner, -12.1, H + 1.0, -1.02, 1.1, H + 3.4, -0.99, c(0x3a5a74));
+  B(G.roof, -13.5, H + 3.8, -9.5, 2.5, H + 4.15, -0.5, 0xf0ece4, true);
+  for (const u of [-13.6, 13.6]) B(G.wall, u - 0.2, 0, 9.1, u + 0.2, H, 9.5, WALL, true); // posts under the overhang
+  // ---------- floors and ceilings inside ----------
+  floorQ(G.marble, -12.75, -8.75, 12.75, 6.75, 0.012, 2.4);
+  floorQ(G.planks, -12.75, -8.75, -3.125, -1.625, 0.02, 3);
+  G.ceil.quad([X - 12.75, Y + H - 0.01, Z - 8.75], [X + 12.75, Y + H - 0.01, Z - 8.75], [X + 12.75, Y + H - 0.01, Z + 6.75], [X - 12.75, Y + H - 0.01, Z + 6.75], [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1], c(0xffffff));
+  for (const [u0, v0, u1, v1] of [[-10, -6, -6, -4], [-1, -7, 1, -5], [6, -7, 10, -5], [-9, 1, -5, 4], [-2, 1, 2, 4], [6.5, 0, 9.5, 2]]) { const yy = Y + H - 0.03; G.glow.quad([X + u0, yy, Z + v0], [X + u1, yy, Z + v0], [X + u1, yy, Z + v1], [X + u0, yy, Z + v1], [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1], c(0xfff4dc).multiplyScalar(1.6)); }
+  // ---------- inner walls: bedroom (left back) and bathroom (middle back) ----------
+  B(G.wall, -12.75, 0, -1.625, -7.2, H, -1.375, WALL, true); B(G.wall, -5.8, 0, -1.625, -2.875, H, -1.375, WALL, true); B(G.wall, -7.2, 2.6, -1.625, -5.8, H, -1.375, WALL, false);
+  addDoor(X - 7.2, X - 5.8, Z - 1.5, Y, 2.6, 0xf0ece4);
+  B(G.wall, -3.125, 0, -8.75, -2.875, H, -1.375, WALL, true);
+  B(G.wall, 2.875, 0, -8.75, 3.125, H, -3.375, WALL, true);
+  B(G.wall, -2.875, 0, -3.625, -1, H, -3.375, WALL, true); B(G.wall, 0.4, 0, -3.625, 2.875, H, -3.375, WALL, true); B(G.wall, -1, 2.6, -3.625, 0.4, H, -3.375, WALL, false);
+  addDoor(X - 1, X + 0.4, Z - 3.5, Y, 2.6, 0xf0ece4);
+  // ---------- bedroom ----------
+  B(G.inner, -10.4, 0, -8.75, -6.0, 1.5, -8.5, 0x8d8f96, true);                      // headboard
+  B(G.wood, -10.2, 0, -8.5, -6.2, 0.45, -5.8, c(WOODD), true);                       // bed frame
+  B(G.inner, -10.1, 0.45, -8.45, -6.3, 0.75, -5.9, 0xf7f5f0);                         // mattress
+  B(G.inner, -10.12, 0.75, -7.4, -6.28, 0.86, -5.85, c(ACC));                         // duvet
+  B(G.inner, -9.8, 0.75, -8.4, -8.4, 0.98, -7.8, 0xffffff); B(G.inner, -7.9, 0.75, -8.4, -6.5, 0.98, -7.8, 0xffffff); // pillows
+  for (const u of [-11.3, -5.9]) { B(G.wood, u, 0, -8.7, u + 0.75, 0.55, -8.05, c(WOODD), true); B(G.inner, u + 0.25, 0.55, -8.5, u + 0.5, 0.75, -8.25, 0x2b2d33); B(G.glow, u + 0.15, 0.75, -8.6, u + 0.6, 1.05, -8.15, c(0xffe2a8).multiplyScalar(1.4)); }
+  B(G.wood, -12.75, 0, -5.2, -12.1, 2.5, -1.9, c(0x7a5236), true); B(G.inner, -12.1, 1.0, -3.6, -12.06, 1.6, -3.5, 0xc9a24a);
+  B(G.inner, -10.6, 0.02, -5.8, -5.8, 0.04, -3.0, 0xd8cbb2);                          // rug
+  B(G.inner, -3.16, 1.35, -6.35, -3.125, 2.95, -4.05, 0x2b2117); B(G.inner, -3.18, 1.5, -6.2, -3.16, 2.8, -4.2, c(ACC)); B(G.inner, -3.185, 1.9, -5.6, -3.18, 2.4, -4.8, 0xffffff); // painting
+  B(G.inner, -4.3, 0, -2.4, -3.6, 0.5, -1.8, 0xb5532f, true); B(G.inner, -4.4, 0.5, -2.5, -3.5, 1.7, -1.7, 0x3f8a2c);   // plant
+  // ---------- bathroom ----------
+  for (const [a, b2, d, e] of [[-2.8, -0.6, -8.7, -8.5], [-2.8, -0.6, -7.4, -7.2], [-2.8, -2.6, -8.5, -7.4], [-0.8, -0.6, -8.5, -7.4]]) B(G.inner, a, 0, d, b2, 0.6, e, 0xfafafa); B(G.inner, -2.6, 0, -8.5, -0.8, 0.15, -7.4, 0xfafafa);
+  addBoxCol(X - 2.8, Z - 8.7, X - 0.6, Z - 7.2, Y, Y + 0.6); B(G.water, -2.6, 0.15, -8.5, -0.8, 0.46, -7.4, WHITE); B(G.inner, -0.75, 0.6, -8.0, -0.65, 1.0, -7.9, 0x9aa0a8);
+  B(G.inner, 1.5, 0, -8.7, 2.85, 0.06, -7.3, 0xdfe3e8); B(G.glass, 1.45, 0.06, -8.7, 1.5, 2.2, -7.3, WHITE, true); B(G.inner, 2.3, 2.1, -8.74, 2.6, 2.15, -8.4, 0x9aa0a8);
+  B(G.inner, 2.25, 0, -5.6, 2.85, 0.42, -5.0, 0xfafafa, true); B(G.inner, 2.62, 0.42, -5.65, 2.85, 0.85, -4.95, 0xfafafa);
+  B(G.wood, -2.85, 0, -6.4, -2.3, 0.82, -5.0, c(WOODD), true); B(G.inner, -2.87, 0.82, -6.45, -2.25, 0.88, -4.95, 0xfafafa); B(G.inner, -2.87, 1.2, -6.2, -2.85, 2.2, -5.2, 0xbfd8e8);
+  B(G.inner, -2.8, 0, -4.4, -2.0, 0.02, -3.8, c(ACC)); // bath mat
+  // ---------- kitchen ----------
+  B(G.inner, 3.4, 0, -8.75, 11.7, 0.88, -8.05, 0xfafafa, true); B(G.inner, 3.38, 0.88, -8.75, 11.72, 0.94, -8.0, 0x2b2d33);
+  B(G.inner, 6.0, 0.94, -8.6, 6.9, 0.96, -8.15, 0x111111); B(G.inner, 9.0, 0.9, -8.6, 10.0, 0.95, -8.2, 0x9aa0a8);
+  B(G.inner, 3.4, 1.6, -8.75, 11.7, 2.45, -8.4, 0xfafafa); B(G.inner, 5.9, 2.45, -8.75, 7.0, 3.3, -8.3, 0x9aa0a8);
+  for (let u = 4.4; u < 11.7; u += 1) B(G.inner, u - 0.02, 1.7, -8.41, u + 0.02, 2.35, -8.39, 0xc9c9c9);
+  B(G.inner, 11.8, 0, -8.75, 12.7, 2.15, -7.85, 0xdfe5ec, true); B(G.inner, 12.2, 0.9, -7.86, 12.24, 1.9, -7.82, 0x7a8088);
+  B(G.wood, 5.6, 0, -5.6, 10.4, 0.88, -4.5, c(WOODD), true); B(G.inner, 5.45, 0.88, -5.75, 10.55, 0.95, -4.2, 0xf2f0ea);
+  for (const u of [6.6, 8.0, 9.4]) { B(G.inner, u - 0.04, 0, -3.94, u + 0.04, 0.72, -3.86, 0x2b2d33); B(G.inner, u - 0.22, 0.72, -4.12, u + 0.22, 0.78, -3.68, c(ACC)); seat(u, -3.9, 0, Math.PI, 0.3); }
+  for (const u of [6.8, 8.0, 9.2]) { B(G.inner, u - 0.01, 2.7, -5.06, u + 0.01, H, -5.04, 0x2b2d33); B(G.glow, u - 0.18, 2.5, -5.23, u + 0.18, 2.7, -4.87, c(0xffe2a8).multiplyScalar(1.6)); }
+  // ---------- dining ----------
+  B(G.wood, 5.8, 0.74, 0, 9.8, 0.8, 1.6, c(0x6e4a34)); for (const [u, w] of [[6, 0.2], [9.6, 0.2], [6, 1.4], [9.6, 1.4]]) B(G.inner, u - 0.05, 0, w - 0.05, u + 0.05, 0.74, w + 0.05, 0x2b2d33);
+  addBoxCol(X + 5.8, Z, X + 9.8, Z + 1.6, Y, Y + 0.8);
+  for (const u of [6.4, 7.8, 9.2]) for (const [w, s] of [[-0.6, 1], [2.2, -1]]) { B(G.inner, u - 0.25, 0.42, w - 0.25, u + 0.25, 0.48, w + 0.25, 0xf2f0ea); B(G.inner, u - 0.25, 0.48, w - 0.25 * s - 0.04, u + 0.25, 1.0, w - 0.25 * s + 0.04, 0xf2f0ea); B(G.inner, u - 0.2, 0, w - 0.2, u + 0.2, 0.42, w + 0.2, 0x2b2d33); seat(u, w, 0, s > 0 ? 0 : Math.PI); }
+  // ---------- living room ----------
+  B(G.inner, -12.72, 1.2, 1.2, -12.62, 3.0, 4.6, 0x111214); B(G.glow, -12.62, 1.28, 1.3, -12.6, 2.92, 4.5, c(0x1b3a6c).multiplyScalar(1.2));
+  B(G.wood, -12.75, 0, 1.0, -12.2, 0.5, 4.8, c(WOODD), true);
+  B(G.inner, -8.6, 0, 0.6, -7.2, 0.45, 5.2, 0xe8e0d0, true); B(G.inner, -7.5, 0.45, 0.6, -7.1, 1.05, 5.2, 0xe2d8c4, true);
+  B(G.inner, -8.6, 0.45, 0.6, -7.2, 0.72, 0.95, 0xe2d8c4); B(G.inner, -8.6, 0.45, 4.85, -7.2, 0.72, 5.2, 0xe2d8c4);
+  for (const w of [1.6, 2.9, 4.2]) { B(G.inner, -7.6, 0.45, w - 0.45, -7.35, 0.95, w + 0.45, c(ACC)); seat(-8.0, w, 0, -Math.PI / 2); }
+  B(G.wood, -10.6, 0.36, 2.0, -9.4, 0.42, 3.8, c(WOODD)); B(G.inner, -10.5, 0, 2.1, -9.5, 0.36, 3.7, 0x2b2d33); addBoxCol(X - 10.6, Z + 2, X - 9.4, Z + 3.8, Y, Y + 0.42);
+  B(G.inner, -11.6, 0.02, 0.4, -6.6, 0.04, 5.6, 0xc8b8a0); B(G.inner, -11.2, 0.04, 0.8, -7.0, 0.05, 5.2, 0xe6dccb);
+  // fireplace on the bedroom wall
+  B(G.stone, -11.2, 0, -1.375, -8.4, 1.4, -0.95, 0x8d8a84, true); B(G.stone, -10.9, 1.4, -1.375, -8.7, H, -1.15, 0x8d8a84);
+  B(G.inner, -10.5, 0.2, -0.97, -9.1, 0.95, -0.94, 0x111111); B(G.glow, -10.3, 0.25, -0.95, -9.3, 0.75, -0.93, c(0xff8a2a).multiplyScalar(2.2));
+  B(G.glow, -10.0, 0.25, -0.94, -9.6, 0.95, -0.92, c(0xffd24a).multiplyScalar(2.4));
+  // bookcase next to the bedroom door
+  B(G.wood, -5.6, 0, -1.375, -3.3, 2.4, -1.0, c(0x7a5236), true);
+  for (let k = 0; k < 4; k++) for (let j = 0; j < 7; j++) { const u = -5.5 + j * 0.3, hh = 0.32 + ((k * 7 + j) % 3) * 0.05; B(G.inner, u, 0.1 + k * 0.58, -1.0, u + 0.24, 0.1 + k * 0.58 + hh, -0.97, [0xc0392b, 0x2f6fd0, 0xe0c040, 0x2fa84f, 0x8e44ad][(k * 7 + j) % 5]); }
+  // grand piano by the window
+  B(G.inner, 0.2, 0.72, 2.8, 2.0, 1.02, 5.0, 0x0d0d0f, true); B(G.inner, 0.2, 1.02, 2.8, 2.0, 1.05, 3.1, 0xf2f2f2);
+  for (const [u, w] of [[0.35, 3.0], [1.85, 3.0], [1.1, 4.8]]) B(G.inner, u - 0.06, 0, w - 0.06, u + 0.06, 0.72, w + 0.06, 0x0d0d0f);
+  B(G.inner, 0.6, 0.42, 2.1, 1.6, 0.5, 2.5, 0x0d0d0f); B(G.inner, 0.65, 0, 2.15, 1.55, 0.42, 2.45, 0x0d0d0f); seat(1.1, 2.3, 0, 0);
+  // plants, a floor lamp and a painting
+  for (const [u, w] of [[-12.2, -0.6], [12.1, 6.1], [2.4, 6.1], [-12.2, 6.1]]) { B(G.inner, u - 0.3, 0, w - 0.3, u + 0.3, 0.55, w + 0.3, 0xe8e2d6, true); B(G.inner, u - 0.45, 0.55, w - 0.45, u + 0.45, 1.9, w + 0.45, 0x3f8a2c); }
+  B(G.inner, -12.3, 0, 5.4, -12.2, 1.75, 5.5, 0x2b2d33); B(G.glow, -12.5, 1.75, 5.2, -12.0, 2.15, 5.7, c(0xfff0c8).multiplyScalar(1.5));
+  B(G.inner, 0.85, 1.25, -3.375, 2.85, 2.75, -3.35, 0x2b2117); B(G.inner, 1.0, 1.4, -3.35, 2.7, 2.6, -3.33, c(ACC)); B(G.inner, 1.4, 1.7, -3.33, 2.0, 2.2, -3.325, 0xffe28a);
+  // ---------- terrace: pool, loungers, parasol, palms ----------
+  B(G.stone, 1, 0, 9.5, 11.5, 0.45, 9.9, 0xf0ece4, true); B(G.stone, 1, 0, 15.1, 11.5, 0.45, 15.5, 0xf0ece4, true);
+  B(G.stone, 1, 0, 9.9, 1.4, 0.45, 15.1, 0xf0ece4, true); B(G.stone, 11.1, 0, 9.9, 11.5, 0.45, 15.1, 0xf0ece4, true);
+  B(G.water, 1.4, 0.3, 9.9, 11.1, 0.34, 15.1, WHITE); addBoxCol(X + 1.4, Z + 9.9, X + 11.1, Z + 15.1, Y - 1, Y + 0.3);
+  B(G.inner, 10.5, 0.45, 9.95, 10.55, 1.3, 10.05, 0xd0d4dc); B(G.inner, 10.95, 0.45, 9.95, 11.0, 1.3, 10.05, 0xd0d4dc);
+  for (const u of [-11.5, -8.5]) { B(G.inner, u, 0.25, 10, u + 1.0, 0.35, 12.2, 0xffffff); B(G.inner, u, 0.35, 10, u + 1.0, 0.95, 10.5, 0xffffff); B(G.inner, u + 0.1, 0, 10.2, u + 0.9, 0.25, 12, 0x9aa0a8); seat(u + 0.5, 11.3, -0.1, Math.PI); }
+  B(G.inner, -9.85, 0, 13.0, -9.75, 2.4, 13.1, 0xe8e2d6); B(G.inner, -11.6, 2.4, 11.2, -8.0, 2.55, 14.9, c(ACC));
+  B(G.inner, -12, 0, 13.2, -11, 0.6, 14.2, 0x9aa0a8); // outdoor kitchen / table
+  const palms = []; for (const [u, w] of [[-13.2, 17.2], [13.2, 17.2], [13.0, 8.4]]) { palms.push({ x: X + u, y: Y, z: Z + w, ry: u, s: 1.05 }); addCircCol(X + u, Z + w, 0.3, Y - 1, Y + 8); }
+  instChunks(palmTrunkGeo(), MATS.palmTrunk || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), palms);
+  instChunks(palmFrondGeo(), MATS.frond || new THREE.MeshStandardMaterial({ map: TEX.frond, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 }), palms);
+  // ---------- the sign at the bottom of the ramp (redrawn when you buy or rent it) ----------
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const sx = X - 10.4, sz = rz1 - 1.5, sy = heightAt(sx, sz), post = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.6, metalness: 0.5 });
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.6, 0.14), post); p.position.set(sx + s * 1.2, sy + 1.3, sz); scene.add(p); }
+  const board = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.4, 0.1), [post, post, post, post, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }), post]); board.position.set(sx, sy + 2.1, sz); scene.add(board);
+  addBoxCol(sx - 1.4, sz - 0.1, sx + 1.4, sz + 0.1, sy, sy + 2.8);
+  v.sign = { x: sx, z: sz + 1.4, cv, tex };
+  v.cx = X; v.cz = Z - 1; v.y0 = Y - 0.8; v.box = [X - 12.75, Z - 8.75, X + 12.75, Z + 6.9];
+  v.bed = { x: X - 8.2, z: Z - 6.5 }; v.fridge = { x: X + 12.2, z: Z - 7.2 }; v.front = { x: X - 6, z: Z + 9.5 };
+  drawVillaSign(v);
+  VILLAS.push(v);
+  PARK_SPOTS.push({ x: X - 13, z: rz1 + 4, yaw: Math.PI / 2, type: ['sport', 'super', 'suv', 'coupe'][v.id % 4] });
+  ESC_SPAWNS.push({ x: X - 6, z: rz1 + 4, yaw: 0, n: v.name });
+}
+function drawVillaSign(v) {
+  const g = v.sign.cv.getContext('2d'), own = villaOwned(v), rent = villaRented(v);
+  g.fillStyle = own || rent ? '#1d5a30' : '#ffffff'; g.fillRect(0, 0, 512, 256); g.strokeStyle = '#' + v.accent.toString(16).padStart(6, '0'); g.lineWidth = 14; g.strokeRect(7, 7, 498, 242);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = own || rent ? '#ffffff' : '#1a1a1a';
+  g.font = '700 58px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText(v.name.toUpperCase(), 256, 64);
+  g.font = '900 64px "Anton", Impact, sans-serif'; g.fillStyle = own || rent ? '#ffe28a' : '#c0392b'; g.fillText(own ? 'VAN JOU' : rent ? 'GEHUURD' : 'TE KOOP', 256, 140);
+  g.font = '600 34px "Barlow Condensed", sans-serif'; g.fillStyle = own || rent ? '#ffffff' : '#333333';
+  g.fillText(own ? 'Welkom thuis!' : rent ? 'Tot je huur afloopt' : `${fmtCash(v.price)} · of huren ${fmtCash(villaRentPrice(v))}/dag`, 256, 208);
+  v.sign.tex.needsUpdate = true;
+}
+// ---------- buying, renting and selling ----------
+const VMENU = { v: null };
+function openVillaMenu(v) { VMENU.v = v; openMenu('villa'); }
+function renderVillaMenu(list, T) {
+  const v = VMENU.v; if (!v) return;
+  const own = villaOwned(v), rent = villaRented(v), left = Math.max(0, num(VOWN.rent[v.id]) - Date.now());
+  T(`🏡 ${v.name}`, own ? 'Deze villa is van jou!' : rent ? `Je huurt deze villa nog ${Math.ceil(left / 60000)} minuten` : 'Luxe villa met zwembad · woonkamer met open haard · keuken met kookeiland · vleugel · slaapkamer · badkamer');
+  if (!own) menuRow(list, 'Kopen', `Voor altijd van jou · ${fmtCash(v.price)}`, `Kopen ${fmtCash(v.price)}`, ME.cash >= v.price, () => {
+    if (ME.cash < v.price) return; giveCash(-v.price, `${v.name} gekocht`); VOWN.owned.add(v.id); delete VOWN.rent[v.id]; saveVillas(); drawVillaSign(v); setDoor(v.door, true);
+    AUDIO.cash(); UI.banner('Gefeliciteerd!', `${v.name} is nu van jou`, 'win', 3200); closeMenu();
+  });
+  if (!own) menuRow(list, rent ? 'Huur verlengen' : 'Huren', `Eén speldag (24 minuten) · ${fmtCash(villaRentPrice(v))}`, `Huren ${fmtCash(villaRentPrice(v))}`, ME.cash >= villaRentPrice(v), () => {
+    const p = villaRentPrice(v); if (ME.cash < p) return; giveCash(-p, `${v.name} gehuurd`); VOWN.rent[v.id] = Math.max(Date.now(), num(VOWN.rent[v.id])) + DAY_MS; saveVillas(); drawVillaSign(v); setDoor(v.door, true);
+    AUDIO.cash(); UI.banner('Veel plezier!', `Je huurt ${v.name} voor een dag`, 'win', 3000); closeMenu();
+  });
+  if (own) {
+    menuRow(list, 'Naar binnen', 'De voordeur gaat open', 'Openen', true, () => { setDoor(v.door, true); closeMenu(); });
+    const back = Math.round(v.price * 0.7); menuRow(list, 'Verkopen', `Je krijgt ${fmtCash(back)} terug (70%)`, `Verkopen ${fmtCash(back)}`, true, () => {
+      VOWN.owned.delete(v.id); saveVillas(); drawVillaSign(v); setDoor(v.door, false); giveCash(back, `${v.name} verkocht`); AUDIO.cash(); closeMenu();
+    });
+  }
+}
+function villaNear() {
+  if (CARSIM || ME.dead || ME.busted || ME.sit) return null;
+  for (const v of VILLAS) if (Math.hypot(ME.x - v.sign.x, ME.z - v.sign.z) < 2.6) return v;
+  return null;
+}
+function villaInsideOf(x, z) { for (const v of VILLAS) if (x > v.box[0] && x < v.box[2] && z > v.box[1] && z < v.box[3] && Math.abs(ME.y - v.y) < 2) return v; return null; }
+function villaSpot() {
+  if (CARSIM || ME.dead || ME.busted || ME.sit) return null;
+  const v = villaInsideOf(ME.x, ME.z); if (!v || !villaMine(v)) return null;
+  if (Math.hypot(ME.x - v.bed.x, ME.z - v.bed.z) < 2.8) return 'bed';
+  if (Math.hypot(ME.x - v.fridge.x, ME.z - v.fridge.z) < 1.8) return 'fridge';
+  return null;
+}
+function villaPrompt() {
+  const v = villaNear(); if (v) return `E · ${v.name} (${villaOwned(v) ? 'van jou' : villaRented(v) ? 'gehuurd' : `te koop ${fmtCash(v.price)}`})`;
+  const s = villaSpot(); if (!s) return '';
+  if (s === 'bed') return WANT.stars > 0 ? 'Je kunt niet slapen terwijl de politie je zoekt' : canSleep() ? 'E · Slapen in je villa' : 'Je bent nog niet moe (slapen kan vanaf 20:00)';
+  const day = Math.floor((gameNow() + DAY.off) / DAY_MS);
+  return NEED.fridgeDay === day ? 'De koelkast is leeg (morgen weer vol)' : 'E · Pak iets uit de koelkast (gratis)';
+}
+function villaInput() {
+  if (!INPUT.pressed.KeyE || MENU.open) return false;
+  const v = villaNear(); if (v) { openVillaMenu(v); return true; }
+  const s = villaSpot(); if (!s) return false;
+  if (s === 'bed' && WANT.stars === 0 && canSleep()) { sleep(); ME.hp = 100; }
+  if (s === 'fridge') { const day = Math.floor((gameNow() + DAY.off) / DAY_MS); if (NEED.fridgeDay !== day) { NEED.fridgeDay = day; feed(50, 50, 0); UI.feed('Lekker! Eten +50 · Drinken +50', 'm'); AUDIO.tone(520, 0.1, 'triangle', 0.1); } }
+  return true;
+}
+// rentals run out: lock the door again and redraw the sign
+let VILLA_T = 0;
+function updateVillas() {
+  if (performance.now() - VILLA_T < 2000) return; VILLA_T = performance.now();
+  for (const v of VILLAS) {
+    const r = num(VOWN.rent[v.id]); if (!r || r > Date.now()) continue;
+    delete VOWN.rent[v.id]; saveVillas(); drawVillaSign(v);
+    if (!villaOwned(v)) { setDoor(v.door, false); UI.feed(`Je huur van ${v.name} is afgelopen`, 'k'); }
+  }
+}
+
 // ======================= CHARACTER & CAR MODELS =======================
 const CHAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.7 });
 const GUN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.6 });
@@ -8789,7 +9041,7 @@ function updateOnFoot(dt) {
     const c = nearestCar(), rc = RIDE.cand;
     if (rc && (!c || rc.d < boxDist(ME.x, ME.z, c.st, c.model.T))) enterRide(rc); else if (c) enterCar(c);
   }
-  if (!frozen && !(casinoInput() || seatInput() || stadInput() || jobInput() || airportInput() || diveInput() || skiInput() || woodInput() || doorInput() || iceRaceInput() || marketInput() || mafiaInput())) { storeInput(); homeInput(); hotelInput(); pubInput(); }
+  if (!frozen && !(casinoInput() || seatInput() || stadInput() || jobInput() || airportInput() || diveInput() || skiInput() || woodInput() || doorInput() || villaInput() || iceRaceInput() || marketInput() || mafiaInput())) { storeInput(); homeInput(); hotelInput(); pubInput(); }
   if (INPUT.pressed.KeyK && !frozen && now - GAME.unstuckT > 8000) { GAME.unstuckT = now; unstick(); }
 }
 function unstick() {
@@ -9684,6 +9936,7 @@ function renderMenu() {
   $('storeCash').textContent = fmtCash(ME.cash);
   if (MENU.kind === 'buy') { renderBuyMenu(list, T); return; }
   if (MENU.kind === 'phone') { renderPhone(list, T); return; }
+  if (MENU.kind === 'villa') { renderVillaMenu(list, T); return; }
   if (MENU.kind === 'casino') { renderCasino(list, T); return; }
   if (MENU.kind === 'jobs') { renderJobs(list, T); return; }
   if (MENU.kind === 'gangtp') { renderGangTp(list, T); return; }
@@ -10834,6 +11087,8 @@ function taxiDests() {
   if (VV.plaza) { const b = VV.plaza; out.push({ n: 'Ciudad Verde (Plaza Verde)', x: b.cx - 10, z: b.z1 - 8 }); }
   if (PLACES.king) out.push({ n: 'Standbeeld The King', x: PLACES.king.x, z: PLACES.king.z });
   { const p = VV.blocks.find(q => q.type === 'park' && q.i === 5); if (p) out.push({ n: 'Parque Verde (de vijver)', x: p.cx + 2, z: p.cz + 14 }); }
+  for (const v of VILLAS) if (villaMine(v)) out.push({ n: `Mijn villa: ${v.name}`, x: v.front.x, z: v.front.z });
+  { const fs = VILLAS.filter(v => !villaMine(v)).sort((a, b) => Math.hypot(a.cx - ME.x, a.cz - ME.z) - Math.hypot(b.cx - ME.x, b.cz - ME.z))[0]; if (fs) out.push({ n: `Villa te koop: ${fs.name} (${fmtCash(fs.price)})`, x: fs.sign.x + 2, z: fs.sign.z + 1 }); }
   out.push({ n: 'De megakerstboom', x: MEGA.x - 8, z: MEGA.z + 70 });
   return out;
 }
@@ -12177,6 +12432,7 @@ const UI = {
     if (ST.gate) out.push({ x: STAD.cx, z: STAD.cz, kind: 'tag', a: { t: 'St', c: '#ff7a1f' } });
     if (PISTE.top) { out.push({ x: PISTE.top.x, z: PISTE.top.z, kind: 'tag', a: { t: 'Sl', c: '#3aa0d8' } }, { x: SKV.x, z: SKV.z, kind: 'tag', a: { t: 'Dp', c: '#1b6f9a' } }); for (const h of SKI.huts) if (h.onHill) out.push({ x: h.x, z: h.z, kind: 'tag', a: { t: 'Hu', c: '#8a5a34' } }); }
     if (PLACES.light) out.push({ x: PLACES.light.x, z: PLACES.light.z, kind: 'light' });
+    for (const v of VILLAS) out.push(villaMine(v) ? { x: v.cx, z: v.cz, kind: 'myvilla' } : { x: v.cx, z: v.cz, kind: 'tag', a: { t: 'Vi', c: '#2a9d8f' } });
     out.push({ x: MEGA.x, z: MEGA.z, kind: 'tag', a: { t: 'XL', c: '#1d7a3a' } });
     if (PLACES.king) out.push({ x: PLACES.king.x, z: PLACES.king.z - 12, kind: 'king' });
     out.push({ x: MTB.camp.x, z: MTB.camp.z, kind: 'tag', a: { t: 'Mb', c: '#3f7a2c' } }, { x: DV.desk.x, z: DV.desk.z, kind: 'tag', a: { t: 'Du', c: '#0b8fa8' } });
@@ -12220,6 +12476,10 @@ const UI = {
     else if (kind === 'mycar') { g.fillStyle = '#2fe3c8'; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x + 6, y + 5); g.lineTo(x - 6, y + 5); g.closePath(); g.fill(); g.stroke(); }
     else if (kind === 'brace') { g.fillStyle = '#0e7fa8'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 9, y - 7.5, 18, 15); g.strokeRect(x - 9, y - 7.5, 18, 15); g.fillStyle = '#fff'; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('⚓', x, y + 0.5); }
     else if (kind === 'race') { g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 9, y - 7.5, 18, 15); g.strokeRect(x - 9, y - 7.5, 18, 15); g.fillStyle = '#fff'; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('F1', x, y + 0.5); }
+    else if (kind === 'myvilla') { // a golden house: your own villa
+      g.fillStyle = '#c9a227'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 8.5, y - 2); g.lineTo(x + 6.5, y - 2); g.lineTo(x + 6.5, y + 7); g.lineTo(x - 6.5, y + 7); g.lineTo(x - 6.5, y - 2); g.lineTo(x - 8.5, y - 2); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#fff'; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('V', x, y + 2);
+    }
     else if (kind === 'king') { // a golden crown with red and blue gems
       g.fillStyle = '#5a1f6e'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 9, y - 9, 18, 18); g.strokeRect(x - 9, y - 9, 18, 18);
       g.fillStyle = '#ffd23a'; g.strokeStyle = '#8a6400'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x - 7, y + 5); g.lineTo(x - 7, y - 4); g.lineTo(x - 3.5, y); g.lineTo(x, y - 6.5); g.lineTo(x + 3.5, y); g.lineTo(x + 7, y - 4); g.lineTo(x + 7, y + 5); g.closePath(); g.fill(); g.stroke();
@@ -12336,7 +12596,7 @@ const UI = {
     ['shop', null, 'Winkel overvallen'], ['shopx', null, 'Net overvallen'], ['hotel', null, 'Hotel (overvallen)'], ['search', null, 'Politie zoekt hier'],
     ['buy', { sell: 'super' }, 'Supermarkt'], ['buy', { sell: 'food' }, 'Eten'], ['buy', { sell: 'drink' }, 'Drinken'], ['buy', { sell: 'cafe' }, 'Café'],
     ['buy', { sell: 'pub' }, 'Kroeg'], ['buy', { sell: 'market' }, 'Markt'], ['buy', { sell: 'fireworks' }, 'Vuurwerk'], ['tag', { t: 'Km', c: '#c0392b' }, 'Kerstmarkt'],
-    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['light', null, 'Vuurtoren'], ['tag', { t: 'XL', c: '#1d7a3a' }, 'Megakerstboom'], ['king', null, 'Standbeeld The King'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
+    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['light', null, 'Vuurtoren'], ['tag', { t: 'Vi', c: '#2a9d8f' }, 'Villa te koop / te huur'], ['myvilla', null, 'Jouw villa'], ['tag', { t: 'XL', c: '#1d7a3a' }, 'Megakerstboom'], ['king', null, 'Standbeeld The King'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
     ['sgarage', null, 'Garage'], ['gas', null, 'Tankstation'], ['sair', null, 'Vliegveld'], ['race', null, 'F1-race'], ['brace', null, 'Bootrace'],
   ],
   MINI_LEGEND: ['Thuis', 'Opdracht', 'Jouw auto', 'Politieauto', 'Winkel overvallen', 'Supermarkt', 'Eten', 'Drinken', 'Garage', 'Tankstation', 'Kerstmarkt', 'Markt'],
@@ -12412,6 +12672,7 @@ const UI = {
     else if (marketPrompt()) pr = marketPrompt();
     else if (fuelPrompt()) pr = fuelPrompt();
     else if (racePrompt()) pr = racePrompt();
+    else if (villaPrompt()) pr = villaPrompt();
     else if (homePrompt()) pr = homePrompt();
     else if (hotelPrompt()) pr = hotelPrompt();
     else if (pubPrompt()) pr = pubPrompt();
@@ -12514,7 +12775,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
+  window.__TH = { MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
@@ -12692,7 +12953,7 @@ function gameUpdate(dt) {
   if (CARSIM) updateCar(dt); else if (ME.ride) updateRide(dt); else updateOnFoot(dt);
   updateTank(dt); updateJet(dt);
   if (CARSIM) fuelTick(dt);
-  updatePhone(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateDesert(dt); updateForest(dt); updateDive(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
+  updatePhone(); updateVillas(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateDesert(dt); updateForest(dt); updateDive(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
   indoorLight(HOTEL.inside || PUB.inside || CAS.inside || homeInside(ME.x, ME.z), ME.x, ME.y, ME.z);
   updateRace(dt);
   updateWeapon(dt);

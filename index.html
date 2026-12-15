@@ -8171,7 +8171,8 @@ const MY_MV = new Map();
 let PLAYER = null, CARSIM = null;
 const REMOTE = new Map();
 const INPUT = { k: {}, pressed: {}, lmb: false, rmb: false, locked: false, noLock: false };
-const CAM = { yaw: 0, pitch: -0.12, cur: 4, lastMouse: 0, shake: 0, fov: 70, mode: 'title', t: 0 };
+const CAM = { yaw: 0, pitch: -0.12, cur: 4, lastMouse: 0, shake: 0, fov: 70, mode: 'title', t: 0, zoom: 1, zoomT: 0 };
+try { const z = parseFloat(localStorage.getItem('lbt_zoom')); if (isFinite(z)) CAM.zoom = clamp(z, 0.35, 5); } catch (e) { }
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const fmtCash = v => '$' + Math.max(0, Math.round(v)).toLocaleString('nl-NL');
 
@@ -8913,7 +8914,7 @@ function updateWeapon(dt) {
   if (ME.holster && PLAYER.gun) PLAYER.setGun(false); else if (!ME.holster && !PLAYER.gun) { PLAYER.setGun(true); PLAYER.wid = null; PLAYER.setWeapon(ME.wp); }
   if (!UI.blocking()) {
     for (let i = 0; i < WEAPONS.length; i++) if (INPUT.pressed['Digit' + (i + 1)] && OWN.guns.has(WEAPONS[i].id)) { equip(WEAPONS[i].id); setHolster(false); }
-    if (INPUT.wheel) { cycleWeapon(INPUT.wheel > 0 ? 1 : -1); setHolster(false); INPUT.wheel = 0; }
+    if (INPUT.wheel && ME.aim) { cycleWeapon(INPUT.wheel > 0 ? 1 : -1); setHolster(false); INPUT.wheel = 0; } // while aiming the wheel changes weapon; otherwise it zooms (updateCamera)
     // G: next weapon; after your last weapon you put it away; G again takes the first one out
     if (INPUT.pressed.KeyG && !CARSIM && !ME.dead && !ME.busted) {
       const owned = WEAPONS.filter(w => OWN.guns.has(w.id)), i = owned.findIndex(w => w.id === ME.wp);
@@ -8946,6 +8947,10 @@ function updateCamera(dt) {
     camera.position.set(ME.x, ME.y + 1.36, ME.z - 0.1); camera.rotation.set(CAM.pitch, CAM.yaw + Math.PI, 0);
     const f = INPUT.rmb ? 28 : 62; CAM.fov += (f - CAM.fov) * Math.min(1, dt * 6); camera.fov = CAM.fov; camera.updateProjectionMatrix(); return;
   }
+  // zoom: mouse wheel, or hold + / -
+  { let zf = 1; if (INPUT.wheel && !ME.aim) { zf = INPUT.wheel > 0 ? 1.15 : 1 / 1.15; INPUT.wheel = 0; }
+    if (!UI.blocking()) { if (INPUT.k.Equal || INPUT.k.NumpadAdd || INPUT.k.BracketRight) zf /= Math.exp(dt * 1.1); if (INPUT.k.Minus || INPUT.k.NumpadSubtract || INPUT.k.Slash) zf *= Math.exp(dt * 1.1); }
+    if (zf !== 1) { CAM.zoom = clamp(CAM.zoom * zf, 0.35, 5); CAM.zoomT = performance.now(); try { localStorage.setItem('lbt_zoom', CAM.zoom.toFixed(2)); } catch (e) { } } }
   let px, py, pz, dist, fovT;
   if (ME.dead || ME.busted) { CAM.yaw += dt * 0.25; }
   const sy = Math.sin(CAM.yaw), cyw = Math.cos(CAM.yaw);
@@ -8971,6 +8976,7 @@ function updateCamera(dt) {
     px = ME.x - cyw * sh; pz = ME.z + sy * sh; py = ME.y + (ME.swim ? 1.2 : ME.dead ? 1.0 : 1.58);
     dist = ME.aim ? 2.1 : (ME.dead || ME.busted) ? 6 : 3.9; fovT = ME.aim ? (WPN[ME.wp].zoom ? 16 : 52) : 70;
   }
+  if (!ME.aim && !(CARSIM && INPUT.rmb && (CARSIM.T.fighter || CARSIM.T.tank))) dist *= CAM.zoom;
   const cp = Math.cos(CAM.pitch), dx = Math.sin(CAM.yaw) * cp, dy = Math.sin(CAM.pitch), dz = Math.cos(CAM.yaw) * cp;
   const hit = rayWorld(px, py, pz, -dx, -dy, -dz, dist + 0.3);
   let allow = hit ? Math.max(0.5, hit.t - 0.35) : dist;
@@ -12299,7 +12305,7 @@ const UI = {
     document.body.classList.toggle('keyson', mode !== 'off');
     if (mode === 'off') { el.className = 'mini'; el.innerHTML = '<kbd>I</kbd><span>Toetsen</span>'; return; }
     el.className = '';
-    const common = [['P', 'Telefoon'], ['M', 'Kaart'], ['J', 'Andere opdracht'], ['Tab', 'Spelers & geld'], ['Esc', 'Menu']];
+    const common = [['Muiswiel / + −', 'In- en uitzoomen'], ['P', 'Telefoon'], ['M', 'Kaart'], ['J', 'Andere opdracht'], ['Tab', 'Spelers & geld'], ['Esc', 'Menu']];
     const sets = {
       foot: ['Te voet', [['W A S D', 'Lopen'], ['Shift', 'Sprinten'], ['Spatie', 'Springen'], ['E', 'Gebruiken / kopen'], ['F', 'Instappen / stelen'], ['Rechtermuis', 'Richten'], ['Linkermuis', 'Schieten'], ['E (richten)', 'Overvallen'], ['R', 'Herladen'], ['G', ME.holster ? 'Wapen pakken' : 'Ander wapen / wegstoppen'], ['1–5', 'Wapen kiezen'], ['V / T', 'Vuurwerk'], ['B', 'Slee / ski\'s / snowboard'], ...(GANG.on ? [['X', 'Speler uit voertuig gooien'], ['N', 'Teleporteren']] : []), ...common]],
       footH: null,

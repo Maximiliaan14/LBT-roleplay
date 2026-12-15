@@ -6787,6 +6787,23 @@ function buildVerde() {
         });
         const m = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.12), new THREE.MeshStandardMaterial({ map: note, roughness: 0.9 }));
         m.position.set(nx - 0.05, y + 0.98, nz); m.rotation.y = -Math.PI / 2; scene.add(m);
+        // ...and it hides among a little rope fence of identical posts all round the pond, some with park notes on them
+        const R = Math.hypot(nx - pq.x, nz - pq.z), a0 = Math.atan2(nz - pq.z, nx - pq.x), N = 24, pm = post.material, pg = post.geometry, rope = new THREE.MeshStandardMaterial({ color: 0xc9b48a, roughness: 0.95 });
+        const P = []; for (let k = 0; k < N; k++) { const a = a0 + k / N * TAU; P.push([pq.x + Math.cos(a) * R, pq.z + Math.sin(a) * R, a]); }
+        for (let k = 1; k < N; k++) { const [px, pz] = P[k], q = new THREE.Mesh(pg, pm); q.position.set(px, y + 0.55, pz); q.rotation.y = -P[k][2]; q.castShadow = true; scene.add(q); addCircCol(px, pz, 0.1, y - 1, y + 1.1); }
+        for (let k = 0; k < N; k++) { const [ax, az] = P[k], [bx, bz] = P[(k + 1) % N], L = Math.hypot(bx - ax, bz - az); for (const h of [0.45, 0.85]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, L, 5).rotateZ(Math.PI / 2), rope); r.position.set((ax + bx) / 2, y + h - Math.abs(Math.sin(k)) * 0.02, (az + bz) / 2); r.rotation.y = -Math.atan2(bz - az, bx - ax); scene.add(r); } }
+        const NOTES = [['Parque Verde', 'NIET', 'VOEREN', '= eendjes', '= zwanen'], ['let op!', 'NIET', 'ZWEMMEN', '= diep', '= koud'], ['verboden', 'GEEN', 'VISSEN', '= vergunning', '= boete'], ['gemeente', 'HOND', 'AANLIJN', '= park', '= vijver'], ['oproep', 'KAT', 'KWIJT', '= Minoes', '= grijs'], ['let op!', 'GLAD', 'IJS', '= dun', '= gevaar']];
+        for (const [i, k] of [3, 7, 10, 14, 17, 21].entries()) {
+          const [hd, l1, l2, s1, s2] = NOTES[i], tx = canvasTex(256, 192, g => {
+            g.fillStyle = '#f4efdc'; g.fillRect(0, 0, 256, 192); g.fillStyle = 'rgba(120,100,60,0.15)'; for (let j = 0; j < 9; j++) g.fillRect(0, 34 + j * 18, 256, 1);
+            g.fillStyle = '#c0392b'; g.beginPath(); g.arc(128, 12, 7, 0, TAU); g.fill();
+            g.fillStyle = '#1f2a6b'; g.textAlign = 'center'; g.font = 'italic 700 26px "Comic Sans MS", "Segoe Print", cursive'; g.fillText(hd, 128, 52);
+            g.font = '700 30px "Courier New", monospace'; g.fillText(l1, 128, 98); g.fillText(l2, 128, 158);
+            g.font = 'italic 18px "Comic Sans MS", cursive'; g.fillText(s1, 128, 120); g.fillText(s2, 128, 180);
+          });
+          const [px, pz, a] = P[k], q = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.12), new THREE.MeshStandardMaterial({ map: tx, roughness: 0.9 }));
+          q.position.set(px + Math.cos(a) * 0.058, y + 0.98, pz + Math.sin(a) * 0.058); q.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)); scene.add(q);
+        }
       }
       for (let k = 0, n = 0; k < 120 && n < 26; k++) {
         const tx = lerp(x0 + 8, x1 - 8, rng()), tz = lerp(z0 + 8, z1 - 8, rng());

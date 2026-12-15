@@ -5010,7 +5010,7 @@ function buildCasino() {
   CAS.scr = scr.map((g, i) => { const m = new THREE.MeshBasicMaterial({ color: 0xffffff }); g.mesh(m, false); return m; }); CAS.neon = neon.map(g => { const m = new THREE.MeshBasicMaterial({ color: 0xffffff }); g.mesh(m, false); return m; });
   CAS.box = [L, B, R, F]; CAS.door = { x: b.cx, z: Z1 + 3 }; CAS.cx = b.cx; CAS.cz = b.cz; PLACES.casino = { x: b.cx, z: Z1 + 9 };
   for (const s of [-1, 1]) PARK_SPOTS.push({ x: b.cx + s * 14, z: b.z1 - 9, yaw: Math.PI / 2, type: 'limo', color: s > 0 ? 0x111214 : 0xf4f4f2 });
-  try { CAS.bet = CAS_BETS.includes(+localStorage.getItem('lbt_casbet')) ? +localStorage.getItem('lbt_casbet') : 10; } catch (e) { }
+  try { const b = Math.floor(+localStorage.getItem('lbt_casbet')); CAS.bet = b >= 1 && b <= 1e9 ? b : 10; } catch (e) { }
 }
 const casinoInside = (x, z) => CAS.box && x > CAS.box[0] && x < CAS.box[2] && z > CAS.box[1] && z < CAS.box[3];
 function updateCasino(dt) {
@@ -5088,6 +5088,12 @@ function renderCasino(list, T) {
   const btn = (p, txt, on, fn, cls) => { const b = el('button', 'btn ' + (cls || ''), txt); b.disabled = !on; b.onclick = () => { AUDIO.init(); fn(); }; p.appendChild(b); return b; };
   T('🎰 ' + CAS_NAME[k], k === 'slots' ? '3 dezelfde = prijs, 2 kersen = je inzet terug.' : k === 'roulette' ? 'Kies waar het balletje op valt. Bij 0 wint de bank.' : 'Kom zo dicht mogelijk bij 21, maar niet erboven.');
   const bets = el('div', 'cbets'); bets.appendChild(el('span', '', 'Inzet')); for (const b of CAS_BETS) btn(bets, fmtCash(b), !CAS.busy && ME.cash >= b, () => { CAS.bet = b; try { localStorage.setItem('lbt_casbet', String(b)); } catch (e) { } renderMenu(); }, b === CAS.bet ? 'pink' : 'ghost'); list.appendChild(bets);
+  // your own amount: type any bet, or go all in
+  { const f = el('div', 'field'), inp = document.createElement('input'), set = n => { n = Math.floor(n); if (!(n >= 1)) return; CAS.bet = Math.min(n, 1e9); try { localStorage.setItem('lbt_casbet', String(CAS.bet)); } catch (e) { } renderMenu(); };
+    inp.type = 'number'; inp.min = '1'; inp.step = '1'; inp.placeholder = 'Eigen bedrag'; inp.value = CAS_BETS.includes(CAS.bet) ? '' : String(CAS.bet); inp.setAttribute('aria-label', 'Eigen inzet'); inp.disabled = CAS.busy;
+    inp.style.cssText = 'font-family:var(--cond);font-weight:700;font-size:18px;text-align:center';
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') set(+inp.value); });
+    f.appendChild(inp); btn(f, 'Inzetten', !CAS.busy, () => set(+inp.value)); btn(f, `Alles (${fmtCash(Math.floor(ME.cash))})`, !CAS.busy && ME.cash >= 1, () => set(ME.cash), 'pink'); list.appendChild(f); }
   const can = !CAS.busy && ME.cash >= CAS.bet, row = el('div', 'crow');
   if (k === 'slots') {
     const r = el('div', 'creels' + (CAS.busy ? ' spin' : '')); for (const s of CAS.reels) r.appendChild(el('b', '', s)); list.appendChild(r);
@@ -11074,6 +11080,16 @@ function renderPhone(list, T) {
     T(`🎁 Geld voor ${r.name || 'Speler'}`, `Je hebt ${fmtCash(ME.cash)}`);
     for (const amt of [50, 100, 500, 1000, 5000, 10000]) menuRow(list, fmtCash(amt), `${r.name || 'Speler'} krijgt ${fmtCash(amt)} van jou`, 'Geven', ME.cash >= amt, () => giveGift(PHONE.giftTo, amt));
     const all = Math.floor(ME.cash); menuRow(list, 'Al je geld', `${fmtCash(all)}`, 'Geven', all > 0, () => giveGift(PHONE.giftTo, all));
+    { // your own amount
+      const f = document.createElement('div'); f.className = 'field';
+      const inp = document.createElement('input'); inp.type = 'number'; inp.min = '1'; inp.step = '1'; inp.placeholder = 'Eigen bedrag'; inp.setAttribute('aria-label', 'Eigen bedrag');
+      inp.style.cssText = 'font-family:var(--cond);font-weight:700;font-size:18px;text-align:center';
+      const go = document.createElement('button'); go.className = 'btn pink'; go.textContent = 'Geven';
+      const msg = document.createElement('p'); msg.className = 'small'; msg.setAttribute('role', 'status');
+      const send = () => { const n = Math.floor(+inp.value); if (!(n >= 1)) { msg.textContent = 'Vul een bedrag in.'; return; } if (n > ME.cash) { msg.textContent = `Zoveel heb je niet (je hebt ${fmtCash(ME.cash)}).`; return; } giveGift(PHONE.giftTo, n); };
+      go.onclick = send; inp.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+      f.append(inp, go, msg); list.appendChild(f); setTimeout(() => inp.focus(), 30);
+    }
     menuRow(list, '← Terug', '', 'Terug', true, () => { PHONE.page = 'gift'; renderMenu(); });
     return;
   }

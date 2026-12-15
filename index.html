@@ -459,7 +459,7 @@ const SEA_FLOOR = -34;
 // ---------- the east: a second island across a causeway, with a small town and an army base ----------
 const EAST = { cx: 1760, cz: 60, bx0: 990, bz0: 300, bx1: 1260, bz1: 280 };
 const TOWN = { x0: 1470, z0: 210, x1: 1810, z1: 470, h: null, name: 'Puerto Luna' };
-const BASE = { x0: 1640, z0: -420, x1: 2010, z1: -130, h: null, name: 'Base Militar' };
+const BASE = { x0: 1640, z0: -620, x1: 2010, z1: -130, h: null, name: 'Base Militar', ext: 200 }; // ext: the airfield added on the north side
 // the football stadium: a flat area beside the highway, west of the city (see 03u_stadium.js)
 const STAD = { x0: -802, z0: -32, x1: -638, z1: 126, h: 34.6, cx: -720, cz: 36, name: 'Estadio Solara' };
 // ---------- the north-west: Monte Blanco, a giant snow mountain with a ski village at its foot (see 03v_snow.js, 03y_ski.js) ----------
@@ -3241,7 +3241,7 @@ function updateHotel(dt) {
 // ======================= KROEG 'T ANKER: a cosy pub, open from 18:00 to 03:00 =======================
 const PUB = { box: null, door: null, doorCol: null, open: false, inside: false, bar: null, people: [], musicT: 0, step: 0, fire: null };
 const PUB_ITEMS = [
-  { name: 'Biertje', price: 5, drink: 28 }, { name: 'Cola', price: 4, drink: 30, energy: 6 }, { name: 'Verse limonade', price: 4, drink: 35 },
+  { name: 'Biertje', price: 5, drink: 28, beer: 1 }, { name: 'Pitcher bier (3 glazen)', price: 13, drink: 60, beer: 3 }, { name: 'Cola', price: 4, drink: 30, energy: 6 }, { name: 'Verse limonade', price: 4, drink: 35 },
   { name: 'Warme chocomel', price: 4, drink: 22, energy: 8 }, { name: 'Bitterballen', price: 7, food: 25 }, { name: 'Tosti', price: 6, food: 30 },
   { name: "Nacho's met kaas", price: 9, food: 40, drink: -3 }, { name: 'Stamppot van de dag', price: 14, food: 65 },
 ];
@@ -5658,8 +5658,9 @@ function buildJobYard() {
 // obstacle course, fuel and ammunition. Soldiers stand guard, patrol and march (until you steal something: then they hunt you).
 const AB = { meshes: [], dishes: [], flags: [], beams: [], alarm: null, men: [], squad: [], cx: 0, cz: 0 };
 function buildArmyBase() {
-  const X = v => BASE.x0 + v, Z = v => BASE.z0 + v, W = BASE.x1 - BASE.x0, D = BASE.z1 - BASE.z0, y = zoneHeight(BASE), gx = W / 2, gate = 9, rng = mulberry32(1944);
-  AB.cx = X(W / 2); AB.cz = Z(D / 2); AB.y = y;
+  // local coordinates: 0 is the old north fence; the airfield (BASE.ext metres) lies at negative z
+  const E = BASE.ext, X = v => BASE.x0 + v, Z = v => BASE.z0 + E + v, W = BASE.x1 - BASE.x0, D = BASE.z1 - BASE.z0 - E, y = zoneHeight(BASE), gx = W / 2, gate = 9, rng = mulberry32(1944);
+  AB.cx = X(W / 2); AB.cz = Z((D - E) / 2); AB.y = y;
   const OL = 0x5a6540, OL2 = 0x485233, DK = 0x2a2c26, SAND = 0xb8a77a, CON = 0xa8a599, STEEL = 0x8d9196, WHITE_ = 0xf0f0ea, RED = 0xc8262b, YEL = 0xe8b923, WOOD = 0x7a5a38;
   const solid = new GB(), glass = new GB(), lit = new GB(), road = new GB(), grass = new GB(), slab = new GB(), mark = new GB(), geos = [];
   const c3 = new Map(), C = h => { let c = c3.get(h); if (!c) c3.set(h, c = colHex(h)); return c; };
@@ -5681,7 +5682,7 @@ function buildArmyBase() {
   const lampPost = (x, z) => { cyl(0.12, 0.08, 7.5, DK, x, 0, z, 8); B(x - 0.9, 7.4, z - 0.12, x + 0.9, 7.55, z + 0.12, DK); for (const s of [-0.8, 0.8]) lit.box(X(x + s - 0.25), y + 7.28, Z(z - 0.14), X(x + s + 0.25), y + 7.4, Z(z + 0.14), 1, WHITE); addCircCol(X(x), Z(z), 0.2, y - 1, y + 7.5); };
 
   // ---------- ground: concrete slabs, asphalt roads, lawns, markings ----------
-  flat(slab, 3, 3, W - 3, D - 3, 0.04);
+  flat(slab, 3, 3 - E, W - 3, D - 3, 0.04);
   const R = 6; flat(road, gx - R, 62, gx + R, D - 1, 0.06); flat(road, 12, 92, gx - R, 104, 0.06); flat(road, gx + R, 92, W - 12, 104, 0.06); flat(road, 12, 196, gx - R, 206, 0.06); flat(road, gx + R, 196, W - 12, 206, 0.06);
   for (let z = 66; z < D - 8; z += 7) if (!(z > 88 && z < 106) && !(z > 192 && z < 208)) mk(gx - 0.12, z, gx + 0.12, z + 3.5, YEL);
   for (const zz of [98, 201]) for (let x = 16; x < W - 16; x += 7) if (Math.abs(x - gx) > 10) mk(x, zz - 0.1, x + 3.5, zz + 0.1, YEL);
@@ -5701,7 +5702,7 @@ function buildArmyBase() {
     for (let u = 0.6; u < L; u += 1.1) G(new THREE.TorusGeometry(0.3, 0.018, 4, 10).rotateY(ax ? Math.PI / 2 - 0.3 : 0.3), 0xa5a8ad, ax ? x0 + u : x0, 3.75, ax ? z0 : z0 + u); // razor-wire coils
     addBoxCol(X(x0) - 0.18, Z(z0) - 0.18, X(x1) + 0.18, Z(z1) + 0.18, y - 1, y + 3.8);
   };
-  fence(0, 0, W, 0); fence(0, 0, 0, D); fence(W, 0, W, D); fence(0, D, gx - gate, D); fence(gx + gate, D, W, D);
+  fence(0, -E, W, -E); fence(0, -E, 0, D); fence(W, -E, W, D); fence(0, D, gx - gate, D); fence(gx + gate, D, W, D);
 
   // ---------- the gate ----------
   for (const s of [-1, 1]) { B(gx + s * gate - 0.6, 0, D - 0.6, gx + s * gate + 0.6, 5, D + 0.6, CON, true); B(gx + s * gate - 0.75, 5, D - 0.75, gx + s * gate + 0.75, 5.3, D + 0.75, DK); lit.box(X(gx + s * gate - 0.3), y + 5.3, Z(D - 0.3), X(gx + s * gate + 0.3), y + 5.8, Z(D + 0.3), 1, WHITE); }
@@ -5731,8 +5732,8 @@ function buildArmyBase() {
     for (let q = 0; q < 5; q++) barrel(hx - 15 + q * 0.8, z0 + 2, [OL2, RED, OL2, YEL, 0x2f6fd0][q]);
   }
   // hangar 3: a tank on stands being repaired
-  for (const s of [-1, 1]) { B(282 + s * 1.45 - 0.35, 0.6, 26, 282 + s * 1.45 + 0.35, 1.6, 33, 0x23251f); for (let q = 0; q < 6; q++) G(new THREE.CylinderGeometry(0.42, 0.42, 0.74, 12).rotateZ(Math.PI / 2), 0x3a3d33, 282 + s * 1.46, 1.0, 26.9 + q * 1.05); for (const z of [27, 32]) B(282 + s * 1.4 - 0.2, 0, z, 282 + s * 1.4 + 0.2, 0.6, z + 0.4, YEL); }
-  B(280.5, 1.3, 26, 283.5, 2.2, 33, OL2); addBoxCol(X(280), Z(25.8), X(284), Z(33.2), y - 1, y + 2.2); B(287, 0, 28, 289.6, 1.1, 30.5, WOOD, true); cyl(1.2, 1.1, 0.8, OL2, 288.3, 1.1, 29.2, 12); bar(288.3, 1.6, 30, 288.3, 1.8, 34, 0.13, DK);
+  // (the tank that stood on stands here is now a real tank you can drive: see the vehicles below)
+  B(287, 0, 28, 289.6, 1.1, 30.5, WOOD, true); cyl(1.2, 1.1, 0.8, OL2, 288.3, 1.1, 29.2, 12); bar(288.3, 1.6, 30, 288.3, 1.8, 34, 0.13, DK);
   for (const x of [277, 287.5]) { B(x - 0.15, 0, 29, x + 0.15, 7, 29.3, YEL); addCircCol(X(x), Z(29.1), 0.2, y - 1, y + 7); } B(276.6, 7, 28.9, 287.9, 7.4, 29.4, YEL); bar(282, 4.2, 29.1, 282, 7, 29.1, 0.04, DK); // crane
 
   // ---------- barracks: pitched roofs, doors, steps, lit windows ----------
@@ -5787,8 +5788,8 @@ function buildArmyBase() {
   for (const x of [228, 262]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), hp); m.position.set(X(x), y + 0.12, Z(154)); m.receiveShadow = true; scene.add(m); AB.meshes.push(m); for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; lit.box(X(x + Math.cos(a) * 11.5 - 0.12), y, Z(154 + Math.sin(a) * 11.5 - 0.12), X(x + Math.cos(a) * 11.5 + 0.12), y + 0.25, Z(154 + Math.sin(a) * 11.5 + 0.12), 1, k % 2 ? WHITE : C(0xff9a3a)); } }
   cyl(0.08, 0.08, 6, STEEL, 245, 0, 142, 8); G(new THREE.ConeGeometry(0.45, 2.2, 10, 1, true).rotateZ(Math.PI / 2), 0xff6a1a, 246.2, 5.8, 142);
   const truck = (x, z) => { B(x - 1.3, 0.9, z - 5, x + 1.3, 1.4, z + 5, DK); B(x - 1.3, 1.4, z + 2.6, x + 1.3, 3.2, z + 5, OL2); glass.box(X(x - 1.1), y + 2.2, Z(z + 5), X(x + 1.1), y + 3, Z(z + 5.05), 4, WHITE); for (const s of [-1, 1]) for (const q of [-3.8, -2.5, 1, 3.6]) G(new THREE.CylinderGeometry(0.6, 0.6, 0.5, 14).rotateZ(Math.PI / 2), 0x17181a, x + s * 1.2, 0.6, z + q); addBoxCol(X(x - 1.4), Z(z - 5.1), X(x + 1.4), Z(z + 5.1), y - 1, y + 3.2); };
-  truck(290, 156); for (let a = 0; a < 2; a++) for (let b = 0; b < 3; b++) { const px = 289.3 + b * 0.7, f = new THREE.Vector3(0, Math.sin(0.6), -Math.cos(0.6)), p0 = [px, 2.1 + a * 0.75, 157.5]; bar(p0[0], p0[1], p0[2], px, p0[1] + f.y * 5, p0[2] + f.z * 5, 0.22, WHITE_); const tip = new THREE.ConeGeometry(0.22, 0.8, 10).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), f)); G(tip, RED, px, p0[1] + f.y * 5.4, p0[2] + f.z * 5.4); }
-  truck(304, 156); dish(304, 2.6, 153.5, 1.9); B(302.8, 1.4, 151.5, 305.2, 2.6, 157, OL);
+  // (the missile truck and the radar truck that stood here are now real army trucks: see the vehicles below)
+  void truck; void dish;
 
   // ---------- shooting range ----------
   flat(slab, 210, 214, 258, 220, 0.11, 0xb9ad8a); for (let k = 0; k < 6; k++) { const x = 214 + k * 8; bags(x - 1.8, 219.5, x + 1.8, 219.5, 3); B(x - 4.05, 0, 214, x - 3.95, 2.2, 219, OL2, true); }
@@ -5816,7 +5817,7 @@ function buildArmyBase() {
   for (const [a, b] of [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]]) { bar(34 + a, 0, 76 + b, 34 + a * 0.7, 14, 76 + b * 0.7, 0.2, STEEL); addCircCol(X(34 + a), Z(76 + b), 0.3, y - 1, y + 8); } for (const h of [4.5, 9]) { bar(31.6, h, 73.6, 36.4, h + 4, 78.4, 0.06, STEEL); bar(36.4, h, 73.6, 31.6, h + 4, 78.4, 0.06, STEEL); } cyl(3.6, 3.6, 4.5, 0x8a9068, 34, 14, 76, 20); cyl(3.9, 0.3, 1.8, 0x4a5038, 34, 18.5, 76, 20); cyl(3.63, 3.63, 0.5, WHITE_, 34, 16, 76, 20);
 
   // ---------- watchtowers with searchlights ----------
-  for (const [tx, tz] of [[7, 7], [W - 7, 7], [7, D - 7], [W - 7, D - 7], [gx - 22, D - 7]]) {
+  for (const [tx, tz] of [[7, 7 - E], [W - 7, 7 - E], [7, D - 7], [W - 7, D - 7], [gx - 22, D - 7], [7, -60], [W - 7, -60]]) {
     for (const [a, b] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) { bar(tx + a * 1.35, 0, tz + b * 1.35, tx + a, 8.2, tz + b, 0.16, WOOD); addCircCol(X(tx + a * 1.2), Z(tz + b * 1.2), 0.25, y - 1, y + 8); B(tx + a - 0.08, 8.2, tz + b - 0.08, tx + a + 0.08, 11.2, tz + b + 0.08, WOOD); }
     for (const s of [-1, 1]) { bar(tx - 2.2, 0.8, tz + s * 2.1, tx + 1.8, 7.5, tz + s * 1.8, 0.07, WOOD); bar(tx + s * 2.1, 0.8, tz + 2.2, tx + s * 1.8, 7.5, tz - 1.8, 0.07, WOOD); B(tx - 2.1, 8.5, tz + s * 2.05 - 0.06, tx + 2.1, 9.5, tz + s * 2.05 + 0.06, OL); B(tx + s * 2.05 - 0.06, 8.5, tz - 2.1, tx + s * 2.05 + 0.06, 9.5, tz + 2.1, OL); }
     B(tx - 2.3, 8.2, tz - 2.3, tx + 2.3, 8.5, tz + 2.3, WOOD); G(new THREE.ConeGeometry(3.7, 1.5, 4).rotateY(Math.PI / 4), 0x4a5038, tx, 11.9, tz); for (let h = 0.4; h < 8.4; h += 0.45) bar(tx - 0.3, h, tz - 2.5, tx + 0.3, h, tz - 2.5, 0.03, DK); for (const s of [-0.3, 0.3]) bar(tx + s, 0, tz - 2.5, tx + s, 9, tz - 2.5, 0.035, DK);
@@ -5826,6 +5827,31 @@ function buildArmyBase() {
   for (const [x, z] of [[gx - 9, 70], [gx + 9, 70], [gx - 9, 120], [gx + 9, 120], [gx - 9, 170], [gx + 9, 170], [gx - 9, 230], [gx + 9, 230], [60, 89], [130, 89], [240, 89], [310, 89], [60, 209], [130, 209], [250, 209], [320, 209]]) lampPost(x, z);
   // alarm lights on the headquarters and hangars (red when the army is after somebody)
   const al = new GB(); for (const [x, h, z] of [[114, 8, 119], [62, 15, 50], [172, 15, 50], [282, 15, 50], [gx + 13, 3.4, D - 8]]) al.box(X(x - 0.4), y + h, Z(z - 0.4), X(x + 0.4), y + h + 0.7, Z(z + 0.4), 1, WHITE); AB.alarm = new THREE.MeshBasicMaterial({ color: 0x551111 }); AB.meshes.push(al.mesh(AB.alarm, false));
+
+  // ---------- the airfield in the north: runway, taxiway, tank park, vehicle park, helipads and a control tower ----------
+  const RW0 = -150, RW1 = -122, TX0 = 218, TX1 = 234;
+  flat(road, 18, RW0, W - 18, RW1, 0.06); flat(road, TX0, RW1, TX1, 62, 0.06);
+  for (let x = 40; x < W - 40; x += 18) mk(x, (RW0 + RW1) / 2 - 0.35, x + 9, (RW0 + RW1) / 2 + 0.35);                 // centre line
+  for (const x0 of [22, W - 38]) for (let k = 0; k < 8; k++) mk(x0, RW0 + 2.5 + k * 3.1, x0 + 14, RW0 + 4 + k * 3.1);   // threshold stripes
+  for (const zz of [RW0 + 0.6, RW1 - 0.6]) mk(18, zz - 0.15, W - 18, zz + 0.15);                                        // edge lines
+  for (let z = RW1 + 4; z < 58; z += 6) mk((TX0 + TX1) / 2 - 0.12, z, (TX0 + TX1) / 2 + 0.12, z + 3, YEL);             // taxiway line
+  for (let x = 20; x < W - 18; x += 15) for (const zz of [RW0 - 0.8, RW1 + 0.8]) { B(x - 0.15, 0, zz - 0.15, x + 0.15, 0.35, zz + 0.15, DK); lit.box(X(x - 0.18), y + 0.35, Z(zz - 0.18), X(x + 0.18), y + 0.55, Z(zz + 0.18), 1, C(x < 30 || x > W - 33 ? 0x40ff60 : 0xfff2c8)); }
+  sign(30, 2.2, RW1 + 3, 0, 5, ['VLIEGVELD', 'Startbaan 09 · 330 m']); B(28, 0, RW1 + 2.9, 28.2, 1.6, RW1 + 3.1, STEEL); B(31.8, 0, RW1 + 2.9, 32, 1.6, RW1 + 3.1, STEEL);
+  // tank park (west) and vehicle park (east), on concrete with painted bays
+  flat(slab, 18, -100, 176, -50, 0.09, 0xb9b7ae); flat(slab, 246, -100, W - 18, -50, 0.09, 0xb9b7ae);
+  for (let k = 0; k <= 8; k++) mk(22 + k * 18.5, -96, 22.3 + k * 18.5, -66, YEL); for (let k = 0; k <= 8; k++) mk(250 + k * 12, -96, 250.3 + k * 12, -74, YEL);
+  sign(97, 2.2, -49.6, 0, 5, ['TANKPARK', '8 tanks']); sign(W - 72, 2.2, -49.6, 0, 5, ['VOERTUIGENPARK', 'Trucks en jeeps']);
+  for (const [x, z] of [[97, -49.8], [W - 72, -49.8]]) for (const s of [-2.3, 2.3]) B(x + s - 0.1, 0, z - 0.1, x + s + 0.1, 1.6, z + 0.1, STEEL);
+  // helipads and the control tower (north)
+  for (const x of [50, 90, 130]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), hp); m.position.set(X(x), y + 0.12, Z(-182)); m.receiveShadow = true; scene.add(m); AB.meshes.push(m); }
+  { const tx = 200, tz = -182; B(tx - 4, 0, tz - 4, tx + 4, 16, tz + 4, 0xb9b7ae, true); for (let h = 2; h < 15; h += 3) B(tx - 4.05, h, tz - 1, tx + 4.05, h + 1.2, tz + 1, 0x4a5038);
+    B(tx - 6, 16, tz - 6, tx + 6, 16.4, tz + 6, DK, true); for (const [a, b, c, d] of [[tx - 5.6, tz + 5.6, tx + 5.6, tz + 5.7], [tx - 5.6, tz - 5.7, tx + 5.6, tz - 5.6], [tx - 5.7, tz - 5.6, tx - 5.6, tz + 5.6], [tx + 5.6, tz - 5.6, tx + 5.7, tz + 5.6]]) glass.box(X(a), y + 16.4, Z(b), X(c), y + 19.4, Z(d), 4, WHITE);
+    B(tx - 6.3, 19.4, tz - 6.3, tx + 6.3, 20, tz + 6.3, OL2, true); bar(tx, 20, tz, tx, 27, tz, 0.08, STEEL); lit.box(X(tx - 0.25), y + 27, Z(tz - 0.25), X(tx + 0.25), y + 27.5, Z(tz + 0.25), 1, C(0xff3020));
+    sign(tx, 13, tz + 4.06, 0, 5, ['VERKEERSTOREN']); B(tx - 1, 0, tz + 4, tx + 1, 2.6, tz + 4.1, 0x2a2c26); }
+  for (const x of [40, 120, 260, 330]) lampPost(x, -112); for (const z of [-40, 0, 40]) { lampPost(TX0 - 3, z); lampPost(TX1 + 3, z); }
+  for (const [x, z] of [[300, -185], [312, -185], [324, -185], [306, -172], [318, -172]]) crate(x, z, 2.2);
+  for (let k = 0; k < 10; k++) barrel(296 + (k % 5) * 0.8, -160 + Math.floor(k / 5) * 0.8, [OL2, RED, OL2][k % 3]);
+  bags(170, -100, 170, -60, 3); bags(252, -100, 252, -60, 3);
 
   // ---------- meshes ----------
   const sm = canvasTex(256, 256, (g, w) => { tileNoiseFill(g, w, w, [172, 169, 158], 16, 31); const r = mulberry32(5); for (let k = 0; k < 7; k++) { g.fillStyle = `rgba(40,38,30,${0.05 + r() * 0.1})`; g.beginPath(); g.ellipse(r() * w, r() * w, 8 + r() * 26, 5 + r() * 14, r() * 3, 0, TAU); g.fill(); } g.strokeStyle = 'rgba(60,58,50,0.75)'; g.lineWidth = 3; g.strokeRect(0, 0, w, w); g.strokeStyle = 'rgba(40,38,32,0.5)'; g.lineWidth = 1; g.beginPath(); g.moveTo(40, 0); for (let k = 1; k < 9; k++) g.lineTo(40 + r() * 60 + k * 10, k * 32); g.stroke(); });
@@ -5841,6 +5867,7 @@ function buildArmyBase() {
   const man = (x, z, yaw, o = {}) => { const h = soldierHum(Math.floor(rng() * 4)); h.setWeapon('rifle'); const m = Object.assign({ h, x: X(x), z: Z(z), yaw, i: 0, wait: 0 }, o); if (m.pts) m.pts = m.pts.map(p => [X(p[0]), Z(p[1])]); h.root.position.set(m.x, y + 0.06, m.z); h.root.rotation.y = yaw; AB.men.push(m); return m; };
   man(gx - 7.6, D + 1, 0, { still: true }); man(gx + 7.6, D + 1, 0, { still: true }); man(112, 139.5, 0, { still: true }); man(116, 139.5, 0, { still: true }); man(128, 145, 0, { still: true, hands: 0 });
   man(40, 98, 0, { pts: [[40, 98], [170, 98], [170, 104], [40, 104]] }); man(330, 100, 0, { pts: [[330, 100], [200, 100], [200, 96], [330, 96]] }); man(80, 215, 0, { pts: [[80, 215], [80, 260], [104, 260], [104, 215]] }); man(346, 190, 0, { pts: [[340, 190], [340, 130], [336, 130], [336, 190]] }); man(62, 58, 0, { pts: [[62, 62], [282, 62], [282, 58], [62, 58]] });
+  man(60, -110, 0, { pts: [[60, -110], [330, -110], [330, -106], [60, -106]] }); man(97, -46, 0, { still: true }); man(W - 72, -46, 0, { still: true }); man(200, -176, 0, { still: true });
   man(214, 217.8, 0, { still: true, aim: true }); man(230, 217.8, 0, { still: true, aim: true }); man(246, 217.8, 0, { still: true, aim: true });
   for (let k = 0; k < 3; k++) man(ox + 4 + k * 4, 230, 0, { run: true, i: k, pts: [[ox + 3, 230.5], [ox + 84, 230.5], [ox + 84, 245], [ox + 3, 245]] });
   for (let k = 0; k < 12; k++) { const h = soldierHum(k); h.setWeapon('rifle'); AB.squad.push({ h, r: Math.floor(k / 3), c: k % 3 - 1 }); }
@@ -5852,6 +5879,13 @@ function buildArmyBase() {
   // fighter jets: one in hangar 2, two outside (not in front of the hangar door, so you can taxi out)
   V(172, 30, 0, 'fighter', 0x6f7a86); V(208, 76, 0, 'fighter', 0x6f7a86); V(240, 98, -Math.PI / 2, 'fighter', 0x7d8a6a); // the last one stands ready on the long east-west road
   V(228, 154, Math.PI, 'heli', OLV); V(262, 154, Math.PI, 'heli', SND);
+  // these used to be decoration and can now be driven too: the tank in hangar 3, the missile truck and the radar truck
+  V(282, 29.5, 0, 'tank', SND); V(290, 156, 0, 'truck', OLV); V(304, 156, 0, 'truck', SND);
+  // the airfield: two fighters at the start of the runway, three helicopters, eight tanks, trucks and jeeps
+  V(36, -144, Math.PI / 2, 'fighter', 0x6f7a86); V(36, -128, Math.PI / 2, 'fighter', 0x7d8a6a);
+  V(50, -182, 0, 'heli', OLV); V(90, -182, 0, 'heli', SND); V(130, -182, 0, 'heli', 0x3a4a5a);
+  for (let k = 0; k < 8; k++) V(31.25 + k * 18.5, -81, Math.PI, 'tank', k % 3 === 2 ? SND : OLV);
+  for (let k = 0; k < 8; k++) V(256 + k * 12, -85, Math.PI, k % 2 ? 'offroad' : 'truck', k % 3 === 1 ? SND : OLV);
 }
 // the marching squad goes round the parade square (local coordinates, metres)
 const AB_LOOP = [[100, 152], [156, 152], [156, 180], [100, 180]];
@@ -9296,7 +9330,12 @@ function updateCamera(dt) {
   if (DV.under) y = Math.min(y, -0.45); else if (y < 0.35 && gy < 0.35) y = 0.35;
   if (CAM.shake > 0.001) { x += (Math.random() - 0.5) * CAM.shake; y += (Math.random() - 0.5) * CAM.shake; z += (Math.random() - 0.5) * CAM.shake; CAM.shake *= Math.exp(-7 * dt); }
   camera.position.set(x, y, z);
-  camera.rotation.set(CAM.pitch, CAM.yaw + Math.PI, 0);
+  updateDrunk(dt);
+  if (DRUNK.amp > 0.002) { // beer: the world sways and turns
+    const a = DRUNK.amp, t = DRUNK.t;
+    camera.rotation.order = 'YXZ'; camera.rotation.set(CAM.pitch + a * 0.35 * Math.sin(t * 1.13), CAM.yaw + Math.PI + a * 0.6 * Math.sin(t * 0.61), a * (Math.sin(t * 0.9) + 0.45 * Math.sin(t * 2.3)));
+    fovT += a * 45 * Math.sin(t * 0.7);
+  } else { camera.rotation.order = 'XYZ'; camera.rotation.set(CAM.pitch, CAM.yaw + Math.PI, 0); }
   CAM.fov += (fovT - CAM.fov) * Math.min(1, dt * 6);
   if (Math.abs(camera.fov - CAM.fov) > 0.01) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); }
 }
@@ -10548,6 +10587,20 @@ function loadNeeds() {
   try { const o = JSON.parse(localStorage.getItem('lbt_needs') || 'null'); if (o) for (const k of ['food', 'drink', 'energy']) NEED[k] = clamp(num(o[k], 100), 0, 100); NEED.fridgeDay = num(o && o.fd, -1); } catch (e) { }
 }
 function saveNeeds() { try { localStorage.setItem('lbt_needs', JSON.stringify({ food: Math.round(NEED.food), drink: Math.round(NEED.drink), energy: Math.round(NEED.energy), fd: NEED.fridgeDay })); } catch (e) { } }
+// ---------- beer: 3 glasses and the world sways a little, 6 more, 9 a lot. One glass wears off every 90 seconds ----------
+const DRUNK = { n: 0, amp: 0, t: 0, lastLv: 0 };
+const drunkGlasses = () => Math.ceil(DRUNK.n - 1e-6), drunkLevel = () => { const g = drunkGlasses(); return g >= 9 ? 3 : g >= 6 ? 2 : g >= 3 ? 1 : 0; };
+function drinkBeer(k) {
+  DRUNK.n += k; const lv = drunkLevel();
+  if (lv > DRUNK.lastLv) UI.feed(['', 'Je bent een beetje aangeschoten… (3 biertjes)', 'Je bent dronken! De wereld draait (6 biertjes)', 'Je bent stomdronken!! Alles draait (9 biertjes)'][lv], 'k');
+  else UI.feed(`Proost! 🍺 ${drunkGlasses()} ${drunkGlasses() === 1 ? 'biertje' : 'biertjes'} op`, 'm');
+  DRUNK.lastLv = lv;
+}
+function updateDrunk(dt) {
+  if (DRUNK.n > 0) { DRUNK.n = Math.max(0, DRUNK.n - dt / 90); const lv = drunkLevel(); if (lv < DRUNK.lastLv) { DRUNK.lastLv = lv; if (!lv) UI.feed('Je bent weer nuchter', 'm'); } }
+  if (ME.dead) DRUNK.n = 0;
+  const target = [0, 0.045, 0.11, 0.24][drunkLevel()]; DRUNK.amp += (target - DRUNK.amp) * Math.min(1, dt * 0.8); DRUNK.t += dt;
+}
 function feed(food, drink, energy) {
   NEED.food = clamp(NEED.food + (food || 0), 0, 100); NEED.drink = clamp(NEED.drink + (drink || 0), 0, 100); NEED.energy = clamp(NEED.energy + (energy || 0), 0, 100); saveNeeds();
 }
@@ -10577,7 +10630,7 @@ const SHOP_ITEMS = {
   ],
   drink: [
     { name: 'Water', price: 2, drink: 25 }, { name: 'Cola', price: 4, drink: 32, energy: 6 }, { name: 'Sinaasappelsap', price: 5, drink: 38, food: 5 },
-    { name: 'Energiedrank', price: 7, drink: 25, energy: 30 }, { name: 'Grote fles water', price: 6, drink: 70 },
+    { name: 'Energiedrank', price: 7, drink: 25, energy: 30 }, { name: 'Grote fles water', price: 6, drink: 70 }, { name: 'Biertje', price: 5, drink: 28, beer: 1 },
   ],
   cafe: [
     { name: 'Koffie', price: 5, drink: 15, energy: 25 }, { name: 'Thee', price: 4, drink: 25, energy: 10 }, { name: 'Smoothie', price: 8, drink: 40, food: 12 },
@@ -10586,11 +10639,12 @@ const SHOP_ITEMS = {
   super: [
     { name: 'Appel', price: 2, food: 10, drink: 4 }, { name: 'Brood', price: 5, food: 30 }, { name: 'Boodschappentas (eten)', price: 30, food: 100 },
     { name: 'Fles water', price: 3, drink: 35 }, { name: 'Pak sap', price: 6, drink: 50, food: 6 }, { name: 'Krat drinken', price: 25, drink: 100 },
-    { name: 'Koffie to go', price: 4, drink: 12, energy: 25 }, { name: 'Alles vol (eten + drinken)', price: 50, food: 100, drink: 100 },
+    { name: 'Koffie to go', price: 4, drink: 12, energy: 25 }, { name: 'Alles vol (eten + drinken + energie)', price: 50, food: 100, drink: 100, energy: 100 },
   ],
 };
 SHOP_ITEMS.pub = PUB_ITEMS;
-const effectText = it => (!it.food && !it.drink && !it.energy) ? 'Mooi voor in huis' : [it.food ? `eten ${it.food > 0 ? '+' : ''}${it.food}` : '', it.drink ? `drinken ${it.drink > 0 ? '+' : ''}${it.drink}` : '', it.energy ? `energie +${it.energy}` : ''].filter(Boolean).join(' · ');
+const effectText = it => (it.beer ? `🍺 ${it.beer} ${it.beer > 1 ? 'glazen' : 'glas'} bier · ` : '') + effectText0(it);
+const effectText0 = it => (!it.food && !it.drink && !it.energy) ? 'Mooi voor in huis' : [it.food ? `eten ${it.food > 0 ? '+' : ''}${it.food}` : '', it.drink ? `drinken ${it.drink > 0 ? '+' : ''}${it.drink}` : '', it.energy ? `energie +${it.energy}` : ''].filter(Boolean).join(' · ');
 function buyShopAt(x, z) { for (const s of SHOPS) if (s.sell && s.inside(x, z)) return s; return null; }
 function renderBuyMenu(list, T) {
   const s = MENU.shop;
@@ -10608,7 +10662,7 @@ function renderBuyMenu(list, T) {
   T(s.name, `Eten ${Math.round(NEED.food)}% · Drinken ${Math.round(NEED.drink)}% · Energie ${Math.round(NEED.energy)}%`);
   for (const it of SHOP_ITEMS[s.sell] || SHOP_ITEMS_EXTRA[s.sell] || []) {
     menuRow(list, it.name, effectText(it), `Kopen ${fmtCash(it.price)}`, ME.cash >= it.price, () => {
-      if (ME.cash < it.price) return; giveCash(-it.price, it.name); feed(it.food, it.drink, it.energy); questEvent('buy', s);
+      if (ME.cash < it.price) return; giveCash(-it.price, it.name); feed(it.food, it.drink, it.energy); if (it.beer) drinkBeer(it.beer); questEvent('buy', s);
       AUDIO.tone(660, 0.08, 'triangle', 0.1); renderMenu();
     });
   }
@@ -10640,7 +10694,7 @@ function sleep() {
   setTimeout(() => {
     const h = gameHour(), until = ((7 - h) + 24) % 24 || 24;
     DAY.off += until / 24 * DAY_MS;
-    NEED.energy = 100; NEED.food = Math.max(5, NEED.food - until * 1.2); NEED.drink = Math.max(5, NEED.drink - until * 1.4);
+    NEED.energy = 100; DRUNK.n = 0; NEED.food = Math.max(5, NEED.food - until * 1.2); NEED.drink = Math.max(5, NEED.drink - until * 1.4);
     if (OWN.furn.has('bed')) ME.hp = 100;
     saveNeeds(); try { localStorage.setItem('lbt_dayoff', String(DAY.off)); } catch (e) { }
     questEvent('sleep');
@@ -12855,7 +12909,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
+  window.__TH = { MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 

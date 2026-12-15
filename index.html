@@ -6732,6 +6732,19 @@ function buildVerde() {
       pond.position.set(pq.x, y + 0.08, pq.z); scene.add(pond);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(12, 0.5, 6, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9a9488, roughness: 0.9 })); rim.position.set(pq.x, y + 0.1, pq.z); scene.add(rim);
       addCircCol(pq.x, pq.z, 12, y - 1, y + 0.4);
+      if (b.i === 5) { // a tiny note with the secret codes, pinned to a little post at the pond (you have to stand right in front of it)
+        const nx = pq.x - 13.5, nz = pq.z + 3, post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.1, 0.09), new THREE.MeshStandardMaterial({ color: 0x6a4a2c, roughness: 0.9 }));
+        post.position.set(nx, y + 0.55, nz); scene.add(post); addCircCol(nx, nz, 0.1, y - 1, y + 1.1);
+        const note = canvasTex(256, 192, g => {
+          g.fillStyle = '#f4efdc'; g.fillRect(0, 0, 256, 192); g.fillStyle = 'rgba(120,100,60,0.15)'; for (let k = 0; k < 9; k++) g.fillRect(0, 34 + k * 18, 256, 1);
+          g.fillStyle = '#c0392b'; g.beginPath(); g.arc(128, 12, 7, 0, TAU); g.fill();
+          g.fillStyle = '#1f2a6b'; g.textAlign = 'center'; g.font = 'italic 700 26px "Comic Sans MS", "Segoe Print", cursive'; g.fillText('geheim! sst…', 128, 52);
+          g.font = '700 30px "Courier New", monospace'; g.fillText(MAFIA_CODE, 128, 98); g.fillText(CAR_CODE, 128, 158);
+          g.font = 'italic 18px "Comic Sans MS", cursive'; g.fillText('= maffia', 128, 120); g.fillText('= supercar', 128, 180);
+        });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.12), new THREE.MeshStandardMaterial({ map: note, roughness: 0.9 }));
+        m.position.set(nx - 0.05, y + 0.98, nz); m.rotation.y = -Math.PI / 2; scene.add(m);
+      }
       for (let k = 0, n = 0; k < 120 && n < 26; k++) {
         const tx = lerp(x0 + 8, x1 - 8, rng()), tz = lerp(z0 + 8, z1 - 8, rng());
         if (Math.abs(tx - cx) < 6 || Math.abs(tz - cz) < 6 || Math.hypot(tx - pq.x, tz - pq.z) < 16 || trees.some(t => Math.hypot(t.x - tx, t.z - tz) < 7)) continue;
@@ -10577,7 +10590,44 @@ function updateFireworks(dt) {
 }
 
 // ======================= PHONE (P): call the garage, roadside help, have your car brought, take a taxi =======================
-const PHONE = { job: null, mech: null, page: 'home', hinted: 0 };
+const PHONE = { job: null, mech: null, page: 'home', hinted: 0, order: null };
+// ---------- food delivery: order on the phone, a courier walks up to you with the food ----------
+const FOOD_MENU = [
+  { n: '🍕 Pizza Margherita', d: 'Eten +55', price: 22, food: 55, drink: 0 },
+  { n: '🍔 Burgermenu met cola', d: 'Eten +45 · Drinken +30', price: 18, food: 45, drink: 30 },
+  { n: '🌮 Taco\'s (3 stuks)', d: 'Eten +35', price: 14, food: 35, drink: 0 },
+  { n: '🍣 Sushibox', d: 'Eten +50 · Drinken +10', price: 28, food: 50, drink: 10 },
+  { n: '🍟 Friet met snacks', d: 'Eten +30', price: 9, food: 30, drink: 0 },
+  { n: '🥤 Fles cola en water', d: 'Drinken +60', price: 7, food: 0, drink: 60 },
+  { n: '🎉 Familiefeest (alles!)', d: 'Eten +100 · Drinken +100', price: 65, food: 100, drink: 100 },
+];
+function orderFood(it) {
+  giveCash(-it.price, 'Eten besteld'); closeMenu();
+  PHONE.order = { it, t: gameNow() + 9000, hum: null, x: 0, z: 0, last: performance.now() };
+  UI.feed(`${it.n} besteld! De bezorger komt eraan…`, 'm');
+}
+function updateOrder() {
+  const o = PHONE.order; if (!o) return;
+  const now = gameNow(), pn = performance.now(), dt = Math.min(0.1, (pn - o.last) / 1000); o.last = pn;
+  if (ME.dead || ME.busted) { if (o.hum) scene.remove(o.hum.root); PHONE.order = null; UI.feed('Je bestelling is niet bezorgd…', 'k'); return; }
+  if (!o.hum && now > o.t - 4000) { // the courier appears a little way off and walks up to you
+    o.hum = new Humanoid({ skin: 0xc98d62, hair: 0x1a1a1a, shirt: 0xe23b2e, pants: 0x2b2d33, shoes: 0x111111, shorts: false, tank: false, long: false, bald: false, cap: 0xe23b2e });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.42), new THREE.MeshStandardMaterial({ color: 0xe8d3a8, roughness: 0.8 })); box.position.set(0, 1.08, 0.38); o.hum.root.add(box);
+    const a = ME.yaw + Math.PI + (Math.random() - 0.5) * 1.6, p = { x: ME.x + Math.sin(a) * 9, z: ME.z + Math.cos(a) * 9 };
+    pushCircle(p, 0.5, groundAt(p.x, p.z), groundAt(p.x, p.z) + 1.8); o.x = p.x; o.z = p.z; scene.add(o.hum.root);
+  }
+  if (!o.hum) return;
+  const px = CARSIM ? CARSIM.car.st.x : ME.x, pz = CARSIM ? CARSIM.car.st.z : ME.z, dx = px - o.x, dz = pz - o.z, d = Math.hypot(dx, dz), stop = CARSIM ? 2.6 : 1.3, walk = d > stop;
+  if (walk && d < 60) { const st = Math.min(d - stop, 3.2 * dt); o.x += dx / d * st; o.z += dz / d * st; }
+  o.hum.root.position.set(o.x, groundAt(o.x, o.z), o.z); o.hum.root.rotation.y = Math.atan2(dx, dz);
+  o.hum.update(dt, { speed: walk ? 3.2 : 0, anim: walk ? 'walk' : 'idle' });
+  if (!walk || d >= 60 || now > o.t + 20000) {
+    const it = o.it; feed(it.food, it.drink, 0);
+    UI.banner('Eet smakelijk!', `${it.n.slice(it.n.indexOf(' ') + 1)} · ${it.d}`, 'win', 2600);
+    [660, 880, 990].forEach((f, i) => setTimeout(() => AUDIO.tone(f, 0.1, 'triangle', 0.1), i * 110));
+    scene.remove(o.hum.root); PHONE.order = null;
+  }
+}
 function phoneCar() {
   // the car you're in, otherwise a nearby one you've driven (or your own)
   if (CARSIM && !CARSIM.T.human) return CARSIM.car;
@@ -10597,9 +10647,15 @@ function renderPhone(list, T) {
     menuRow(list, '⛽ Pechhulp', 'Een jerrycan benzine voor je auto of vliegtuig', 'Bellen', true, () => { PHONE.page = 'fuel'; renderMenu(); });
     menuRow(list, '🚗 Autobezorging', 'Laat een van je eigen auto\'s naar je toe brengen', 'Openen', true, () => { PHONE.page = 'deliver'; renderMenu(); });
     menuRow(list, '🚕 Taxi', 'Snel naar een bekende plek', 'Openen', true, () => { PHONE.page = 'taxi'; renderMenu(); });
+    menuRow(list, '🍕 Eten bestellen', PHONE.order ? 'Je eten is onderweg…' : 'Pizza, burgers, sushi en meer, bezorgd waar je bent', 'Openen', true, () => { PHONE.page = 'food'; renderMenu(); });
     return;
   }
   if (PHONE.page === 'jobs') { renderJobs(list, T, true); return; }
+  if (PHONE.page === 'food') {
+    T('🍕 Solara Bezorgd', PHONE.order ? 'Je bestelling is onderweg!' : WANT.stars ? 'Met de politie achter je aan bezorgen we niet!' : `Eten ${Math.round(NEED.food)}% · Drinken ${Math.round(NEED.drink)}% · bezorgd binnen 10 seconden`);
+    for (const it of FOOD_MENU) menuRow(list, it.n, it.d, `Bestellen ${fmtCash(it.price)}`, !PHONE.order && !WANT.stars && ME.cash >= it.price, () => orderFood(it));
+    back(); return;
+  }
   if (PHONE.page === 'garage') {
     const c = phoneCar(); T('🔧 Garage Rápido', c ? `${c.model.T.name} · schade ${Math.round(100 - carHp(c))}%` : 'Ga in of bij de auto staan die gerepareerd moet worden');
     if (c) { const cost = repairCost(carHp(c)) + 60; menuRow(list, 'Monteur sturen', 'Komt binnen een paar seconden langs (+$60 voorrijkosten)', carHp(c) >= 100 ? 'Niet nodig' : `Bellen ${fmtCash(cost)}`, carHp(c) < 100 && ME.cash >= cost && !PHONE.job, () => startJob('repair', c, cost)); }
@@ -10660,6 +10716,7 @@ function startJob(type, car, cost) {
   UI.feed(type === 'repair' ? 'De monteur is onderweg…' : 'De pechhulp is onderweg…', 'm');
 }
 function updatePhone() {
+  updateOrder();
   if (INPUT.pressed.KeyP && GAME.playing && !UI.blocking() && !ME.dead && !ME.busted) openPhone();
   // tip when your car breaks down or runs dry
   if (CARSIM && !CARSIM.T.human && (CARSIM.hp <= 0 || CARSIM.fuel <= 0) && gameNow() - PHONE.hinted > 30000) { PHONE.hinted = gameNow(); UI.feed(CARSIM.hp <= 0 ? 'Auto kapot? Druk op P en bel de garage!' : 'Benzine op? Druk op P en bel de pechhulp!', 'k'); }

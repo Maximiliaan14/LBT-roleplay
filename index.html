@@ -1043,6 +1043,8 @@ function placeName(x, z) {
   if (rectDist(STAD, x, z) < 20) return STAD.name;
   if (inTown(x, z, 25)) return TOWN.name;
   if (inBase(x, z, 25)) return BASE.name;
+  if (Math.hypot(x - MEGA.x, z - MEGA.z) < 130) return 'Megakerstboom';
+  if (PLACES.king && Math.hypot(x - PLACES.king.x, z - PLACES.king.z + 7) < 14) return 'The King';
   if (inVerde(x, z, 30)) { const p = VV.plaza; return p && Math.abs(x - p.cx) < 50 && Math.abs(z - p.cz) < 50 ? 'Plaza Verde' : VV.name; }
   const D = inland(x, z);
   if (Math.hypot(x - DIVE.x, z - DIVE.z) < DIVE.r + 70) return DIVE.name; if (D < 0) return 'Golfo Turquesa';
@@ -6798,6 +6800,90 @@ function verdeCars(add, rng) {
   add(new Path(roundedRect(VV.x0 + 2 * P + 2.6, VV.z0 + 1 * P + 2.6, VV.x1 - 2 * P - 2.6, VV.z1 - 1 * P - 2.6, 8), true, 12, 3, 2.6, yv), 3);
 }
 
+// ======================= THE MEGA CHRISTMAS TREE and THE KING'S STATUE =======================
+// The mega tree: a 420 m tall Christmas tree on the open hills between Solara City and Ciudad Verde.
+// You can walk under its lowest branches; its trunk is solid. The statue stands on Plaza Verde (see 03zc_verde.js).
+const MEGA = { x: 1260, z: -240, h: 420, y: 0 };
+function buildMegaTree() {
+  const { x, z, h } = MEGA, g = heightAt(x, z) - 1; MEGA.y = g;
+  const rng = mulberry32(2512);
+  // trunk
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(9, 13, 46, 16), new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.95 }));
+  trunk.position.set(x, g + 22, z); trunk.castShadow = trunk.receiveShadow = true; scene.add(trunk);
+  addCircCol(x, z, 13, g - 2, g + 46);
+  // the tiers: wide at the bottom, getting narrower towards the top
+  const tiers = 14, base = g + 34, top = g + h - 22, pine = new THREE.MeshStandardMaterial({ color: 0x1d5a30, roughness: 0.9, flatShading: true }), snowM = new THREE.MeshStandardMaterial({ color: 0xf2f7ff, roughness: 0.9, flatShading: true });
+  const T = []; // [y of the bottom of the tier, radius]
+  for (let k = 0; k < tiers; k++) {
+    const f = k / (tiers - 1), r = lerp(100, 9, Math.pow(f, 0.92)), y0 = lerp(base, top - 30, f), th = lerp(62, 34, f);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(r, th, 18, 1, false), pine); c.position.set(x, y0 + th / 2, z); c.rotation.y = rng() * TAU; c.castShadow = true; c.receiveShadow = true; scene.add(c);
+    const s = new THREE.Mesh(new THREE.ConeGeometry(r * 0.42, th * 0.42, 18), snowM); s.position.set(x, y0 + th - th * 0.21 + 0.3, z); s.rotation.y = c.rotation.y; scene.add(s);
+    T.push([y0, r, th]);
+  }
+  // the radius of the tree's surface at height y (along the tiers)
+  const rAt = y => { let best = 0; for (const [y0, r, th] of T) if (y >= y0 && y <= y0 + th) best = Math.max(best, r * (1 - (y - y0) / th)); return best; };
+  // a golden garland spiralling up, and hundreds of lights
+  const gar = [];
+  for (let t = 0; t < 1; t += 0.0016) { const y = lerp(base + 8, top - 30, t), a = t * TAU * 9, r = rAt(y) + 0.8; if (r > 2) gar.push(new THREE.Vector3(x + Math.cos(a) * r, y, z + Math.sin(a) * r)); }
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(gar), 900, 1.3, 6, false), new THREE.MeshStandardMaterial({ color: 0xe8c04a, metalness: 0.8, roughness: 0.3, emissive: 0x6a4a00, emissiveIntensity: 0.4 }));
+  scene.add(tube);
+  const cols = [[2.6, 0.5, 0.5], [2.6, 2.2, 0.6], [0.6, 1.6, 2.8], [2.4, 2.4, 2.4], [0.6, 2.4, 0.9]], bulbs = [];
+  for (let k = 0; k < 700; k++) { const y = lerp(base + 3, top - 25, Math.sqrt(rng())), a = rng() * TAU, r = rAt(y) * (0.9 + rng() * 0.1) + 0.6; if (r < 2) continue; bulbs.push({ x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r, s: 1.5 + rng() * 0.8, color: new THREE.Color(...cols[k % cols.length]) }); }
+  instChunks(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbs, { shadow: false, size: 2000 });
+  // big baubles
+  const balls = [];
+  for (let k = 0; k < 90; k++) { const y = lerp(base + 6, top - 40, rng()), a = rng() * TAU, r = rAt(y) + 2.5; if (r < 4) continue; balls.push({ x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r, s: 3.2 + rng() * 2, color: [0xc8262b, 0x2f6fd0, 0xe0c040, 0xd0d4dc, 0x8e44ad][k % 5] }); }
+  instChunks(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.7, roughness: 0.2 }), balls, { size: 2000 });
+  // the star on top
+  const sh = new THREE.Shape(); for (let k = 0; k < 10; k++) { const a = Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 9 : 22; const px = Math.cos(a) * r, py = Math.sin(a) * r; k ? sh.lineTo(px, py) : sh.moveTo(px, py); } sh.closePath();
+  const sg = new THREE.ExtrudeGeometry(sh, { depth: 5, bevelEnabled: true, bevelThickness: 1.5, bevelSize: 1.2, bevelSegments: 1 }); sg.translate(0, 0, -2.5);
+  const starM = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.5, 0.8) });
+  for (const ry of [0, Math.PI / 2]) { const st = new THREE.Mesh(sg, starM); st.position.set(x, top + 8, z); st.rotation.y = ry; scene.add(st); }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xffe28a, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  glow.scale.set(120, 120, 1); glow.position.set(x, top + 8, z); scene.add(glow);
+  // giant presents under the tree
+  const gift = new GB();
+  for (let k = 0; k < 14; k++) {
+    const a = k / 14 * TAU + rng() * 0.2, r = 22 + rng() * 26, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, s = 3 + rng() * 4, gy = heightAt(px, pz) - 0.3, c = colHex([0xc8262b, 0x2f6fd0, 0x2fa84f, 0xe0c040, 0x8e44ad][k % 5]), rib = colHex(k % 2 ? 0xf2f2f2 : 0xe8c04a);
+    gift.box(px - s, gy, pz - s, px + s, gy + s * 1.6, pz + s, 4, c);
+    gift.box(px - 0.5, gy, pz - s - 0.05, px + 0.5, gy + s * 1.6 + 0.05, pz + s + 0.05, 4, rib); gift.box(px - s - 0.05, gy, pz - 0.5, px + s + 0.05, gy + s * 1.6 + 0.05, pz + 0.5, 4, rib);
+    addBoxCol(px - s, pz - s, px + s, pz + s, gy - 1, gy + s * 1.6);
+  }
+  gift.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
+  addSign(x - 8, heightAt(x - 8, z + 62), z + 62, 0, 6, ['MEGAKERSTBOOM', '420 meter · Vrolijk kerstfeest!'], '#1d5a30', '#ffe28a');
+}
+// ---------- the statue of the king on Plaza Verde: a golden figure with a crown on a stone pedestal ----------
+function buildKingStatue() {
+  const b = VV.plaza; if (!b) return;
+  const y = verdeH(), x = b.cx - 24, z = b.z0 + 44, S = 3.6, ph = 3.4;
+  const stone = new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.7, map: TEX.detail });
+  const ped = new THREE.Mesh(new THREE.BoxGeometry(4.6, ph, 4.6), stone); ped.position.set(x, y + ph / 2, z); ped.castShadow = ped.receiveShadow = true; scene.add(ped);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.4, 5.2), stone); cap.position.set(x, y + ph + 0.2, z); cap.castShadow = true; scene.add(cap);
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.5, 5.6), stone); foot.position.set(x, y + 0.25, z); scene.add(foot);
+  addBoxCol(x - 2.8, z - 2.8, x + 2.8, z + 2.8, y - 1, y + ph + 0.4 + 1.9 * S);
+  const plate = canvasTex(512, 320, g => {
+    g.fillStyle = '#2a2116'; g.fillRect(0, 0, 512, 320); g.strokeStyle = '#e8c04a'; g.lineWidth = 10; g.strokeRect(10, 10, 492, 300);
+    g.fillStyle = '#ffd84a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#000'; g.shadowBlur = 8;
+    g.font = '900 108px "Anton", Impact, "Arial Black", sans-serif'; g.fillText('THE KING', 256, 130);
+    g.shadowBlur = 0; g.fillStyle = '#f4ead0'; g.font = '600 34px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('Max Havinga', 256, 240);
+  });
+  const pm = new THREE.MeshStandardMaterial({ map: plate, roughness: 0.5, metalness: 0.2 });
+  for (const [ox, oz, ry] of [[0, 2.31, 0], [0, -2.31, Math.PI]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.375), pm); p.position.set(x + ox, y + ph / 2 + 0.1, z + oz); p.rotation.y = ry; scene.add(p); }
+  // the figure: a normal character, but all in gold, one arm raised
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe2b23a, metalness: 0.85, roughness: 0.28, envMapIntensity: 1.4 });
+  const hum = new Humanoid({ skin: 0xffffff, hair: 0xffffff, shirt: 0xffffff, pants: 0xffffff, shoes: 0xffffff, shorts: false, tank: false, long: true, bald: false });
+  hum.update(1, { speed: 0, anim: 'idle' }); hum.armL.rotation.x = -2.6; hum.armL.rotation.z = 0.35;
+  hum.root.traverse(o => { if (o.isMesh) { o.material = gold; o.castShadow = true; } });
+  // a crown
+  const crown = new THREE.Group(), cg = new THREE.MeshStandardMaterial({ color: 0xffd23a, metalness: 0.9, roughness: 0.2, emissive: 0x3a2a00 });
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.14, 0.09, 16, 1, true), cg); ring.material.side = THREE.DoubleSide; crown.add(ring);
+  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, sp = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.1, 6), cg); sp.position.set(Math.cos(a) * 0.14, 0.09, Math.sin(a) * 0.14); crown.add(sp); const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.018), new THREE.MeshStandardMaterial({ color: k % 2 ? 0xd0202a : 0x2060e0, roughness: 0.1 })); gem.position.set(Math.cos(a) * 0.15, 0.01, Math.sin(a) * 0.15); crown.add(gem); }
+  crown.position.set(0, 1.83, 0); hum.root.add(crown);
+  hum.root.scale.setScalar(S); hum.root.position.set(x, y + ph + 0.4, z); hum.root.rotation.y = 0; scene.add(hum.root);
+  hum.root.updateMatrixWorld(true); hum.root.traverse(o => { o.matrixAutoUpdate = false; });
+  PLACES.king = { x, z: z + 7 };
+}
+
 // ======================= CHARACTER & CAR MODELS =======================
 const CHAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.7 });
 const GUN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.6 });
@@ -10676,10 +10762,12 @@ function renderPhone(list, T) {
     back(); return;
   }
   if (PHONE.page === 'taxi') {
-    T('🚕 Taxi Solara', WANT.stars ? 'Met de politie achter je aan rijdt er geen taxi!' : 'Kies je bestemming');
+    T('🚕 Taxi Solara', WANT.stars ? 'Met de politie achter je aan rijdt er geen taxi!' : CARSIM ? 'Kies je bestemming · je stapt eerst uit' : 'Kies je bestemming');
     for (const d of taxiDests()) {
       const dist = Math.hypot(d.x - ME.x, d.z - ME.z), price = Math.round(15 + dist / 12);
-      menuRow(list, d.n, `${Math.round(dist)} m`, `Rijden ${fmtCash(price)}`, !WANT.stars && ME.cash >= price && dist > 40 && !CARSIM, () => {
+      menuRow(list, d.n, dist <= 40 ? 'Je bent er al' : ME.cash < price ? `${Math.round(dist)} m · te weinig geld` : `${Math.round(dist)} m`, `Rijden ${fmtCash(price)}`, !WANT.stars && ME.cash >= price && dist > 40, () => {
+        if (CARSIM) exitCar(true);
+        if (CARSIM) { UI.feed('Stap eerst uit voordat je een taxi neemt', 'k'); return; }
         giveCash(-price, 'Taxi'); closeMenu(); UI.sleeping = true; $('sleepfade').classList.add('on');
         setTimeout(() => { placeMe(d.x, d.z, ME.yaw); UI.feed(`Aangekomen: ${d.n}`, 'm'); }, 900);
         setTimeout(() => { $('sleepfade').classList.remove('on'); UI.sleeping = false; }, 1500);
@@ -10708,6 +10796,10 @@ function taxiDests() {
   if (TKS.f1) out.push({ n: 'F1-circuit', x: TRACK.pit.x, z: TRACK.pit.z });
   if (PLACES.pier) out.push({ n: 'Het strand', x: CX(3) - 30, z: CMAXZ + 15 });
   if (PLACES.light) out.push({ n: 'De vuurtoren', x: PLACES.light.x + 10, z: PLACES.light.z + 12 });
+  if (VV.plaza) { const b = VV.plaza; out.push({ n: 'Ciudad Verde (Plaza Verde)', x: b.cx - 10, z: b.z1 - 8 }); }
+  if (PLACES.king) out.push({ n: 'Standbeeld The King', x: PLACES.king.x, z: PLACES.king.z });
+  { const p = VV.blocks.find(q => q.type === 'park' && q.i === 5); if (p) out.push({ n: 'Parque Verde (de vijver)', x: p.cx + 2, z: p.cz + 14 }); }
+  out.push({ n: 'De megakerstboom', x: MEGA.x - 8, z: MEGA.z + 70 });
   return out;
 }
 function startJob(type, car, cost) {
@@ -12050,6 +12142,8 @@ const UI = {
     if (ST.gate) out.push({ x: STAD.cx, z: STAD.cz, kind: 'tag', a: { t: 'St', c: '#ff7a1f' } });
     if (PISTE.top) { out.push({ x: PISTE.top.x, z: PISTE.top.z, kind: 'tag', a: { t: 'Sl', c: '#3aa0d8' } }, { x: SKV.x, z: SKV.z, kind: 'tag', a: { t: 'Dp', c: '#1b6f9a' } }); for (const h of SKI.huts) if (h.onHill) out.push({ x: h.x, z: h.z, kind: 'tag', a: { t: 'Hu', c: '#8a5a34' } }); }
     if (PLACES.light) out.push({ x: PLACES.light.x, z: PLACES.light.z, kind: 'light' });
+    out.push({ x: MEGA.x, z: MEGA.z, kind: 'tag', a: { t: 'XL', c: '#1d7a3a' } });
+    if (PLACES.king) out.push({ x: PLACES.king.x, z: PLACES.king.z - 7, kind: 'tag', a: { t: 'K', c: '#c9a227' } });
     out.push({ x: MTB.camp.x, z: MTB.camp.z, kind: 'tag', a: { t: 'Mb', c: '#3f7a2c' } }, { x: DV.desk.x, z: DV.desk.z, kind: 'tag', a: { t: 'Du', c: '#0b8fa8' } });
     out.push({ x: (GHOST.x0 + GHOST.x1) / 2, z: -1745, kind: 'tag', a: { t: 'We', c: '#b5562e' } });
     const jb = jobBlip(); if (jb) out.push(jb);
@@ -12201,7 +12295,7 @@ const UI = {
     ['shop', null, 'Winkel overvallen'], ['shopx', null, 'Net overvallen'], ['hotel', null, 'Hotel (overvallen)'], ['search', null, 'Politie zoekt hier'],
     ['buy', { sell: 'super' }, 'Supermarkt'], ['buy', { sell: 'food' }, 'Eten'], ['buy', { sell: 'drink' }, 'Drinken'], ['buy', { sell: 'cafe' }, 'Café'],
     ['buy', { sell: 'pub' }, 'Kroeg'], ['buy', { sell: 'market' }, 'Markt'], ['buy', { sell: 'fireworks' }, 'Vuurwerk'], ['tag', { t: 'Km', c: '#c0392b' }, 'Kerstmarkt'],
-    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['light', null, 'Vuurtoren'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
+    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['light', null, 'Vuurtoren'], ['tag', { t: 'XL', c: '#1d7a3a' }, 'Megakerstboom'], ['tag', { t: 'K', c: '#c9a227' }, 'Standbeeld The King'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
     ['sgarage', null, 'Garage'], ['gas', null, 'Tankstation'], ['sair', null, 'Vliegveld'], ['race', null, 'F1-race'], ['brace', null, 'Bootrace'],
   ],
   MINI_LEGEND: ['Thuis', 'Opdracht', 'Jouw auto', 'Politieauto', 'Winkel overvallen', 'Supermarkt', 'Eten', 'Drinken', 'Garage', 'Tankstation', 'Kerstmarkt', 'Markt'],
@@ -12361,7 +12455,7 @@ async function boot() {
   await step(28, 'Wegen aanleggen…'); buildRoadNetwork(); carveRoads(); indexRoads(); planGasStations(); planSnow();
   await step(36, 'Texturen schilderen…'); buildTextures();
   await step(46, 'Zee en lucht…'); buildEnvironment(); buildTerrain(); buildWater(); buildRoadMeshes();
-  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildEast(); buildVerde(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildDesert(); buildForest(); buildDive(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
+  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildEast(); buildVerde(); buildMegaTree(); buildKingStatue(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildDesert(); buildForest(); buildDive(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
   await step(70, 'Palmbomen planten…'); buildVegetation(); collectSpawns();
   for (const sp of ESC_SPAWNS) if (inCityRect(sp.x, sp.z, 80)) RESPAWNS.push(sp); if (RESPAWNS.length < 2) RESPAWNS.push(...ESC_SPAWNS);
   await step(80, 'Inwoners en verkeer…'); buildPeds(); buildCars(); FX.init();
@@ -12379,7 +12473,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
+  window.__TH = { MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 

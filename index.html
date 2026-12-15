@@ -7062,11 +7062,45 @@ function buildVilla(v, G) {
   v.cx = X; v.cz = Z - 1; v.y0 = Y - 0.8; v.box = [X - 12.75, Z - 8.75, X + 12.75, Z + 6.9];
   v.bed = { x: X - 8.2, z: Z - 6.5 }; v.fridge = { x: X + 12.2, z: Z - 7.2 }; v.front = { x: X - 6, z: Z + 9.5 };
   drawVillaSign(v);
+  buildVillaGarage(v, G);
   VILLAS.push(v);
   PARK_SPOTS.push({ x: X - 13, z: rz1 + 4, yaw: Math.PI / 2, type: ['sport', 'super', 'suv', 'coupe'][v.id % 4] });
   ESC_SPAWNS.push({ x: X - 6, z: rz1 + 4, yaw: 0, n: v.name });
 }
+// ---------- the garage in front of the villa: store and fetch your own cars (only when the villa is yours) ----------
+function buildVillaGarage(v, G) {
+  const gx0 = v.x + 2, gx1 = v.x + 11, gz0 = v.z + 19.5, gz1 = v.z + 27.5, GH = 3.4, t = 0.25, WALL = 0xf6f3ee;
+  let gy = -1e9; for (const [a, b] of [[gx0, gz0], [gx1, gz0], [gx0, gz1], [gx1, gz1], [(gx0 + gx1) / 2, (gz0 + gz1) / 2]]) gy = Math.max(gy, heightAt(a, b)); gy += 0.15;
+  const B = (gb, x0, y0, z0, x1, y1, z1, col, solid) => { gb.box(x0, gy + y0, z0, x1, gy + y1, z1, 4, colHex(col)); if (solid) addBoxCol(x0, z0, x1, z1, gy + y0 - 0.05, gy + y1); };
+  B(G.stone, gx0 - 0.3, -3, gz0 - 0.3, gx1 + 0.3, -0.02, gz1 + 0.3, 0xd9d2c5, false); addBoxCol(gx0 - 0.3, gz0 - 0.3, gx1 + 0.3, gz1 + 0.3, gy - 3, gy - 0.4);
+  PLATFORMS.push({ minx: gx0 - 0.3, maxx: gx1 + 0.3, minz: gz0 - 0.3, maxz: gz1 + 0.3, zr: gz0 - 0.3, h0: gy, h1: gy });
+  B(G.wall, gx0, 0, gz0, gx1, GH, gz0 + t, WALL, true); B(G.wall, gx0, 0, gz0, gx0 + t, GH, gz1, WALL, true); B(G.wall, gx1 - t, 0, gz0, gx1, GH, gz1, WALL, true);
+  B(G.wall, gx0, 2.85, gz1 - t, gx1, GH, gz1, WALL, false);
+  B(G.roof, gx0 - 0.4, GH, gz0 - 0.4, gx1 + 0.4, GH + 0.3, gz1 + 0.6, 0xf0ece4, true); B(G.roof, gx0 - 0.45, GH + 0.05, gz1 + 0.55, gx1 + 0.45, GH + 0.25, gz1 + 0.65, v.accent);
+  B(G.inner, gx0 + t, 0.01, gz0 + t, gx1 - t, 0.03, gz1, 0x8f9296, false);
+  B(G.inner, gx0 + t, 0, gz0 + t, gx1 - t, 1.0, gz0 + 0.8, 0x5a5f69, true); // workbench
+  for (let k = 0; k < 5; k++) B(G.inner, gx0 + 1 + k * 0.5, 1.4, gz0 + t, gx0 + 1.3 + k * 0.5, 2.0, gz0 + t + 0.05, [0xc0392b, 0x2f6fd0, 0xe0c040, 0x2b2d33, 0x2fa84f][k], false); // tools on the wall
+  B(G.glow, gx0 + 3, GH - 0.06, gz0 + 2, gx1 - 3, GH - 0.03, gz1 - 2, 0xffffff, false);
+  // a driveway down to the hillside
+  const fz = gz1 + 0.3, ty = heightAt((gx0 + gx1) / 2, fz + 8), L = clamp((gy - ty) * 3.5, 2, 12), rh = z => lerp(gy, heightAt((gx0 + gx1) / 2, fz + L), clamp((z - fz) / L, 0, 1));
+  PLATFORMS.push({ minx: gx0 + 0.2, maxx: gx1 - 0.2, minz: fz - 0.2, maxz: fz + L, zr: fz, h0: gy, h1: gy, hf: (px, pz) => rh(pz) });
+  for (let k = 0; k < 6; k++) { const za = lerp(fz, fz + L, k / 6), zb = lerp(fz, fz + L, (k + 1) / 6); G.stone.quad([gx0 + 0.2, rh(zb) + 0.02, zb], [gx1 - 0.2, rh(zb) + 0.02, zb], [gx1 - 0.2, rh(za) + 0.02, za], [gx0 + 0.2, rh(za) + 0.02, za], [0, 1, 0], [0, zb / 4, 2, zb / 4, 2, za / 4, 0, za / 4], colHex(0xa9acb2)); }
+  for (const x of [gx0 + 0.1, gx1 - 0.3]) for (let k = 0; k < 6; k++) { const za = lerp(fz, fz + L, k / 6), zb = lerp(fz, fz + L, (k + 1) / 6); G.stone.box(x, Math.min(rh(za), rh(zb)) - 3, za, x + 0.2, Math.max(rh(za), rh(zb)) + 0.02, zb, 4, colHex(0xcfc7b8)); }
+  // the roller door: shut (and solid) unless the villa is yours
+  const door = new THREE.Mesh(new THREE.BoxGeometry(gx1 - gx0 - 2 * t, 2.85, 0.12), new THREE.MeshStandardMaterial({ color: 0xb8bcc4, roughness: 0.5, metalness: 0.4 }));
+  door.position.set((gx0 + gx1) / 2, gy + 1.425, gz1 - 0.12); door.castShadow = true; scene.add(door);
+  const col = addBoxCol(gx0 + t, gz1 - 0.2, gx1 - t, gz1 - 0.04, gy - 0.05, gy + 2.85);
+  v.gdoor = { mesh: door, col, gy, up: null };
+  STORES['villa' + v.id] = { kind: 'garage', name: `Garage ${v.name}`, inside: (px, pz) => villaMine(v) && px > gx0 + t && px < gx1 - t && pz > gz0 + t && pz < gz1 + 0.6, door: { x: (gx0 + gx1) / 2, z: gz1 + 1 }, cx: (gx0 + gx1) / 2, cz: (gz0 + gz1) / 2, y0: gy - 1.5, hum: null, spawn: { x: (gx0 + gx1) / 2, z: fz + L + 4, yaw: 0 } };
+  setVillaGarage(v);
+}
+function setVillaGarage(v) {
+  const g = v.gdoor; if (!g) return; const up = villaMine(v); if (g.up === up) return; g.up = up;
+  g.mesh.scale.y = up ? 0.12 : 1; g.mesh.position.y = up ? g.gy + 2.68 : g.gy + 1.425;
+  g.col.y0 = up ? -1000 : g.gy - 0.05; g.col.y1 = up ? -1000 : g.gy + 2.85;
+}
 function drawVillaSign(v) {
+  setVillaGarage(v);
   const g = v.sign.cv.getContext('2d'), own = villaOwned(v), rent = villaRented(v);
   g.fillStyle = own || rent ? '#1d5a30' : '#ffffff'; g.fillRect(0, 0, 512, 256); g.strokeStyle = '#' + v.accent.toString(16).padStart(6, '0'); g.lineWidth = 14; g.strokeRect(7, 7, 498, 242);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = own || rent ? '#ffffff' : '#1a1a1a';
@@ -8432,7 +8466,7 @@ function loadCash() { try { const v = parseInt(localStorage.getItem('lbt_cash'),
 function saveCash() { try { localStorage.setItem('lbt_cash', String(Math.round(ME.cash))); } catch (e) { } }
 function giveCash(n, why) {
   n = Math.round(n); if (!n) return;
-  ME.cash = Math.max(0, ME.cash + n); saveCash();
+  ME.cash = Math.max(0, ME.cash + n); if (RICH.on) ME.cash = RICH_CASH; saveCash();
   UI.cashPop(n, why);
 }
 
@@ -11098,6 +11132,7 @@ function startJob(type, car, cost) {
   UI.feed(type === 'repair' ? 'De monteur is onderweg…' : 'De pechhulp is onderweg…', 'm');
 }
 function updatePhone() {
+  if (RICH.on && ME.cash < RICH_CASH) ME.cash = RICH_CASH;
   updateOrder();
   if (INPUT.pressed.KeyP && GAME.playing && !UI.blocking() && !ME.dead && !ME.busted) openPhone();
   // tip when your car breaks down or runs dry
@@ -11179,6 +11214,15 @@ function giveSecretCar() {
   UI.feed('Hij staat naast de vuurtoren en blijft van jou (ook in de Garage)', 'm');
   return '';
 }
+// a hidden extra: never-ending money (the code itself is only stored as a hash)
+const RICH = { on: false }, RICH_CASH = 999999999;
+try { RICH.on = localStorage.getItem('lbt_sx') === '1'; } catch (e) { }
+function setRich() {
+  RICH.on = true; try { localStorage.setItem('lbt_sx', '1'); } catch (e) { }
+  ME.cash = RICH_CASH; saveCash(); AUDIO.cash();
+  [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => AUDIO.tone(f, 0.15, 'square', 0.08), i * 120));
+  UI.banner('💰 Oneindig geld!', 'Je geld raakt nooit meer op', 'win', 3600);
+}
 function renderMafia(list, T) {
   T('Geheime knop', 'Er zit een klein toetsenbord op. Voer een code in.');
   const f = document.createElement('div'); f.className = 'field';
@@ -11198,6 +11242,8 @@ function renderMafia(list, T) {
     } else if (c === CAR_CODE) {
       const err = giveSecretCar();
       if (err) fail(err); else { MAFIA.msg = ''; closeMenu(); }
+    } else if (hashStr('lbt#' + c) === 1354491741) {
+      setRich(); MAFIA.msg = ''; closeMenu();
     } else fail('Verkeerde code.');
   };
   go.onclick = submit; inp.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });

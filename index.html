@@ -11306,10 +11306,17 @@ function giveSecretCar() {
 const RICH = { on: false }, RICH_CASH = 999999999;
 try { RICH.on = localStorage.getItem('lbt_sx') === '1'; } catch (e) { }
 function setRich() {
+  if (!RICH.on) try { localStorage.setItem('lbt_sx_old', String(Math.round(ME.cash))); } catch (e) { } // remember what you had, for when you switch it off
   RICH.on = true; try { localStorage.setItem('lbt_sx', '1'); } catch (e) { }
   ME.cash = RICH_CASH; saveCash(); AUDIO.cash();
   [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => AUDIO.tone(f, 0.15, 'square', 0.08), i * 120));
   UI.banner('💰 Oneindig geld!', 'Je geld raakt nooit meer op', 'win', 3600);
+}
+function richOld() { try { const v = parseInt(localStorage.getItem('lbt_sx_old'), 10); return isFinite(v) && v >= 0 ? v : START_CASH; } catch (e) { return START_CASH; } }
+function unsetRich() {
+  const old = richOld(); RICH.on = false; try { localStorage.removeItem('lbt_sx'); localStorage.removeItem('lbt_sx_old'); } catch (e) { }
+  ME.cash = old; saveCash(); AUDIO.tone(330, 0.2, 'triangle', 0.08);
+  UI.banner('Oneindig geld uit', `Je hebt weer ${fmtCash(old)}`, '', 3000);
 }
 function renderMafia(list, T) {
   T('Geheime knop', 'Er zit een klein toetsenbord op. Voer een code in.');
@@ -11337,6 +11344,7 @@ function renderMafia(list, T) {
   go.onclick = submit; inp.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
   f.append(inp, go, msg); list.appendChild(f);
   setTimeout(() => inp.focus(), 30);
+  if (RICH.on) menuRow(list, '💰 Oneindig geld', `Staat aan. Zet het uit en je hebt weer ${fmtCash(richOld())}`, 'Uitzetten', true, () => { unsetRich(); renderMenu(); });
   gangMenu(list);
   if (!MAFIA.unlocked) return;
   const h = document.createElement('p'); h.className = 'small'; h.style.marginTop = '10px';

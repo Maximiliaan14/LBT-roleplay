@@ -2138,7 +2138,7 @@ function shopReady(s, now) { return !s.robbedAt || now - s.robbedAt > SHOP_COOLD
 function updateShops(dt, now, robShop) {
   let ns = null, nd = 1e9;
   for (const s of [...SHOPS, ...VILLAS, ...Object.values(STORES), ...(HOME.cx != null ? [HOME] : [])]) { const d = Math.hypot(s.cx - camera.position.x, s.cz - camera.position.z); if (d < nd) { nd = d; ns = s; } }
-  if (ns && nd < 45) { SHOP_LIGHT.position.set(ns.cx, (ns.y0 != null ? ns.y0 : CH + SLAB) + 4.3, ns.cz); SHOP_LIGHT.intensity = 38 * smooth(45, 25, nd); } else SHOP_LIGHT.intensity = 0;
+  if (ns && nd < 45) { SHOP_LIGHT.position.set(ns.cx, (ns.y0 != null ? ns.y0 : CH + SLAB) + 4.3, ns.cz); SHOP_LIGHT.intensity = 38 * (ns.lightK || 1) * smooth(45, 25, nd); } else SHOP_LIGHT.intensity = 0;
   for (const s of SHOPS) {
     if (s.dead && now - s.deadAt > 60000) s.dead = false;
     const h = s.hum, robbed = !shopReady(s, now);
@@ -6963,28 +6963,29 @@ const villaRentPrice = v => Math.round(v.price * 0.04 / 50) * 50;
 function buildVillas() {
   // ---------- find the sites: same hills as before, but flatter ground ----------
   const rng = mulberry32(9090), sites = [];
-  for (let k = 0; k < 9000 && sites.length < 12; k++) {
+  const onGas = (x, z) => GAS_SITES.some(s => { const a = s.P(-17, -1), b = s.P(17, 46); return x > Math.min(a.x, b.x) - 40 && x < Math.max(a.x, b.x) + 40 && z > Math.min(a.z, b.z) - 22 && z < Math.max(a.z, b.z) + 40; });
+  for (let k = 0; k < 30000 && sites.length < 12; k++) {
     const x = ANX + (-1000 - ANX) * WSC + rng() * 1300 * WSC, z = ANZ + (-1000 - ANZ) * WSC + rng() * 1500 * WSC;
     if (x > -100 && z > -150) continue;
     const D = inland(x, z), h = heightAt(x, z); if (D < 150 || h < 14 || h > 75) continue;
     if (rectDist(STAD, x, z) < 60 || Math.hypot(x - MX, z - MZ) < 260 || trackDist(x, z) < 100) continue;
     const rn = roadNearest(x, z, 60); if (!rn || rn.d < 26) continue;
-    if (roadNearest(x, z + 26, 12) || roadNearest(x - 14, z, 12) || roadNearest(x + 14, z, 12)) continue;
-    let mn = 1e9, mxh = -1e9; for (let ox = -14; ox <= 14; ox += 7) for (let oz = -10; oz <= 28; oz += 6.3) { const hh = heightAt(x + ox, z + oz); mn = Math.min(mn, hh); mxh = Math.max(mxh, hh); }
-    if (mxh - mn > 4.5) continue;
+    if (roadNearest(x, z + 26, 12) || roadNearest(x - 30, z, 12) || roadNearest(x + 30, z, 12) || onGas(x, z)) continue;
+    let mn = 1e9, mxh = -1e9; for (let ox = -30; ox <= 30; ox += 7.5) for (let oz = -10; oz <= 28; oz += 6.3) { const hh = heightAt(x + ox, z + oz); mn = Math.min(mn, hh); mxh = Math.max(mxh, hh); }
+    if (mxh - mn > 5.5) continue;
     if (sites.some(v => Math.hypot(v.x - x, v.z - z) < 150)) continue;
     sites.push({ x, z, y: mxh + 0.3, lo: mn });
   }
   // shared materials and geometry builders (all villas go into the same few meshes)
   const G = { ceil: new GB(), wall: new GB(), stone: new GB(), inner: new GB(), wood: new GB(), marble: new GB(), planks: new GB(), deck: new GB(), glass: new GB(), glow: new GB(), water: new GB(), roof: new GB() };
   sites.forEach((s, id) => buildVilla(Object.assign(s, { id, name: VILLA_NAMES[id], price: VILLA_PRICES[id], accent: VILLA_ACCENT[id] }), G));
-  G.wall.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
-  G.ceil.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0xb8b4ac, emissiveIntensity: 0.55 }), false);
+  G.wall.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xe6e1d8, roughness: 0.85, envMapIntensity: 0.5 }));
+  G.ceil.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xcdc9c1 }), false); // a plain light ceiling (lit materials turn orange from the ground light)
   G.stone.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.detail, roughness: 0.85 }));
   G.roof.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }));
   G.inner.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }));
   G.wood.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.planks, roughness: 0.6 }));
-  G.marble.mesh(new THREE.MeshStandardMaterial({ map: TEX.shopfloor, roughness: 0.25, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false).castShadow = false;
+  G.marble.mesh(new THREE.MeshStandardMaterial({ map: TEX.shopfloor, color: 0xd8d4cc, roughness: 0.6, envMapIntensity: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false).castShadow = false;
   G.planks.mesh(new THREE.MeshStandardMaterial({ map: TEX.planks, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false).castShadow = false;
   G.deck.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.planks, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false).castShadow = false;
   G.glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), false);
@@ -7000,13 +7001,16 @@ function buildVilla(v, G) {
   const floorQ = (gb, u0, v0, u1, v1, yy, tile, col = WHITE) => gb.quad([X + u0, Y + yy, Z + v1], [X + u1, Y + yy, Z + v1], [X + u1, Y + yy, Z + v0], [X + u0, Y + yy, Z + v0], [0, 1, 0], [(X + u0) / tile, (Z + v1) / tile, (X + u1) / tile, (Z + v1) / tile, (X + u1) / tile, (Z + v0) / tile, (X + u0) / tile, (Z + v0) / tile], col);
   const seat = (u, w, yy, yaw, lift = 0) => addSeat(X + u, Z + w, Y + yy, yaw, lift, () => villaMine(v));
   const WALL = 0xf6f3ee, WOODD = 0x4a3220, ACC = v.accent;
+  // the more expensive, the bigger: a game-room wing on the left, then a cinema-and-gym wing on the right, and the most expensive has both extra wide
+  const tier = v.id >= 11 ? 3 : v.id >= 8 ? 2 : v.id >= 4 ? 1 : 0, WL = [0, 11, 11, 15][tier], WR = [0, 0, 11, 15][tier], XL = -13 - WL, XR = 13 + WR; v.tier = tier;
   // ---------- the plinth, the terrace and the railing ----------
   const bot = v.lo - Y - 1.5;
-  B(G.stone, -14.5, bot, -10.5, 14.5, -0.02, 18.5, 0xd9d2c5);
-  addBoxCol(X - 14.5, Z - 10.5, X + 14.5, Z + 18.5, Y + bot, Y - 0.4);
-  PLATFORMS.push({ minx: X - 14.5, maxx: X + 14.5, minz: Z - 10.5, maxz: Z + 18.5, zr: Z - 10.5, h0: Y, h1: Y });
-  floorQ(G.deck, -14.5, 7, 14.5, 18.5, 0.01, 2, c(0xc9a27a));
-  for (const [u0, v0, u1, v1] of [[-14.5, -10.5, 14.5, -10.2], [-14.5, -10.5, -14.2, 18.5], [14.2, -10.5, 14.5, 18.5], [-14.5, 18.2, -8.2, 18.5], [-3.8, 18.2, 14.5, 18.5]]) {
+  const PL = XL - 1.5, PR = XR + 1.5;
+  B(G.stone, PL, bot, -10.5, PR, -0.02, 18.5, 0xd9d2c5);
+  addBoxCol(X + PL, Z - 10.5, X + PR, Z + 18.5, Y + bot, Y - 0.4);
+  PLATFORMS.push({ minx: X + PL, maxx: X + PR, minz: Z - 10.5, maxz: Z + 18.5, zr: Z - 10.5, h0: Y, h1: Y });
+  floorQ(G.deck, PL, 7, PR, 18.5, 0.01, 2, c(0xc9a27a));
+  for (const [u0, v0, u1, v1] of [[PL, -10.5, PR, -10.2], [PL, -10.5, PL + 0.3, 18.5], [PR - 0.3, -10.5, PR, 18.5], [PL, 18.2, -8.2, 18.5], [-3.8, 18.2, PR, 18.5]]) {
     B(G.wall, u0, 0, v0, u1, 0.95, v1, WALL, true); B(G.glass, u0, 0.95, v0, u1, 1.15, v1, WHITE);
   }
   // the ramp down to the hillside in front of the gate
@@ -7016,35 +7020,40 @@ function buildVilla(v, G) {
   for (let k = 0; k < 8; k++) { const za = lerp(rz0, rz1, k / 8), zb = lerp(rz0, rz1, (k + 1) / 8); G.stone.quad([X - 8.2, rh(zb), zb], [X - 3.8, rh(zb), zb], [X - 3.8, rh(za), za], [X - 8.2, rh(za), za], [0, 1, 0], [0, zb / 4, 1.1, zb / 4, 1.1, za / 4, 0, za / 4], c(0xcfc7b8)); }
   for (const u of [-8.3, -3.7]) for (let k = 0; k < 8; k++) { const za = lerp(rz0, rz1, k / 8), zb = lerp(rz0, rz1, (k + 1) / 8), lo = Math.min(rh(za), rh(zb)) - 3; G.stone.box(X + u - 0.1, lo, za, X + u + 0.1, Math.max(rh(za), rh(zb)) + 0.1, zb, 4, c(0xcfc7b8)); }
   // ---------- outer walls ----------
-  B(G.wall, -13, 0, -9, 13, H, -8.75, WALL, true);
-  B(G.wall, -13, 0, -9, -12.75, H, 7, WALL, true); B(G.wall, 12.75, 0, -9, 13, H, 7, WALL, true);
+  B(G.wall, XL, 0, -9, XR, H, -8.75, WALL, true);
+  // side walls of the main house: with a wing next to it, a wide doorway near the front
+  for (const [a, b, wing] of [[-13, -12.75, WL], [12.75, 13, WR]]) { if (!wing) B(G.wall, a, 0, -9, b, H, 7, WALL, true); else { B(G.wall, a, 0, -9, b, H, 4.6, WALL, true); B(G.wall, a, 0, 6.6, b, H, 7, WALL, true); B(G.wall, a, 2.7, 4.6, b, H, 6.6, WALL, false); } }
+  if (WL) B(G.wall, XL, 0, -9, XL + 0.25, H, 7, WALL, true); if (WR) B(G.wall, XR - 0.25, 0, -9, XR, H, 7, WALL, true);
   // a strip of dark wood cladding on the left part, and windows in the side walls
-  B(G.wood, -13.02, 0, -9.02, -6, H, -8.98, c(0x7a5236)); B(G.wood, -13.05, 0, -9, -13.0, H, 7, c(0x7a5236));
-  for (const w of [-5, 1]) { B(G.glass, 12.98, 1.1, w, 13.03, 3.2, w + 3, WHITE); B(G.inner, 12.68, 0.95, w - 0.15, 12.75, 3.35, w + 3.15, c(0xf0ece4)); B(G.glow, 12.66, 1.1, w, 12.7, 3.2, w + 3, c(0xa9cfe8)); }
+  B(G.wood, XL - 0.02, 0, -9.02, -6, H, -8.98, c(0x7a5236)); B(G.wood, XL - 0.05, 0, -9, XL, H, 7, c(0x7a5236));
+  for (const w of [-5, 1]) { B(G.glass, XR - 0.02, 1.1, w, XR + 0.03, 3.2, w + 3, WHITE); B(G.inner, XR - 0.32, 0.95, w - 0.15, XR - 0.25, 3.35, w + 3.15, c(0xf0ece4)); B(G.glow, XR - 0.34, 1.1, w, XR - 0.3, 3.2, w + 3, c(0xa9cfe8)); }
   // front: glass from floor to ceiling, with a door
   B(G.wall, -13, 0, 6.75, -11, H, 7, WALL, true); B(G.wall, 12, 0, 6.75, 13, H, 7, WALL, true);
+  if (WL) { B(G.wall, XL, 0, 6.75, XL + 1, H, 7, WALL, true); B(G.glass, XL + 1, 0.05, 6.86, -13, 3.7, 6.92, WHITE, true); B(G.inner, XL + 1, 3.7, 6.8, -13, H, 6.98, c(0x2b2d33)); B(G.inner, XL + 1, 0, 6.8, -13, 0.06, 6.98, c(0x2b2d33)); }
+  if (WR) { B(G.wall, XR - 1, 0, 6.75, XR, H, 7, WALL, true); B(G.glass, 13, 0.05, 6.86, XR - 1, 3.7, 6.92, WHITE, true); B(G.inner, 13, 3.7, 6.8, XR - 1, H, 6.98, c(0x2b2d33)); B(G.inner, 13, 0, 6.8, XR - 1, 0.06, 6.98, c(0x2b2d33)); }
   B(G.wall, -7, 2.7, 6.75, -5, H, 7, WALL, false);
   for (const [a, b] of [[-11, -7], [-5, 12]]) { B(G.glass, a, 0.05, 6.86, b, 3.7, 6.92, WHITE, true); B(G.inner, a, 3.7, 6.8, b, H, 6.98, c(0x2b2d33)); B(G.inner, a, 0, 6.8, b, 0.06, 6.98, c(0x2b2d33)); for (let u = a + 2.5; u < b - 0.5; u += 2.5) B(G.inner, u - 0.04, 0, 6.82, u + 0.04, 3.7, 6.96, c(0x2b2d33)); }
   const door = addDoor(X - 7, X - 5, Z + 6.88, Y, 2.7, 0x3a2a1c); v.door = door;
   door.lock = () => !villaMine(v); door.lockText = () => `E · ${v.name} bekijken (${villaOwned(v) ? 'van jou' : 'te koop / te huur'})`; door.onLocked = () => openVillaMenu(v);
   // ---------- roof, with an upper storey box and an overhang over the terrace ----------
-  B(G.roof, -14, H, -10, 14, H + 0.45, 9.5, 0xf0ece4, true); B(G.roof, -14.05, H + 0.1, 9.45, 14.05, H + 0.4, 9.55, c(ACC));
+  B(G.roof, XL - 1, H, -10, XR + 1, H + 0.45, 9.5, 0xf0ece4, true); B(G.roof, XL - 1.05, H + 0.1, 9.45, XR + 1.05, H + 0.4, 9.55, c(ACC));
   B(G.wall, -13, H + 0.45, -9, 2, H + 3.8, -1, WALL, true); B(G.glass, -12, H + 1.1, -0.98, 1, H + 3.3, -0.93, WHITE); B(G.inner, -12.1, H + 1.0, -1.02, 1.1, H + 3.4, -0.99, c(0x3a5a74));
   B(G.roof, -13.5, H + 3.8, -9.5, 2.5, H + 4.15, -0.5, 0xf0ece4, true);
-  for (const u of [-13.6, 12.4]) B(G.wall, u - 0.2, 0, 9.1, u + 0.2, H, 9.5, WALL, true); // posts under the overhang
+  for (const u of [XL - 0.6, XR - 0.6]) B(G.wall, u - 0.2, 0, 9.1, u + 0.2, H, 9.5, WALL, true); // posts under the overhang
   // ---------- the helipad on the roof, a helicopter only the owner can fly, and a ladder up the side wall ----------
   const RY = H + 0.45, hp = new THREE.Mesh(new THREE.PlaneGeometry(10, 10).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: TEX.helipad, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }));
   hp.position.set(X + 8, Y + RY + 0.02, Z + 0.5); hp.receiveShadow = true; scene.add(hp);
-  for (const [u0, v0, u1, v1] of [[2.6, -9.9, 13.9, -9.75], [2.6, 9.25, 13.9, 9.4], [13.75, -9.9, 13.9, 9.4]]) B(G.inner, u0, RY, v0, u1, RY + 0.15, v1, 0xf2c230); // yellow edge
+  for (const [u0, v0, u1, v1] of [[2.6, -9.9, XR + 0.9, -9.75], [2.6, 9.25, XR + 0.9, 9.4], [XR + 0.75, -9.9, XR + 0.9, 9.4]]) B(G.inner, u0, RY, v0, u1, RY + 0.15, v1, 0xf2c230); // yellow edge
   PARK_SPOTS.push({ x: X + 8, z: Z + 0.5, yaw: 0, type: 'heli', color: v.accent, y: Y + RY + 0.05, villa: v.id });
-  for (const w of [3.0, 3.7]) B(G.inner, 13.02, 0, w, 13.08, RY + 1.0, w + 0.06, 0x6a6f78);
-  for (let k = 0.3; k < RY + 0.9; k += 0.35) B(G.inner, 13.02, k, 3.0, 13.1, k + 0.05, 3.76, 0x6a6f78);
-  v.ladder = { bx: X + 13.7, bz: Z + 3.35, tx: X + 12.3, tz: Z + 3.35, ty: Y + RY };
+  for (const w of [3.0, 3.7]) B(G.inner, XR + 0.02, 0, w, XR + 0.08, RY + 1.0, w + 0.06, 0x6a6f78);
+  for (let k = 0.3; k < RY + 0.9; k += 0.35) B(G.inner, XR + 0.02, k, 3.0, XR + 0.1, k + 0.05, 3.76, 0x6a6f78);
+  v.ladder = { bx: X + XR + 0.7, bz: Z + 3.35, tx: X + XR - 0.7, tz: Z + 3.35, ty: Y + RY };
   // ---------- floors and ceilings inside ----------
-  floorQ(G.marble, -12.75, -8.75, 12.75, 6.75, 0.012, 2.4);
+  floorQ(G.marble, XL + 0.25, -8.75, XR - 0.25, 6.75, 0.012, 2.4);
+  buildVillaWings(v, G, B, seat, XL, XR, WL, WR, H);
   floorQ(G.planks, -12.75, -8.75, -3.125, -1.625, 0.02, 3);
-  G.ceil.quad([X - 12.75, Y + H - 0.01, Z - 8.75], [X + 12.75, Y + H - 0.01, Z - 8.75], [X + 12.75, Y + H - 0.01, Z + 6.75], [X - 12.75, Y + H - 0.01, Z + 6.75], [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1], c(0xffffff));
-  for (const [u0, v0, u1, v1] of [[-10, -6, -6, -4], [-1, -7, 1, -5], [6, -7, 10, -5], [-9, 1, -5, 4], [-2, 1, 2, 4], [6.5, 0, 9.5, 2]]) { const yy = Y + H - 0.03; G.glow.quad([X + u0, yy, Z + v0], [X + u1, yy, Z + v0], [X + u1, yy, Z + v1], [X + u0, yy, Z + v1], [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1], c(0xfff4dc).multiplyScalar(1.6)); }
+  G.ceil.quad([X + XL + 0.25, Y + H - 0.01, Z - 8.75], [X + XR - 0.25, Y + H - 0.01, Z - 8.75], [X + XR - 0.25, Y + H - 0.01, Z + 6.75], [X + XL + 0.25, Y + H - 0.01, Z + 6.75], [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1], c(0xffffff));
+  for (const [u0, v0, u1, v1] of [[-10, -6, -6, -4], [-1, -7, 1, -5], [6, -7, 10, -5], [-9, 1, -5, 4], [-2, 1, 2, 4], [6.5, 0, 9.5, 2]]) { const yy = Y + H - 0.03; G.glow.quad([X + u0, yy, Z + v0], [X + u1, yy, Z + v0], [X + u1, yy, Z + v1], [X + u0, yy, Z + v1], [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1], c(0xfff4dc).multiplyScalar(0.85)); }
   // ---------- inner walls: bedroom (left back) and bathroom (middle back) ----------
   B(G.wall, -12.75, 0, -1.625, -7.2, H, -1.375, WALL, true); B(G.wall, -5.8, 0, -1.625, -2.875, H, -1.375, WALL, true); B(G.wall, -7.2, 2.6, -1.625, -5.8, H, -1.375, WALL, false);
   addDoor(X - 7.2, X - 5.8, Z - 1.5, Y, 2.6, 0xf0ece4);
@@ -7103,8 +7112,8 @@ function buildVilla(v, G) {
   for (const [u, w] of [[0.35, 3.0], [1.85, 3.0], [1.1, 4.8]]) B(G.inner, u - 0.06, 0, w - 0.06, u + 0.06, 0.72, w + 0.06, 0x0d0d0f);
   B(G.inner, 0.6, 0.42, 2.1, 1.6, 0.5, 2.5, 0x0d0d0f); B(G.inner, 0.65, 0, 2.15, 1.55, 0.42, 2.45, 0x0d0d0f); seat(1.1, 2.3, 0, 0);
   // plants, a floor lamp and a painting
-  for (const [u, w] of [[-12.2, -0.6], [12.1, 6.1], [2.4, 6.1], [-12.2, 6.1]]) { B(G.inner, u - 0.3, 0, w - 0.3, u + 0.3, 0.55, w + 0.3, 0xe8e2d6, true); B(G.inner, u - 0.45, 0.55, w - 0.45, u + 0.45, 1.9, w + 0.45, 0x3f8a2c); }
-  B(G.inner, -12.3, 0, 5.4, -12.2, 1.75, 5.5, 0x2b2d33); B(G.glow, -12.5, 1.75, 5.2, -12.0, 2.15, 5.7, c(0xfff0c8).multiplyScalar(1.5));
+  for (const [u, w] of [[-12.2, -0.6], [12.1, 6.1], [2.4, 6.1], [-12.2, 6.1]].filter(p => !(p[0] < -12 && p[1] > 5 && WL) && !(p[0] > 12 && WR))) { B(G.inner, u - 0.3, 0, w - 0.3, u + 0.3, 0.55, w + 0.3, 0xe8e2d6, true); B(G.inner, u - 0.45, 0.55, w - 0.45, u + 0.45, 1.9, w + 0.45, 0x3f8a2c); }
+  if (!WL) B(G.inner, -12.3, 0, 5.4, -12.2, 1.75, 5.5, 0x2b2d33); if (!WL) B(G.glow, -12.5, 1.75, 5.2, -12.0, 2.15, 5.7, c(0xfff0c8).multiplyScalar(1.5));
   B(G.inner, 0.85, 1.25, -3.375, 2.85, 2.75, -3.35, 0x2b2117); B(G.inner, 1.0, 1.4, -3.35, 2.7, 2.6, -3.33, c(ACC)); B(G.inner, 1.4, 1.7, -3.33, 2.0, 2.2, -3.325, 0xffe28a);
   // ---------- terrace: pool, loungers, parasol, palms ----------
   B(G.stone, 1, 0, 9.5, 11.5, 0.45, 9.9, 0xf0ece4, true); B(G.stone, 1, 0, 15.1, 11.5, 0.45, 15.5, 0xf0ece4, true);
@@ -7124,7 +7133,7 @@ function buildVilla(v, G) {
   const board = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.4, 0.1), [post, post, post, post, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }), post]); board.position.set(sx, sy + 2.1, sz); scene.add(board);
   addBoxCol(sx - 1.4, sz - 0.1, sx + 1.4, sz + 0.1, sy, sy + 2.8);
   v.sign = { x: sx, z: sz + 1.4, cv, tex };
-  v.cx = X; v.cz = Z - 1; v.y0 = Y - 0.8; v.box = [X - 12.75, Z - 8.75, X + 12.75, Z + 6.9];
+  v.cx = X; v.cz = Z - 1; v.y0 = Y - 0.8; v.lightK = 0.15; v.box = [X + XL + 0.25, Z - 8.75, X + XR - 0.25, Z + 6.9];
   v.bed = { x: X - 8.2, z: Z - 6.5 }; v.fridge = { x: X + 12.2, z: Z - 7.2 }; v.front = { x: X - 6, z: Z + 9.5 };
   drawVillaSign(v);
   buildVillaGarage(v, G);
@@ -7163,6 +7172,37 @@ function setVillaGarage(v) {
   const g = v.gdoor; if (!g) return; const up = villaMine(v); if (g.up === up) return; g.up = up;
   g.mesh.scale.y = up ? 0.12 : 1; g.mesh.position.y = up ? g.gy + 2.68 : g.gy + 1.425;
   g.col.y0 = up ? -1000 : g.gy - 0.05; g.col.y1 = up ? -1000 : g.gy + 2.85;
+}
+// ---------- the wings of the bigger villas: a game room (left) and a home cinema with a gym (right) ----------
+function buildVillaWings(v, G, B, seat, XL, XR, WL, WR, H) {
+  const c = h => colHex(h), WOODD = 0x4a3220, ACC = v.accent;
+  const glowQ = (u0, v0, u1, v1, col) => { const X = v.x, Y = v.y + H - 0.03, Z = v.z; G.glow.quad([X + u0, Y, Z + v0], [X + u1, Y, Z + v0], [X + u1, Y, Z + v1], [X + u0, Y, Z + v1], [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1], c(col).multiplyScalar(0.85)); };
+  if (WL) { // game room: pool table, arcade machines, a bar with stools, a neon strip
+    const a = XL + 0.25, b = -13, m = (a + b) / 2;
+    B(G.wood, m - 0.8, 0, -3.4, m + 0.8, 0.78, -0.6, c(WOODD), true); B(G.inner, m - 0.7, 0.78, -3.3, m + 0.7, 0.83, -0.7, 0x1f7a3a);
+    for (let k = 0; k < 7; k++) { const px = m - 0.4 + (k % 3) * 0.25, pz = -2.6 + Math.floor(k / 3) * 0.3; B(G.inner, px - 0.05, 0.83, pz - 0.05, px + 0.05, 0.92, pz + 0.05, [0xffd23a, 0xc0392b, 0x2f6fd0, 0x8e44ad, 0xe07a2a, 0x111111, 0xffffff][k]); }
+    B(G.inner, m - 0.03, 0.83, -1.2, m + 0.03, 0.88, 0.3, 0xc9a24a); // cue
+    for (let k = 0; k < 3; k++) { const u = a + 1.2 + k * 1.5; B(G.inner, u - 0.4, 0, -8.75, u + 0.4, 1.85, -8.0, [0x2b2d33, 0x5a1f6e, 0x1d3f8f][k], true); B(G.glow, u - 0.3, 1.1, -8.02, u + 0.3, 1.6, -7.98, c([0x3ad0ff, 0xff3f8e, 0x40ff60][k]).multiplyScalar(1.4)); B(G.inner, u - 0.35, 0.9, -8.1, u + 0.35, 1.0, -7.8, 0x111111); }
+    B(G.wood, a, 0, 0.6, a + 0.7, 1.05, 5.0, c(WOODD), true); B(G.inner, a, 1.05, 0.5, a + 0.85, 1.12, 5.1, 0x2b2d33);
+    for (let k = 0; k < 9; k++) B(G.glow, a + 0.02, 1.6 + (k % 3) * 0.5, 1.2 + Math.floor(k / 3) * 1.2, a + 0.12, 1.9 + (k % 3) * 0.5, 1.35 + Math.floor(k / 3) * 1.2, c([0x7a4a1a, 0x2a6a3a, 0x9a2a2a][k % 3]).multiplyScalar(1.2));
+    for (const w of [1.5, 2.8, 4.1]) { B(G.inner, a + 1.45, 0, w - 0.04, a + 1.53, 0.72, w + 0.04, 0x2b2d33); B(G.inner, a + 1.28, 0.72, w - 0.22, a + 1.7, 0.78, w + 0.22, c(ACC)); seat(a + 1.5, w, 0, -Math.PI / 2, 0.3); }
+    B(G.glow, a + 2, 3.2, -8.74, b - 1.5, 3.32, -8.7, c(0xff3f8e).multiplyScalar(1.6)); B(G.glow, a + 2, 3.45, -8.74, b - 1.5, 3.57, -8.7, c(0x3ad0ff).multiplyScalar(1.6));
+    B(G.inner, b - 2.6, 0, 3.0, b - 0.4, 0.42, 4.2, 0x3a3d42, true); B(G.inner, b - 2.6, 0.42, 3.9, b - 0.4, 0.9, 4.2, 0x3a3d42); for (const u of [b - 2.1, b - 0.9]) seat(u, 3.5, 0, Math.PI);
+    glowQ(m - 2, -6, m + 2, -4, 0xfff4dc); glowQ(m - 1.5, -3, m + 1.5, -1, 0xfff4dc); glowQ(m - 2, 2, m + 2, 4, 0xfff4dc);
+  }
+  if (WR) { // home cinema at the back, gym at the front
+    const a = 13, b = XR - 0.25, m = (a + b) / 2;
+    B(G.inner, a + 0.6, 0.8, -8.74, b - 0.6, 3.7, -8.68, 0x111214); B(G.glow, a + 0.75, 0.95, -8.68, b - 0.75, 3.55, -8.64, c(0x2a4a7a).multiplyScalar(1.3));
+    for (const s of [-1, 1]) B(G.inner, s < 0 ? a + 0.1 : b - 0.6, 0, -8.6, s < 0 ? a + 0.6 : b - 0.1, 1.2, -8.1, 0x111214, true); // speakers
+    const n = Math.max(3, Math.floor((b - a - 2) / 1.3));
+    for (const [w, lift] of [[-4.6, 0], [-2.4, 0.3]]) { B(G.inner, a + 0.8, 0, w - 0.6, b - 0.8, lift, w + 0.7, 0x3a3d42, lift > 0); for (let k = 0; k < n; k++) { const u = m - (n - 1) * 0.65 + k * 1.3; B(G.inner, u - 0.5, lift, w - 0.45, u + 0.5, lift + 0.45, w + 0.45, 0x8a1f2a, true); B(G.inner, u - 0.5, lift + 0.45, w + 0.3, u + 0.5, lift + 1.05, w + 0.45, 0x7a1a24); seat(u, w, lift, Math.PI); } }
+    B(G.inner, a + 0.7, 0, 2.4, a + 1.6, 0.25, 4.4, 0x2b2d33, true); B(G.inner, a + 0.75, 0.25, 2.5, a + 1.55, 0.28, 4.3, 0x111111); B(G.inner, a + 0.7, 0.25, 4.2, a + 1.6, 1.3, 4.4, 0x2b2d33); // treadmill
+    B(G.inner, m - 0.3, 0, 2.6, m + 0.3, 0.45, 4.3, 0x2b2d33, true); for (const s of [-1, 1]) B(G.inner, m + s * 0.9, 0.95, 3.85, m + s * 0.9 + 0.1, 1.05, 4.0, 0x9aa0a8); B(G.inner, m - 0.9, 0.98, 3.9, m + 0.9, 1.02, 3.95, 0x9aa0a8); // bench + bar
+    B(G.inner, b - 0.6, 0, 1.5, b - 0.1, 0.9, 4.5, 0x3a3d42, true); for (let k = 0; k < 6; k++) B(G.inner, b - 0.55, 0.92, 1.7 + k * 0.45, b - 0.15, 1.06, 1.9 + k * 0.45, 0x2b2d33); // dumbbells
+    B(G.inner, a + 0.3, 0.01, 1.2, b - 0.3, 0.03, 6.4, 0x2a2c30); // rubber gym floor
+    B(G.inner, b - 0.27, 0.8, 1.2, b - 0.25, 2.6, 4.6, 0xbfd8e8); // mirror
+    glowQ(m - 2, -7, m + 2, -6, 0x6a7aa0); glowQ(m - 2, 2, m + 2, 5, 0xfff4dc);
+  }
 }
 function drawVillaSign(v) {
   setVillaGarage(v);

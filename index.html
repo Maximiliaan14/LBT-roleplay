@@ -9333,9 +9333,9 @@ function updateCamera(dt) {
   updateDrunk(dt);
   if (DRUNK.amp > 0.002) { // beer: the world sways and turns
     const a = DRUNK.amp, t = DRUNK.t;
-    camera.rotation.order = 'YXZ'; camera.rotation.set(CAM.pitch + a * 0.35 * Math.sin(t * 1.13), CAM.yaw + Math.PI + a * 0.6 * Math.sin(t * 0.61), a * (Math.sin(t * 0.9) + 0.45 * Math.sin(t * 2.3)));
+    camera.rotation.set(CAM.pitch + a * 0.35 * Math.sin(t * 1.13), CAM.yaw + Math.PI + a * 0.6 * Math.sin(t * 0.61), a * (Math.sin(t * 0.9) + 0.45 * Math.sin(t * 2.3)));
     fovT += a * 45 * Math.sin(t * 0.7);
-  } else { camera.rotation.order = 'XYZ'; camera.rotation.set(CAM.pitch, CAM.yaw + Math.PI, 0); }
+  } else camera.rotation.set(CAM.pitch, CAM.yaw + Math.PI, 0); // (the camera uses rotation order YXZ, set in 03_render.js)
   CAM.fov += (fovT - CAM.fov) * Math.min(1, dt * 6);
   if (Math.abs(camera.fov - CAM.fov) > 0.01) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); }
 }

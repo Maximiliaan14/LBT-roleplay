@@ -6974,7 +6974,15 @@ function buildVilla(v, G) {
   B(G.roof, -14, H, -10, 14, H + 0.45, 9.5, 0xf0ece4, true); B(G.roof, -14.05, H + 0.1, 9.45, 14.05, H + 0.4, 9.55, c(ACC));
   B(G.wall, -13, H + 0.45, -9, 2, H + 3.8, -1, WALL, true); B(G.glass, -12, H + 1.1, -0.98, 1, H + 3.3, -0.93, WHITE); B(G.inner, -12.1, H + 1.0, -1.02, 1.1, H + 3.4, -0.99, c(0x3a5a74));
   B(G.roof, -13.5, H + 3.8, -9.5, 2.5, H + 4.15, -0.5, 0xf0ece4, true);
-  for (const u of [-13.6, 13.6]) B(G.wall, u - 0.2, 0, 9.1, u + 0.2, H, 9.5, WALL, true); // posts under the overhang
+  for (const u of [-13.6, 12.4]) B(G.wall, u - 0.2, 0, 9.1, u + 0.2, H, 9.5, WALL, true); // posts under the overhang
+  // ---------- the helipad on the roof, a helicopter only the owner can fly, and a ladder up the side wall ----------
+  const RY = H + 0.45, hp = new THREE.Mesh(new THREE.PlaneGeometry(10, 10).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: TEX.helipad, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }));
+  hp.position.set(X + 8, Y + RY + 0.02, Z + 0.5); hp.receiveShadow = true; scene.add(hp);
+  for (const [u0, v0, u1, v1] of [[2.6, -9.9, 13.9, -9.75], [2.6, 9.25, 13.9, 9.4], [13.75, -9.9, 13.9, 9.4]]) B(G.inner, u0, RY, v0, u1, RY + 0.15, v1, 0xf2c230); // yellow edge
+  PARK_SPOTS.push({ x: X + 8, z: Z + 0.5, yaw: 0, type: 'heli', color: v.accent, y: Y + RY + 0.05, villa: v.id });
+  for (const w of [3.0, 3.7]) B(G.inner, 13.02, 0, w, 13.08, RY + 1.0, w + 0.06, 0x6a6f78);
+  for (let k = 0.3; k < RY + 0.9; k += 0.35) B(G.inner, 13.02, k, 3.0, 13.1, k + 0.05, 3.76, 0x6a6f78);
+  v.ladder = { bx: X + 13.7, bz: Z + 3.35, tx: X + 12.3, tz: Z + 3.35, ty: Y + RY };
   // ---------- floors and ceilings inside ----------
   floorQ(G.marble, -12.75, -8.75, 12.75, 6.75, 0.012, 2.4);
   floorQ(G.planks, -12.75, -8.75, -3.125, -1.625, 0.02, 3);
@@ -7145,7 +7153,15 @@ function villaSpot() {
   if (Math.hypot(ME.x - v.fridge.x, ME.z - v.fridge.z) < 1.8) return 'fridge';
   return null;
 }
+function ladderNear() {
+  if (CARSIM || ME.dead || ME.busted || ME.sit) return null;
+  for (const v of VILLAS) { const L = v.ladder; if (!L) continue;
+    if (Math.hypot(ME.x - L.bx, ME.z - L.bz) < 1.4 && Math.abs(ME.y - v.y) < 1.5) return { v, up: true };
+    if (Math.hypot(ME.x - L.tx, ME.z - L.tz) < 1.6 && Math.abs(ME.y - L.ty) < 1.2) return { v, up: false }; }
+  return null;
+}
 function villaPrompt() {
+  const ld = ladderNear(); if (ld) return ld.up ? 'E · Ladder op (naar het dak en de helikopter)' : 'E · Ladder af';
   const v = villaNear(); if (v) return `E · ${v.name} (${villaOwned(v) ? 'van jou' : villaRented(v) ? 'gehuurd' : `te koop ${fmtCash(v.price)}`})`;
   const s = villaSpot(); if (!s) return '';
   if (s === 'bed') return WANT.stars > 0 ? 'Je kunt niet slapen terwijl de politie je zoekt' : canSleep() ? 'E · Slapen in je villa' : 'Je bent nog niet moe (slapen kan vanaf 20:00)';
@@ -7154,6 +7170,7 @@ function villaPrompt() {
 }
 function villaInput() {
   if (!INPUT.pressed.KeyE || MENU.open) return false;
+  const ld = ladderNear(); if (ld) { const L = ld.v.ladder; if (ld.up) { ME.x = L.tx; ME.z = L.tz; ME.y = L.ty + 0.05; } else { ME.x = L.bx; ME.z = L.bz; ME.y = ld.v.y + 0.05; } ME.vx = ME.vy = ME.vz = 0; AUDIO.tone(ld.up ? 520 : 380, 0.08, 'triangle', 0.06); return true; }
   const v = villaNear(); if (v) { openVillaMenu(v); return true; }
   const s = villaSpot(); if (!s) return false;
   if (s === 'bed' && WANT.stars === 0 && canSleep()) { sleep(); ME.hp = 100; }
@@ -8059,7 +8076,7 @@ function buildCars() {
   for (const s of PARK_SPOTS) {
     if (rng() > 0.85 && !s.type) continue;
     const t = s.type || (rng() < 0.24 ? BIKE_POOL[Math.floor(rng() * BIKE_POOL.length)] : pickType());
-    mkCar({ type: t, color: s.color || pickColor(t), kind: 'parked', home: { x: s.x, z: s.z, yaw: s.yaw, y: s.y }, army: !!s.army, job: s.job });
+    mkCar({ type: t, color: s.color || pickColor(t), kind: 'parked', home: { x: s.x, z: s.z, yaw: s.yaw, y: s.y }, army: !!s.army, job: s.job, villa: s.villa });
   }
 }
 function carHalf(c) { return c.model.T; }
@@ -8784,6 +8801,7 @@ function nearestCar() {
 }
 function enterCar(c) {
   if (mafiaBlocksCars()) { UI.feed('De maffia laat je niet instappen!', 'k'); return; }
+  if (c.villa != null && VILLAS[c.villa] && !villaMine(VILLAS[c.villa])) { UI.feed(`Deze helikopter is van ${VILLAS[c.villa].name}. Koop of huur de villa om ermee te vliegen!`, 'k'); AUDIO.tone(160, 0.2, 'sawtooth', 0.05); return; }
   const st = c.st, T = c.model.T;
   if (c.army) stealFromArmy(T.name.toLowerCase());
   if (c.kind === 'traffic' && !c.stolen && !c.mv) {
@@ -8792,7 +8810,7 @@ function enterCar(c) {
   }
   if (c.kind !== 'personal') questEvent('enter', c.type);
   if (T.police) { ensureWanted(2); UI.feed('Je hebt een politieauto gestolen!', 'k'); }
-  if (T.air && c.kind !== 'personal' && !c.mv && !jobFlying()) { ensureWanted(c.home && c.home.y != null ? 2 : 1); UI.feed(`${T.name} gestolen!`, 'k'); }
+  if (T.air && c.kind !== 'personal' && c.villa == null && !c.mv && !jobFlying()) { ensureWanted(c.home && c.home.y != null ? 2 : 1); UI.feed(`${T.name} gestolen!`, 'k'); }
   if (T.air === 'heli') UI.feed('Helikopter: muis of ←/→ = draaien · W/S of ↑/↓ vooruit/achteruit · A/D opzij · Spatie omhoog · Shift omlaag', '');
   if (T.air === 'plane') UI.feed(`Vliegtuig: W = gas · S = minder gas/remmen (stilstaan + S = achteruit) · muis of pijltjes = sturen (↑ = neus omhoog) · opstijgen vanaf ${Math.round(T.vr * 3.6)} km/u`, '');
   if (T.fighter) UI.feed('Linkermuis = raket afschieten · rechtermuis = inzoomen · oranje kruis = doelwit vast, de raket volgt hem', '');
@@ -12725,7 +12743,7 @@ const UI = {
     else if (mafiaPrompt()) pr = mafiaPrompt();
     else if (storePrompt()) pr = storePrompt();
     else if (ridePrompt()) pr = ridePrompt();
-    else if (!CARSIM && !ME.dead && !ME.busted) { const c = nearestCar(); if (c) pr = (c === PCAR ? 'F · Instappen (jouw auto)' : c.kind === 'traffic' && !c.stolen && !c.mv ? 'F · Auto stelen' : 'F · Instappen') + ` (${c.model.T.name}${c.hp < 100 ? ' · ' + Math.round(c.hp) + '%' : ''})`; }
+    else if (!CARSIM && !ME.dead && !ME.busted) { const c = nearestCar(); if (c && c.villa != null && VILLAS[c.villa] && !villaMine(VILLAS[c.villa])) pr = `🔒 Helikopter van ${VILLAS[c.villa].name} · alleen voor de eigenaar`; else if (c) pr = (c === PCAR ? 'F · Instappen (jouw auto)' : c.kind === 'traffic' && !c.stolen && !c.mv ? 'F · Auto stelen' : 'F · Instappen') + ` (${c.model.T.name}${c.hp < 100 ? ' · ' + Math.round(c.hp) + '%' : ''})`; }
     else if (CARSIM && CARSIM.exitPending) pr = 'Remmen om uit te stappen…';
     if (gangPrompt()) pr = pr ? pr + ' · ' + gangPrompt() : gangPrompt();
     E.prompt.classList.toggle('hidden', !pr); if (pr) E.ptxt.textContent = pr;

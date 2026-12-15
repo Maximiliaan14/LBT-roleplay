@@ -491,6 +491,14 @@ function hullD(x, z) { // metres inside (+) or outside (-) the outline
 const WOOD = { x: -330, z: -2080, r: 500, top: 42, base: 24, rise: 165, a0: Math.PI / 2, name: 'Wolvenbos', road: null, road2: null };
 const woodR = (x, z) => Math.hypot(x - WOOD.x, z - WOOD.z);
 const woodF = r => WOOD.base + WOOD.rise * Math.pow(1 - clamp((r - WOOD.top) / (WOOD.r - 12 - WOOD.top), 0, 1), 1.12);
+// ---------- the eastern hills: Ciudad Verde, a second city on a flattened plateau (see 03zc_verde.js) ----------
+// x0..x1 / z0..z1 are the centre lines of the outer streets; streets every P metres
+const VV = { x0: 720, z0: -1020, x1: 1520, z1: -420, P: 100, h: null, name: 'Ciudad Verde', streets: [], links: [], blocks: [], nx: 8, nz: 6 };
+function inVerde(x, z, m = 0) { return rectDist(VV, x, z) < m + 0.001; }
+function verdeH() {
+  if (VV.h == null) { let s = 0, n = 0; for (let x = VV.x0; x <= VV.x1; x += 40) for (let z = VV.z0; z <= VV.z1; z += 40) { s += naturalHeight(x, z); n++; } VV.h = Math.round(clamp(s / n, 18, 60) * 10) / 10; }
+  return VV.h;
+}
 // ---------- the south-west coast: the diving bay (see 03zb_dive.js) ----------
 const DIVE = { x: -900, z: 760, r: 190, name: 'Koraalbaai' };
 function inGhost(x, z, m = 0) { return rectDist(GHOST, x, z) < m + 0.001; }
@@ -606,6 +614,7 @@ function baseHeight(x, z) {
   if (td < TRACK.blend) h = lerp(trackHeight(), h, smooth(35, TRACK.blend, td));
   // the small town and the army base stand on flat ground
   for (const r of [TOWN, BASE, STAD, GHOST]) { const d = rectDist(r, x, z); if (d < 70) h = lerp(zoneHeight(r), h, smooth(0, 70, d)); }
+  { const d = rectDist(VV, x, z); if (d < 150) h = lerp(verdeH(), h, smooth(16, 150, d)); }
   return h;
 }
 function heightAt(x, z) {
@@ -765,7 +774,7 @@ function buildRoadNetwork() {
     poly = chaikin(poly, 2);
     TRACK.access = makeRoad(poly, 5, 'acc', trackHeight(), b.h);
   }
-  buildEastRoads(); buildNewRoads(); buildIslandRoads();
+  buildEastRoads(); buildNewRoads(); buildIslandRoads(); buildVerdeRoads();
 }
 // the road to the ski village and the road over the second causeway to the desert, with a loop between the rocks
 function buildNewRoads() {
@@ -826,7 +835,7 @@ function carveRoads() {
   for (let idx = 0; idx < NV * NV; idx++) {
     if (bw[idx] <= 0) continue;
     const ix = idx % NV, iz = (idx / NV) | 0;
-    if (sdCity(-HALF + ix * CELL, -HALF + iz * CELL) <= 1) continue;
+    if (sdCity(-HALF + ix * CELL, -HALF + iz * CELL) <= 1 || inVerde(-HALF + ix * CELL, -HALF + iz * CELL, 12)) continue;
     H[idx] = lerp(H[idx], bt[idx], bw[idx]);
     CARVE[idx] = bd[idx] < 0 ? 0 : clamp(1 - (bd[idx] - 6) / 12, 0, 1);
   }
@@ -1034,6 +1043,7 @@ function placeName(x, z) {
   if (rectDist(STAD, x, z) < 20) return STAD.name;
   if (inTown(x, z, 25)) return TOWN.name;
   if (inBase(x, z, 25)) return BASE.name;
+  if (inVerde(x, z, 30)) { const p = VV.plaza; return p && Math.abs(x - p.cx) < 50 && Math.abs(z - p.cz) < 50 ? 'Plaza Verde' : VV.name; }
   const D = inland(x, z);
   if (Math.hypot(x - DIVE.x, z - DIVE.z) < DIVE.r + 70) return DIVE.name; if (D < 0) return 'Golfo Turquesa';
   if (x > CMAXX + 20 && segDist(x, z, EAST.bx0, EAST.bz0, EAST.bx1, EAST.bz1) < 80) return 'Carretera del Este';
@@ -1638,7 +1648,7 @@ function buildVegetation() {
   const rng = mulberry32(4242);
   const palms = [], trees = [], pines = [], bushes = [], rocks = [], caps = [];
   const slopeAt = (x, z) => { const a = heightAt(x + 2, z) - heightAt(x - 2, z), b = heightAt(x, z + 2) - heightAt(x, z - 2); return Math.hypot(a, b) / 4; };
-  const blocked = (x, z, m) => skiBlocked(x, z, m) || woodBlocked(x, z) || diveBlocked(x, z) || inGhost(x, z, m + 12) || inCityRect(x, z, m) || inTown(x, z, m + 10) || inBase(x, z, m + 14) || trackDist(x, z) < 24 + m || inAirport(x, z, m + 12) || (Math.abs(x - CX(1)) < 9 + m && z < CMINZ + 5 && z > AP.maxz - 5) || rectDist(STAD, x, z) < m + 8 || roadNearest(x, z, m) || PLATFORMS.some(p => !p.wide && x > p.minx - 4 && x < p.maxx + 4 && z > p.minz - 4 && z < p.maxz + 4);
+  const blocked = (x, z, m) => skiBlocked(x, z, m) || woodBlocked(x, z) || diveBlocked(x, z) || inGhost(x, z, m + 12) || inCityRect(x, z, m) || inVerde(x, z, m + 14) || inTown(x, z, m + 10) || inBase(x, z, m + 14) || trackDist(x, z) < 24 + m || inAirport(x, z, m + 12) || (Math.abs(x - CX(1)) < 9 + m && z < CMINZ + 5 && z > AP.maxz - 5) || rectDist(STAD, x, z) < m + 8 || roadNearest(x, z, m) || PLATFORMS.some(p => !p.wide && x > p.minx - 4 && x < p.maxx + 4 && z > p.minz - 4 && z < p.maxz + 4);
   for (let k = 0, KN = Math.round(26000 * WSC * WSC * (HALF / 2000) ** 2); k < KN; k++) {
     const x = (rng() * 2 - 1) * (HALF - 60), z = (rng() * 2 - 1) * (HALF - 60);
     if (desertD(x, z) > 25 && z < -900) continue; // cacti grow there instead of trees (03z_desert.js)
@@ -2040,6 +2050,7 @@ function buildShops() {
     edges.forEach((e, k) => jobs.push({ def: (b.type === 'shops' && b.i - CITY.ox === 2 && b.j === 4 && k === 0) ? FW_DEF : SHOP_DEFS[di++ % SHOP_DEFS.length], N: e.N, F: e.F, y0: CH + SLAB }));
   }
   buildGasStations(jobs);
+  verdeShopJobs(jobs);
   {
     for (const e of jobs) {
       const def = e.def, N = e.N, F = e.F, R = { x: N.z, z: -N.x }, y0 = e.y0;
@@ -6518,6 +6529,262 @@ function diveLook() {
   const t = gameNow() / 1000, p = DV.ceil.geometry.attributes.position; DV.ceil.position.set(Math.round(camera.position.x / 12.5) * 12.5, -0.1, Math.round(camera.position.z / 12.5) * 12.5); for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * 0.11 + t * 1.1) * 0.12 + Math.sin(p.getZ(i) * 0.17 - t * 0.9) * 0.12); p.needsUpdate = true;
 }
 
+// ======================= CIUDAD VERDE: the second city, on the plateau in the eastern hills =======================
+// A grid of streets (VV in 02_world.js) on flattened ground. In the middle: towers, the Plaza Verde with the town hall
+// and a Christmas tree, a park and a block of robbable shops. Around it flats, and on the outside rows of houses
+// that can be robbed (HOUSES, like in Puerto Luna). Roads lead to the ring road, the desert, the east coast and Solara City.
+const VV_AVES = ['Avenida del Oeste', 'Avenida Pino', 'Avenida Roble', 'Avenida Central', 'Avenida Olivo', 'Avenida Cedro', 'Avenida Palma', 'Avenida Laurel', 'Avenida del Este'];
+const VV_CALLES = ['Calle Norte', 'Calle Jade', 'Calle Esmeralda', 'Calle Mayor', 'Calle Musgo', 'Calle Hiedra', 'Calle Sur'];
+// which block is what: i = column (west to east), j = row (north to south)
+function planVerde() {
+  if (VV.blocks.length) return;
+  const P = VV.P, fixed = { '3,2': 'plaza', '4,2': 'tower', '3,3': 'tower', '4,3': 'tower', '2,2': 'shops', '5,3': 'park', '1,4': 'park' };
+  for (let j = 0; j < VV.nz; j++) for (let i = 0; i < VV.nx; i++) {
+    const lx = VV.x0 + i * P, lz = VV.z0 + j * P, b = { i, j, x0: lx + 5.5, z0: lz + 5.5, x1: lx + P - 5.5, z1: lz + P - 5.5 };
+    b.cx = (b.x0 + b.x1) / 2; b.cz = (b.z0 + b.z1) / 2;
+    const d = Math.hypot(i - 3.5, (j - 2.5) * 1.15);
+    b.f = smooth(3.6, 0.6, d);
+    b.type = fixed[i + ',' + j] || (d < 1.9 ? 'tower' : d < 2.9 ? 'flats' : 'houses');
+    VV.blocks.push(b);
+    if (b.type === 'plaza') VV.plaza = b;
+  }
+}
+// the streets inside the city and the roads out of it (called from buildRoadNetwork, after the other roads exist)
+function buildVerdeRoads() {
+  planVerde();
+  const h = verdeH(), P = VV.P, near = (r, x, z) => r.pts.reduce((a, p) => Math.hypot(p.x - x, p.z - z) < Math.hypot(a.x - x, a.z - z) ? p : a);
+  for (let i = 0; i <= VV.nx; i++) { const x = VV.x0 + i * P; VV.streets.push(makeRoad(densify([{ x, z: VV.z0 }, { x, z: VV.z1 }], 20), 5, 'town', h, h)); }
+  for (let j = 0; j <= VV.nz; j++) { const z = VV.z0 + j * P; VV.streets.push(makeRoad(densify([{ x: VV.x0, z }, { x: VV.x1, z }], 20), 5, 'town', h, h)); }
+  const zM = VV.z0 + 3 * P; // Calle Mayor runs right through the city from west to east
+  // west: to the ring road
+  const w = near(RING, 560, zM);
+  VV.links.push(makeRoad(chaikin([{ x: w.x, z: w.z }, { x: (w.x + VV.x0 - 70) / 2, z: (w.z + zM) / 2 }, { x: VV.x0 - 70, z: zM }, { x: VV.x0, z: zM }], 2), 6, 'verde', w.h, h));
+  // north: up to the loop road through the desert
+  const xN = VV.x0 + 5 * P, n = near(DES.loop, xN, -1340);
+  VV.links.push(makeRoad(chaikin([{ x: xN, z: VV.z0 }, { x: xN, z: VV.z0 - 80 }, { x: lerp(xN, n.x, 0.6), z: n.z + 110 }, { x: n.x, z: n.z }], 2), 6, 'verde', h, n.h));
+  // east: to the coast road
+  const e = near(EASTROADS.coast, 1960, -770);
+  VV.links.push(makeRoad(chaikin([{ x: VV.x1, z: zM }, { x: VV.x1 + 80, z: zM }, { x: (VV.x1 + 80 + e.x) / 2, z: (zM + e.z) / 2 }, { x: e.x, z: e.z }], 2), 6, 'verde', h, e.h));
+  // south: down to the north-east corner of Solara City
+  const xS = VV.x0 + 2 * P, cx = RX[CITY.bx];
+  VV.links.push(makeRoad(chaikin([{ x: cx, z: RZ[0] }, { x: cx, z: CMINZ - 16 }, { x: cx - 10, z: -170 }, { x: xS, z: -300 }, { x: xS, z: VV.z1 }], 2), 6, 'verde', CH, h));
+}
+// the robbable shops: added to the shop list (called from buildShops, after the gas stations so older ids stay the same)
+const VV_SHOP_DEFS = [
+  { name: 'Supermercado Verde', sign: 'SUPER', col: '#38ff9c', wall: 0xeef4ee, pay: [260, 600], dur: 6, stars: 2, sell: 'super' },
+  { name: 'Joyería Esmeralda', sign: 'JOYERÍA', col: '#2fffa8', wall: 0x1f2a26, pay: [1100, 2600], dur: 10, stars: 3 },
+  { name: 'Taquería Verde', sign: 'TACOS', col: '#ffb13a', wall: 0xffe6b8, pay: [110, 300], dur: 5, stars: 1, sell: 'food' },
+  { name: 'Banco Verde', sign: 'BANCO', col: '#ffe27a', wall: 0xd8d2c4, pay: [2200, 4800], dur: 12, stars: 4 },
+];
+function verdeShopJobs(jobs) {
+  planVerde();
+  const b = VV.blocks.find(q => q.type === 'shops'), y0 = verdeH();
+  if (!b) return;
+  const edges = [
+    { N: { x: 0, z: -1 }, F: { x: b.cx, z: b.z0 + 4 } }, { N: { x: 0, z: 1 }, F: { x: b.cx, z: b.z1 - 4 } },
+    { N: { x: -1, z: 0 }, F: { x: b.x0 + 4, z: b.cz } }, { N: { x: 1, z: 0 }, F: { x: b.x1 - 4, z: b.cz } },
+  ];
+  edges.forEach((e, k) => jobs.push({ def: VV_SHOP_DEFS[k], N: e.N, F: e.F, y0: y0 + 0.03 }));
+}
+// one building with its own ground height (addBuilding in 03b_city.js always stands on the city slab)
+function verdeBuilding(gb, roofs, x0, z0, x1, z1, y0, h, tint, rng, roofCol) {
+  const y1 = y0 + h, u0 = Math.floor(rng() * 4) * 0.25;
+  gb.box(x0, y0 - 0.5, z0, x1, y1, z1, 16, tint, { topTo: roofs, topTile: 6, topCol: roofCol, u0, vBase: y0 });
+  addBoxCol(x0, z0, x1, z1, y0 - 2, y1);
+  let top = y1, tx0 = x0, tx1 = x1, tz0 = z0, tz1 = z1;
+  if (h > 44 && rng() < 0.65) {
+    const ix = (x1 - x0) * (0.12 + rng() * 0.14), iz = (z1 - z0) * (0.12 + rng() * 0.14), h2 = 8 + Math.round(rng() * 7) * 4;
+    tx0 = x0 + ix; tx1 = x1 - ix; tz0 = z0 + iz; tz1 = z1 - iz;
+    gb.box(tx0, y1, tz0, tx1, y1 + h2, tz1, 16, tint, { topTo: roofs, topTile: 6, topCol: roofCol, vBase: y0, u0 });
+    addBoxCol(tx0, tz0, tx1, tz1, y1, y1 + h2);
+    top = y1 + h2;
+  }
+  const pc = roofCol.clone().multiplyScalar(0.9);
+  roofs.box(tx0, top, tz0, tx1, top + 0.9, tz0 + 0.35, 4, pc); roofs.box(tx0, top, tz1 - 0.35, tx1, top + 0.9, tz1, 4, pc);
+  roofs.box(tx0, top, tz0, tx0 + 0.35, top + 0.9, tz1, 4, pc); roofs.box(tx1 - 0.35, top, tz0, tx1, top + 0.9, tz1, 4, pc);
+  for (let k = 0, n = 1 + Math.floor(rng() * 3); k < n; k++) {
+    const w = 2 + rng() * 3, d = 2 + rng() * 3, px = lerp(tx0 + 1, tx1 - w - 1, rng()), pz = lerp(tz0 + 1, tz1 - d - 1, rng());
+    roofs.box(px, top, pz, px + w, top + 1.2 + rng() * 1.6, pz + d, 4, colHex(0xb9b5ad));
+  }
+  if (top - y0 > 100) { const cx = (tx0 + tx1) / 2, cz = (tz0 + tz1) / 2; roofs.box(cx - 0.35, top, cz - 0.35, cx + 0.35, top + 18, cz + 0.35, 4, colHex(0xd8d8d8)); ANIM_OBJS.blink.push([cx, top + 18.4, cz]); }
+  return top;
+}
+function buildVerde() {
+  planVerde();
+  const rng = mulberry32(5150), y = verdeH(), ys = y + 0.02, P = VV.P;
+  const walk = new GB(), grass = new GB(), roofs = new GB(), walls = new GB(), hroofs = new GB(), glass = new GB(), trim = new GB(), stone = new GB(), dark = new GB();
+  const byStyle = { glass: new GB(), deco: new GB(), concrete: new GB(), hotel: new GB() };
+  const roofCol = colHex(0x9a968f), tileRoof = colHex(0xb5532f), doorCol = colHex(0x5a3a24), frame = colHex(0xf7f3ea);
+  const pastel = [0xa9e6d1, 0xf8cfa4, 0xcbbcf0, 0xf4ecd8, 0xf6e3a2, 0xb9dcf2, 0xd9f2c4, 0xf6b5c4];
+  const tintOf = st => st === 'glass' ? colHex([0xffffff, 0xdcffe8, 0xe2fff4, 0xe8f4ff][Math.floor(rng() * 4)]) :
+    st === 'concrete' ? colHex([0xffffff, 0xf3e7d3, 0xe3ddd2, 0xe4efdc][Math.floor(rng() * 4)]) : colHex(pastel[Math.floor(rng() * pastel.length)]);
+  const lamps = [], trees = [], palms = [];
+  const flat = (gb, x0, z0, x1, z1, yy, tile) => gb.quad([x0, yy, z1], [x1, yy, z1], [x1, yy, z0], [x0, yy, z0], [0, 1, 0], [x0 / tile, z1 / tile, x1 / tile, z1 / tile, x1 / tile, z0 / tile, x0 / tile, z0 / tile], WHITE);
+  const tree = (x, z, s = 1) => { trees.push({ x, y, z, ry: rng() * TAU, s: s * (0.85 + rng() * 0.35), color: new THREE.Color().setHSL(0.26 + rng() * 0.05, 0.45, 0.4 + rng() * 0.1) }); addCircCol(x, z, 0.35, y - 1, y + 8); };
+  // ---------- one house (from buildTown in 03s_east.js): (fx, fz) is the direction its front door faces ----------
+  let hn = {};
+  const house = (cx, cz, fx, fz, street) => {
+    const w = 10.5 + rng() * 2.5, d = 8.5 + rng() * 2, floors = rng() < 0.5 ? 2 : 1, h = floors * 3.3 + 0.3;
+    const sx = fx !== 0 ? d : w, sz = fx !== 0 ? w : d, x0 = cx - sx / 2, x1 = cx + sx / 2, z0 = cz - sz / 2, z1 = cz + sz / 2, yb = y - 0.3;
+    const col = colHex(HOUSE_COLS[Math.floor(rng() * HOUSE_COLS.length)]), rc = rng() < 0.7 ? tileRoof : colHex(0x5d6b78);
+    walls.box(x0, yb, z0, x1, yb + h, z1, 4, col);
+    hroofs.box(x0 - 0.4, yb + h, z0 - 0.4, x1 + 0.4, yb + h + 0.35, z1 + 0.4, 4, rc);
+    hroofs.box(x0 + 0.6, yb + h + 0.35, z0 + 0.6, x1 - 0.6, yb + h + 1.1, z1 - 0.6, 4, rc);
+    const fcx = cx + fx * (sx / 2), fcz = cz + fz * (sz / 2), lx = -fz, lz = fx, half = (fx !== 0 ? sz : sx) / 2;
+    const slab = (u0, u1, v0, v1, t, gb, c) => {
+      const ax = fcx + lx * u0, az = fcz + lz * u0, bx = fcx + lx * u1, bz = fcz + lz * u1;
+      gb.box(Math.min(ax, bx) - (fx ? t : 0), yb + v0, Math.min(az, bz) - (fz ? t : 0), Math.max(ax, bx) + (fx ? t : 0), yb + v1, Math.max(az, bz) + (fz ? t : 0), 4, c);
+    };
+    slab(-0.6, 0.6, 0.3, 2.45, 0.06, trim, doorCol); slab(-0.75, 0.75, 2.45, 2.6, 0.07, trim, frame);
+    for (const u of [-half + 1.6, half - 1.6]) for (let f = 0; f < floors; f++) slab(u - 0.7, u + 0.7, 1.0 + f * 3.3, 2.3 + f * 3.3, 0.05, glass, WHITE);
+    if (floors === 2) slab(-0.7, 0.7, 4.3, 5.6, 0.05, glass, WHITE);
+    // a path from the pavement to the door and a low hedge on both sides of the front garden
+    const px = fcx + fx * 2.6, pz = fcz + fz * 2.6;
+    walk.box(Math.min(fcx, fcx + fx * 5.2) - (fz ? 0.7 : 0), y - 0.2, Math.min(fcz, fcz + fz * 5.2) - (fx ? 0.7 : 0), Math.max(fcx, fcx + fx * 5.2) + (fz ? 0.7 : 0), ys + 0.01, Math.max(fcz, fcz + fz * 5.2) + (fx ? 0.7 : 0), 4, WHITE, { sides: false });
+    for (const s of [-1, 1]) { const hx = px + lx * s * (half + 0.2), hz = pz + lz * s * (half + 0.2); dark.box(hx - (fz ? 0.3 : 2.6), y - 0.1, hz - (fx ? 0.3 : 2.6), hx + (fz ? 0.3 : 2.6), y + 0.9, hz + (fx ? 0.3 : 2.6), 4, colHex(0x3f6b2e)); }
+    addBoxCol(x0, z0, x1, z1, yb - 1, yb + h + 1.1);
+    hn[street] = (hn[street] || 0) + 1;
+    HOUSES.push({ id: HOUSES.length, x: fcx + fx * 1.1, z: fcz + fz * 1.1, y, yaw: Math.atan2(-fx, -fz), name: `${street} ${hn[street] * 2 - (fx + fz > 0 ? 0 : 1)}`, robbedAt: -1e12, big: floors === 2 });
+  };
+  for (const b of VV.blocks) {
+    const { x0, z0, x1, z1, cx, cz } = b, sN = VV_CALLES[b.j], sS = VV_CALLES[b.j + 1], sW = VV_AVES[b.i], sE = VV_AVES[b.i + 1];
+    // pavement: a 4 m strip around the block (paved blocks are paved all over)
+    const paved = b.type === 'tower' || b.type === 'flats' || b.type === 'plaza' || b.type === 'shops';
+    if (paved) walk.box(x0, y - 0.3, z0, x1, ys, z1, 4, WHITE, { topTile: 4 });
+    else {
+      for (const r of [[x0, z0, x1, z0 + 4], [x0, z1 - 4, x1, z1], [x0, z0 + 4, x0 + 4, z1 - 4], [x1 - 4, z0 + 4, x1, z1 - 4]]) walk.box(r[0], y - 0.3, r[1], r[2], ys, r[3], 4, WHITE, { topTile: 4 });
+    }
+    // street lamps along every side, arm over the road
+    for (const e of [[x0, z0, x1, z0, Math.PI, 0, -0.9], [x0, z1, x1, z1, 0, 0, 0.9], [x0, z0, x0, z1, -Math.PI / 2, -0.9, 0], [x1, z0, x1, z1, Math.PI / 2, 0.9, 0]]) {
+      const L = Math.hypot(e[2] - e[0], e[3] - e[1]);
+      for (let s = 8; s < L - 6; s += 30) { const lx = lerp(e[0], e[2], s / L) - e[5], lz = lerp(e[1], e[3], s / L) - e[6]; lamps.push({ x: lx, y: ys, z: lz, ry: e[4] }); addCircCol(lx, lz, 0.16, y, y + 8); }
+      if (b.type === 'houses' || b.type === 'flats') for (const s of b.type === 'houses' ? [34, 55] : [23, 53]) { const tx = lerp(e[0], e[2], s / L) - e[5] * 2.4, tz = lerp(e[1], e[3], s / L) - e[6] * 2.4; tree(tx, tz, 0.8); }
+    }
+    if (b.type === 'houses') {
+      for (const u of [-21, 0, 21]) {
+        house(cx + u, z0 + 9.5, 0, -1, sN); house(cx + u, z1 - 9.5, 0, 1, sS);
+        house(x0 + 9.5, cz + u, -1, 0, sW); house(x1 - 9.5, cz + u, 1, 0, sE);
+      }
+      for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (rng() < 0.7) tree(cx + a * 11, cz + c * 11, 1.1);
+    } else if (b.type === 'tower' || b.type === 'flats') {
+      const ix0 = x0 + 6, ix1 = x1 - 6, iz0 = z0 + 6, iz1 = z1 - 6, mx = (ix0 + ix1) / 2, mz = (iz0 + iz1) / 2;
+      let lots; const r = rng();
+      if (b.type === 'tower') lots = r < 0.5 ? [[ix0 + 4, iz0 + 4, ix1 - 4, iz1 - 4]] : rng() < 0.5 ? [[ix0, iz0, mx - 2, iz1], [mx + 2, iz0, ix1, iz1]] : [[ix0, iz0, ix1, mz - 2], [ix0, mz + 2, ix1, iz1]];
+      else lots = r < 0.6 ? [[ix0, iz0, mx - 2, mz - 2], [mx + 2, iz0, ix1, mz - 2], [ix0, mz + 2, mx - 2, iz1], [mx + 2, mz + 2, ix1, iz1]] : [[ix0, iz0, mx - 2, iz1], [mx + 2, iz0, ix1, iz1]];
+      for (const L of lots) {
+        const inset = 0.5 + rng() * 2;
+        let h, style;
+        if (b.type === 'tower') { h = lerp(44, 132, b.f) * (0.65 + rng() * 0.6); style = rng() < 0.75 ? 'glass' : 'deco'; }
+        else { h = 12 + rng() * 26; style = ['concrete', 'deco', 'hotel', 'concrete', 'deco'][Math.floor(rng() * 5)]; }
+        h = clamp(Math.round(h / 4) * 4, 8, 168);
+        verdeBuilding(byStyle[style], roofs, L[0] + inset, L[1] + inset, L[2] - inset, L[3] - inset, y, h, tintOf(style), rng, roofCol);
+      }
+      for (const s of [-1, 1]) if (rng() < 0.5) PARK_SPOTS.push({ x: s < 0 ? x0 + 4.6 : x1 - 4.6, z: cz + (rng() - 0.5) * 50, yaw: rng() < 0.5 ? 0 : Math.PI });
+    } else if (b.type === 'plaza') {
+      // the town hall on the north side, facing the square
+      const hx0 = x0 + 12, hx1 = x1 - 12, hz0 = z0 + 6, hz1 = z0 + 30, hh = 15, tint = colHex(0xf3ead6);
+      verdeBuilding(byStyle.deco, roofs, hx0, hz0, hx1, hz1, y, hh, tint, rng, roofCol);
+      const tx = cx, tz = (hz0 + hz1) / 2;
+      stone.box(tx - 5, y + hh, tz - 5, tx + 5, y + hh + 16, tz + 5, 4, colHex(0xf3ead6)); addBoxCol(tx - 5, tz - 5, tx + 5, tz + 5, y + hh, y + hh + 16);
+      stone.box(tx - 5.6, y + hh + 16, tz - 5.6, tx + 5.6, y + hh + 17, tz + 5.6, 4, colHex(0xd8ccb2));
+      stone.box(tx - 3.2, y + hh + 17, tz - 3.2, tx + 3.2, y + hh + 22, tz + 3.2, 4, colHex(0x2f7d4a));
+      stone.box(tx - 0.2, y + hh + 22, tz - 0.2, tx + 0.2, y + hh + 25, tz + 0.2, 4, colHex(0xe0c068));
+      const clock = canvasTex(256, 256, g => {
+        g.fillStyle = '#f7f2e4'; g.beginPath(); g.arc(128, 128, 120, 0, TAU); g.fill(); g.strokeStyle = '#2a2a2a'; g.lineWidth = 8; g.stroke();
+        g.fillStyle = '#2a2a2a'; for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; g.fillRect(128 + Math.cos(a) * 98 - 5, 128 + Math.sin(a) * 98 - 5, 10, 10); }
+        g.lineCap = 'round'; g.lineWidth = 10; g.beginPath(); g.moveTo(128, 128); g.lineTo(128, 62); g.stroke(); g.lineWidth = 7; g.beginPath(); g.moveTo(128, 128); g.lineTo(178, 150); g.stroke();
+      });
+      const cm = new THREE.MeshStandardMaterial({ map: clock, roughness: 0.6 });
+      for (const [ox, oz, ry] of [[0, 5.02, 0], [0, -5.02, Math.PI], [5.02, 0, Math.PI / 2], [-5.02, 0, -Math.PI / 2]]) { const m = new THREE.Mesh(new THREE.CircleGeometry(3.4, 32), cm); m.position.set(tx + ox, y + hh + 9, tz + oz); m.rotation.y = ry; scene.add(m); }
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(22, 4.3), new THREE.MeshStandardMaterial({ map: signTexture(['AYUNTAMIENTO', 'Ciudad Verde'], '#2f7d4a', '#ffffff'), roughness: 0.6 }));
+      sign.position.set(cx, y + hh - 3.4, hz1 + 0.08); scene.add(sign);
+      trim.box(cx - 2.2, y, hz1, cx + 2.2, y + 4.2, hz1 + 0.12, 4, doorCol);
+      // steps and columns in front of the door
+      stone.box(cx - 9, y - 0.3, hz1, cx + 9, y + 0.35, hz1 + 4, 4, colHex(0xe6dcc6)); addBoxCol(cx - 9, hz1, cx + 9, hz1 + 4, y - 1, y + 0.35);
+      for (let k = -2; k <= 2; k++) if (k) { const qx = cx + k * 3.6; stone.box(qx - 0.45, y + 0.35, hz1 + 2.6, qx + 0.45, y + 9, hz1 + 3.5, 4, colHex(0xf7f1e3)); addBoxCol(qx - 0.45, hz1 + 2.6, qx + 0.45, hz1 + 3.5, y, y + 9); }
+      stone.box(cx - 9.5, y + 9, hz1 + 0, cx + 9.5, y + 10, hz1 + 4.2, 4, colHex(0xf7f1e3));
+      // the fountain in the middle of the square
+      const fx = cx, fz = (hz1 + z1) / 2 + 2, sm = new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.7 });
+      const basin = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.8, 0.9, 40), sm); basin.position.set(fx, y + 0.45, fz); basin.castShadow = basin.receiveShadow = true; scene.add(basin);
+      const water = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.1, 40), new THREE.MeshStandardMaterial({ color: 0x2fc8b0, roughness: 0.05, metalness: 0.3 })); water.position.set(fx, y + 0.8, fz); scene.add(water);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 0.8, 0.8, 24), sm); bowl.position.set(fx, y + 3.4, fz); bowl.castShadow = true; scene.add(bowl);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 3.2, 16), sm); col.position.set(fx, y + 1.9, fz); col.castShadow = true; scene.add(col);
+      addCircCol(fx, fz, 7.8, y - 1, y + 1.2);
+      // the Christmas tree on the square
+      const ct = { x: cx + 24, z: hz1 + 14 }, pine = new THREE.MeshStandardMaterial({ color: 0x1f5a32, roughness: 0.9, flatShading: true });
+      stone.box(ct.x - 1.6, y, ct.z - 1.6, ct.x + 1.6, y + 0.8, ct.z + 1.6, 4, colHex(0x8a2b2b)); addCircCol(ct.x, ct.z, 2, y - 1, y + 16);
+      for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry(5.2 - k * 1.15, 4.6, 10), pine); c.position.set(ct.x, y + 3 + k * 3.1, ct.z); c.castShadow = true; scene.add(c); }
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.75), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2, 0.6) })); star.position.set(ct.x, y + 15.6, ct.z); scene.add(star);
+      const bulbs = new THREE.MeshBasicMaterial({ vertexColors: true }), bg = new GB(), bc = [0xff3b3b, 0xffd23a, 0x3ad0ff, 0xffffff];
+      for (let k = 0; k < 70; k++) { const t = rng(), a = rng() * TAU, r = (1 - t) * 4.9 + 0.3, by = y + 1.6 + t * 12.6, bx = ct.x + Math.cos(a) * r, bz = ct.z + Math.sin(a) * r; bg.box(bx - 0.13, by - 0.13, bz - 0.13, bx + 0.13, by + 0.13, bz + 0.13, 4, colHex(bc[k % 4]).multiplyScalar(2)); }
+      bg.mesh(bulbs, false);
+      // benches and palms around the square
+      for (const [bx, bz, along] of [[x0 + 12, fz, 0], [x1 - 12, fz, 0], [cx - 24, z1 - 10, 1], [cx + 24, z1 - 10, 1]]) {
+        const hx = along ? 1.2 : 0.3, hz = along ? 0.3 : 1.2; trim.box(bx - hx, y + 0.45, bz - hz, bx + hx, y + 0.55, bz + hz, 4, colHex(0x8a6a42)); trim.box(bx - hx * 0.8, y, bz - hz * 0.8, bx + hx * 0.8, y + 0.45, bz + hz * 0.8, 4, colHex(0x3a3d42)); addBoxCol(bx - hx, bz - hz, bx + hx, bz + hz, y - 1, y + 0.55);
+      }
+      for (const [a, c] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) { const px = cx + a * 34, pz = z1 - 6 - c * 30; palms.push({ x: px, y: ys, z: pz, ry: rng() * TAU, s: 1 + rng() * 0.2 }); addCircCol(px, pz, 0.3, y - 1, y + 8); }
+      ESC_SPAWNS.push({ x: cx - 18, z: z1 - 14, yaw: Math.PI, n: 'Plaza Verde' });
+    } else if (b.type === 'park') {
+      flat(grass, x0 + 4, z0 + 4, x1 - 4, z1 - 4, y + 0.03, 8);
+      walk.box(cx - 2.5, y - 0.3, z0 + 4, cx + 2.5, ys + 0.01, z1 - 4, 4, WHITE, { sides: false }); walk.box(x0 + 4, y - 0.3, cz - 2.5, x1 - 4, ys + 0.01, cz + 2.5, 4, WHITE, { sides: false });
+      // a pond with a little wooden jetty
+      const pq = { x: cx + 20, z: cz - 20 }, pond = new THREE.Mesh(new THREE.CircleGeometry(12, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a8a9a, roughness: 0.08, metalness: 0.2 }));
+      pond.position.set(pq.x, y + 0.08, pq.z); scene.add(pond);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(12, 0.5, 6, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9a9488, roughness: 0.9 })); rim.position.set(pq.x, y + 0.1, pq.z); scene.add(rim);
+      addCircCol(pq.x, pq.z, 12, y - 1, y + 0.4);
+      for (let k = 0, n = 0; k < 120 && n < 26; k++) {
+        const tx = lerp(x0 + 8, x1 - 8, rng()), tz = lerp(z0 + 8, z1 - 8, rng());
+        if (Math.abs(tx - cx) < 6 || Math.abs(tz - cz) < 6 || Math.hypot(tx - pq.x, tz - pq.z) < 16 || trees.some(t => Math.hypot(t.x - tx, t.z - tz) < 7)) continue;
+        tree(tx, tz, 1 + rng() * 0.4); n++;
+      }
+      ESC_SPAWNS.push({ x: cx + 3.5, z: cz + 12, yaw: 0, n: 'Parque Verde' });
+    } else if (b.type === 'shops') {
+      // a small car park in the middle, between the four shops
+      for (let k = 0; k < 4; k++) PARK_SPOTS.push({ x: cx - 13 + k * 8.5, z: cz + (k % 2 ? 4 : -4), yaw: k % 2 ? Math.PI : 0 });
+    }
+  }
+  // welcome signs at the four roads into the city
+  const zM = VV.z0 + 3 * P, xN = VV.x0 + 5 * P, xS = VV.x0 + 2 * P, sg = (x, z, yaw) => addSign(x, heightAt(x, z), z, yaw, 5.4, ['CIUDAD VERDE', 'Bienvenidos · Welkom'], '#2f7d4a', '#ffffff');
+  sg(VV.x0 - 22, zM + 12, -Math.PI / 2); sg(VV.x1 + 22, zM - 12, Math.PI / 2); sg(xN + 12, VV.z0 - 22, Math.PI); sg(xS - 12, VV.z1 + 22, 0);
+  // meshes
+  walk.mesh(new THREE.MeshStandardMaterial({ map: TEX.sidewalk, roughness: 0.85, envMapIntensity: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+  grass.mesh(new THREE.MeshStandardMaterial({ map: TEX.grass, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false);
+  roofs.mesh(new THREE.MeshStandardMaterial({ map: TEX.roof, vertexColors: true, roughness: 0.9 }));
+  for (const k in byStyle) byStyle[k].mesh(FACADE[k]);
+  walls.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  hroofs.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  trim.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
+  stone.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.detail, roughness: 0.75 }));
+  dark.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
+  glass.mesh(FACADE.glass);
+  instChunks(lampGeo(), MATS.lampPole, lamps); instChunks(lampBulbGeo(), MATS.bulb, lamps, { shadow: false });
+  instChunks(treeGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true, envMapIntensity: 0.5 }), trees);
+  instChunks(palmTrunkGeo(), MATS.palmTrunk || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), palms);
+  instChunks(palmFrondGeo(), MATS.frond || new THREE.MeshStandardMaterial({ map: TEX.frond, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 }), palms);
+}
+// people on the pavements (called at the end of buildPeds)
+function verdePeds(mk, rng) {
+  const yv = () => verdeH() + 0.05;
+  for (const b of VV.blocks) {
+    const loop = roundedRect(b.x0 + 2.2, b.z0 + 2.2, b.x1 - 2.2, b.z1 - 2.2, 2);
+    const n = b.type === 'plaza' || b.type === 'shops' || b.type === 'tower' ? 2 : 1;
+    for (let k = 0; k < n; k++) mk(new Path(rng() < 0.5 ? loop : loop.slice().reverse(), true, 1.15 + rng() * 0.55, 50, 5, yv), 1);
+    if (b.type === 'plaza') { const pl = []; for (let k = 0; k < 24; k++) { const a = k / 24 * TAU; pl.push({ x: b.cx + Math.cos(a) * 11.5, z: b.z0 + 61.5 + Math.sin(a) * 11.5 }); } mk(new Path(pl, true, 1.2, 50, 5, yv), 4); }
+    if (b.type === 'park') { const pl = []; for (let k = 0; k < 24; k++) { const a = k / 24 * TAU; pl.push({ x: b.cx + 20 + Math.cos(a) * 15, z: b.cz - 20 + Math.sin(a) * 15 }); } mk(new Path(pl, true, 1.25, 50, 5, yv), 2); }
+  }
+}
+// traffic: cars driving around blocks, and one long loop around the whole city (called from buildCars)
+function verdeCars(add, rng) {
+  const P = VV.P, yv = () => verdeH();
+  for (const b of VV.blocks) {
+    if (rng() > 0.45) continue;
+    const lx = VV.x0 + b.i * P, lz = VV.z0 + b.j * P;
+    add(new Path(roundedRect(lx + 2.6, lz + 2.6, lx + P - 2.6, lz + P - 2.6, 7), true, 10 + rng() * 3.5, 3.2, 2.6, yv), rng() < 0.3 ? 2 : 1);
+  }
+  add(new Path(roundedRect(VV.x0 + 2.6, VV.z0 + 2.6, VV.x1 - 2.6, VV.z1 - 2.6, 9), true, 14, 3, 2.6, yv), 4);
+  add(new Path(roundedRect(VV.x0 + 2 * P + 2.6, VV.z0 + 1 * P + 2.6, VV.x1 - 2 * P - 2.6, VV.z1 - 1 * P - 2.6, 8), true, 12, 3, 2.6, yv), 3);
+}
+
 // ======================= CHARACTER & CAR MODELS =======================
 const CHAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.7 });
 const GUN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.6 });
@@ -7301,6 +7568,7 @@ function buildPeds() {
   const zp = CMAXZ + 9;
   const prom = [{ x: CMINX + 20, z: zp }, { x: CMAXX - 20, z: zp }, { x: CMAXX - 20, z: zp + 1.6 }, { x: CMINX + 20, z: zp + 1.6 }];
   mk(new Path(prom, true, 1.3, 50, 5, (x, z) => groundAt(x, z)), 7);
+  verdePeds(mk, rng);
   if (PLACES.pier) {
     const p = PLACES.pier, px = (p.minx + p.maxx) / 2;
     const pl = [{ x: px - 3, z: p.zr + 6 }, { x: px - 3, z: p.maxz - 36 }, { x: px + 3, z: p.maxz - 36 }, { x: px + 3, z: p.zr + 6 }];
@@ -7400,6 +7668,7 @@ function buildCars() {
     const n = 7, ph = rng() * path.T;
     for (let k = 0; k < n; k++) { const t = pickType(); mkCar({ type: t, color: pickColor(t), kind: 'traffic', path, phase: ph + k * path.T / n }); }
   }
+  verdeCars((path, n) => { const ph = rng() * path.T; for (let k = 0; k < n; k++) { const t = pickType(); mkCar({ type: t, color: pickColor(t), kind: 'traffic', path, phase: ph + k * path.T / n }); } }, rng);
   // parked
   for (const s of PARK_SPOTS) {
     if (rng() > 0.85 && !s.type) continue;
@@ -11690,6 +11959,7 @@ const UI = {
     g.putImageData(img, 0, 0);
     const k = S / WS, X = x => (x + HALF) * k, Z = z => (z + HALF) * k;
     for (const b of BLOCKS) { g.fillStyle = b.type === 'park' ? '#8fc76c' : '#d9d1c4'; g.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * k, (b.z1 - b.z0) * k); }
+    for (const b of VV.blocks) { g.fillStyle = b.type === 'park' ? '#8fc76c' : b.type === 'houses' ? '#c4d3a4' : '#d9d1c4'; g.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * k, (b.z1 - b.z0) * k); }
     g.fillStyle = '#a49c92';
     for (const col of COLS) if (col.t === 0 && col.y1 - col.y0 > 6 && (col.maxx - col.minx) > 4 && (col.maxz - col.minz) > 4) g.fillRect(X(col.minx), Z(col.minz), (col.maxx - col.minx) * k, (col.maxz - col.minz) * k);
     const strokeRoad = (pts, w) => {
@@ -12027,7 +12297,7 @@ async function boot() {
   await step(28, 'Wegen aanleggen…'); buildRoadNetwork(); carveRoads(); indexRoads(); planGasStations(); planSnow();
   await step(36, 'Texturen schilderen…'); buildTextures();
   await step(46, 'Zee en lucht…'); buildEnvironment(); buildTerrain(); buildWater(); buildRoadMeshes();
-  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildEast(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildDesert(); buildForest(); buildDive(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
+  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildEast(); buildVerde(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildDesert(); buildForest(); buildDive(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
   await step(70, 'Palmbomen planten…'); buildVegetation(); collectSpawns();
   for (const sp of ESC_SPAWNS) if (inCityRect(sp.x, sp.z, 80)) RESPAWNS.push(sp); if (RESPAWNS.length < 2) RESPAWNS.push(...ESC_SPAWNS);
   await step(80, 'Inwoners en verkeer…'); buildPeds(); buildCars(); FX.init();
@@ -12045,7 +12315,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
+  window.__TH = { MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }) };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 

@@ -471,6 +471,7 @@ const peakF = r => SM.base + SM.rise * Math.pow(1 - clamp((r - SM.top) / (SM.foo
 const DES = { x: 1250, z: -1780, name: 'Desierto Rojo', mesas: [[900, -2050, 90, 70], [1500, -2090, 120, 85], [1770, -1800, 75, 60], [1340, -1570, 45, 50], [1170, -2210, 70, 60], [760, -1830, 55, 45]], road: null, loop: null };
 const GHOST = { x0: 1120, z0: -1800, x1: 1300, z1: -1690, h: null, name: 'Pueblo Seco' };
 const DAM2 = [130, -1060, 760, -1560];
+const MXC = { x: 1180, z: -1950, hw: 150, hd: 95, h: 12 }; // Crossbaan Desierto (03z0_cross.js): a flattened piece of desert
 function desertD(x, z) { const dx = x - DES.x, dz = z - DES.z, t = Math.atan2(dz, dx); return 690 + 60 * Math.sin(2 * t + 1) + 35 * Math.sin(5 * t) + 20 * Math.sin(8 * t + 2) - Math.hypot(dx, dz); }
 function newLand(x, z) {
   if (x > -800 && z > -700) return -1e4; // far away from the new areas
@@ -559,6 +560,7 @@ function naturalHeight(x, z) {
   if (dd > 0) { // the desert: low dunes and flat-topped rocks
     const w = smooth(10, 150, dd), n = fbm(x / 45, z / 45, 3) * 14; h = lerp(h, 9 + fbm(x / 130, z / 130, 3) * 7 + Math.abs(fbm(x / 60 + 5, z / 60, 2)) * 4, w);
     for (const [mx, mz, r, H_] of DES.mesas) { const d = Math.hypot(x - mx, z - mz) + n; if (d < r + 30) h += w * H_ * (smooth(r + 26, r + 2, d) * 0.72 + smooth(r * 0.75 + 8, r * 0.75 - 4, d) * 0.28); }
+    { const ex = Math.max(Math.abs(x - MXC.x) - MXC.hw, 0), ez = Math.max(Math.abs(z - MXC.z) - MXC.hd, 0), d = Math.hypot(ex, ez); if (d < 70) h = lerp(h, MXC.h + fbm(x / 90, z / 90, 2) * 0.8, smooth(70, 5, d) * w); } // the motocross track
   }
   return h;
 }
@@ -1053,7 +1055,7 @@ function placeName(x, z) {
   if (Math.hypot(x - DIVE.x, z - DIVE.z) < DIVE.r + 70) return DIVE.name; if (D < 0) return 'Golfo Turquesa';
   if (x > CMAXX + 20 && segDist(x, z, EAST.bx0, EAST.bz0, EAST.bx1, EAST.bz1) < 80) return 'Carretera del Este';
   const sr = Math.hypot(x - SM.x, z - SM.z); if (sr < 1180) return Math.hypot(x - SKV.x, z - SKV.z) < SKV.R + 25 ? SKV.name : pisteDist(x, z) < 8 && PISTE.near ? PISTE.near.name : SM.name;
-  if (inGhost(x, z, 25)) return GHOST.name; if (desertD(x, z) > 0 && z < -900) return DES.name; if (segDist(x, z, ...DAM2) < 90) return 'Carretera del Norte';
+  if (Math.abs(x - MXC.x) < MXC.hw + 10 && Math.abs(z - MXC.z) < MXC.hd + 10) return 'Crossbaan Desierto'; if (inGhost(x, z, 25)) return GHOST.name; if (desertD(x, z) > 0 && z < -900) return DES.name; if (segDist(x, z, ...DAM2) < 90) return 'Carretera del Norte';
   if (woodR(x, z) < 560) return WOOD.name; if (x > CMAXX + 150) return z < -450 ? 'Costa Este' : 'Puerto Luna';
   if (apDist(x, z) < 15) return 'Aeropuerto Solara';
   if (PLACES.light && Math.hypot(x - PLACES.light.x, z - PLACES.light.z) < 220) return 'Punta Faro';
@@ -1655,7 +1657,7 @@ function buildVegetation() {
   const rng = mulberry32(4242);
   const palms = [], trees = [], pines = [], bushes = [], rocks = [], caps = [];
   const slopeAt = (x, z) => { const a = heightAt(x + 2, z) - heightAt(x - 2, z), b = heightAt(x, z + 2) - heightAt(x, z - 2); return Math.hypot(a, b) / 4; };
-  const blocked = (x, z, m) => skiBlocked(x, z, m) || woodBlocked(x, z) || diveBlocked(x, z) || inGhost(x, z, m + 12) || inCityRect(x, z, m) || inVerde(x, z, m + 14) || inTown(x, z, m + 10) || inBase(x, z, m + 14) || trackDist(x, z) < 24 + m || inAirport(x, z, m + 12) || (Math.abs(x - CX(1)) < 9 + m && z < CMINZ + 5 && z > AP.maxz - 5) || rectDist(STAD, x, z) < m + 8 || roadNearest(x, z, m) || PLATFORMS.some(p => !p.wide && x > p.minx - 4 && x < p.maxx + 4 && z > p.minz - 4 && z < p.maxz + 4);
+  const blocked = (x, z, m) => skiBlocked(x, z, m) || crossD(x, z) < m + 16 || woodBlocked(x, z) || diveBlocked(x, z) || inGhost(x, z, m + 12) || inCityRect(x, z, m) || inVerde(x, z, m + 14) || inTown(x, z, m + 10) || inBase(x, z, m + 14) || trackDist(x, z) < 24 + m || inAirport(x, z, m + 12) || (Math.abs(x - CX(1)) < 9 + m && z < CMINZ + 5 && z > AP.maxz - 5) || rectDist(STAD, x, z) < m + 8 || roadNearest(x, z, m) || PLATFORMS.some(p => !p.wide && x > p.minx - 4 && x < p.maxx + 4 && z > p.minz - 4 && z < p.maxz + 4);
   for (let k = 0, KN = Math.round(26000 * WSC * WSC * (HALF / 2000) ** 2); k < KN; k++) {
     const x = (rng() * 2 - 1) * (HALF - 60), z = (rng() * 2 - 1) * (HALF - 60);
     if (desertD(x, z) > 25 && z < -900) continue; // cacti grow there instead of trees (03z_desert.js)
@@ -3701,7 +3703,7 @@ function updateChristmas(dt) {
   XMAS.bulbs.forEach((m, g) => { const k = 0.55 + 0.45 * Math.max(0, Math.sin(XMAS.t * 2.2 + g * 2.1)); m.color.setScalar(k); });
   if (!XMAS.snow) return;
   // the snow box follows the camera; flakes wrap around inside it. No snow indoors.
-  const cam = camera.position, P = XMAS.flakes, n = P.length / 3, ind = !!villaInsideOf(ME.x, ME.z) || HOTEL.inside || PUB.inside || homeInside(ME.x, ME.z) || schoolInside(ME.x, ME.z) || CAS.inside;
+  const cam = camera.position, P = XMAS.flakes, n = P.length / 3, ind = !!villaInsideOf(ME.x, ME.z) || !!bizInside() || HOTEL.inside || PUB.inside || homeInside(ME.x, ME.z) || schoolInside(ME.x, ME.z) || CAS.inside;
   XMAS.snow.visible = !ind && cam.y < 300 && !DV.under && WX.snowVis > 0.02; XMAS.snow.material.opacity = 0.9 * Math.min(1, WX.snowVis);
   if (!XMAS.snow.visible) return;
   XMAS.snow.position.set(Math.floor(cam.x / 120) * 120, 0, Math.floor(cam.z / 120) * 120);
@@ -6180,6 +6182,151 @@ function skiInput() {
   if (!b) { UI.feed('Alles is verhuurd!', 'k'); return true; } giveCash(-10, 'Skiverhuur'); takeGear(b); return true;
 }
 
+// ======================= CROSSBAAN DESIERTO: a motocross track in the desert, south of Pueblo Seco =======================
+// A closed dirt loop with a tabletop, a big double jump, smaller doubles and whoops. The jumps are ground you ride on
+// (one shaped platform for the whole track, stored in a height grid). Ride a lap on a motorbike for a lap time.
+// Dirt bikes can do tricks in the air anywhere: W = frontflip, S = backflip, A/D = spin (see motoTick in 08_game.js).
+const MOTO = {
+  hw: 5.5, // half the width of the track
+  loop: [[-100, -60], [0, -62], [100, -60], [130, -45], [140, -10], [130, 25], [100, 45], [60, 55], [20, 40], [-20, 60], [-60, 45], [-100, 55], [-130, 35], [-140, 0], [-130, -40]],
+  pts: [], S: [], len: 0, feats: [], grid: null, gx0: 0, gz0: 0, gw: 0, gh: 0, cell: 0.5,
+  run: null, best: 0, hint: false, lastS: null,
+};
+// a closed Catmull-Rom curve through the loop points, one point every metre
+(() => {
+  const L = MOTO.loop.map(([u, v]) => ({ x: MXC.x + u, z: MXC.z + v })), n = L.length, raw = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = L[(i - 1 + n) % n], p1 = L[i], p2 = L[(i + 1) % n], p3 = L[(i + 2) % n];
+    for (let t = 0; t < 1; t += 0.02) { const t2 = t * t, t3 = t2 * t, f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3); raw.push({ x: f(p0.x, p1.x, p2.x, p3.x), z: f(p0.z, p1.z, p2.z, p3.z) }); }
+  }
+  let last = null; for (const p of raw) { if (last && Math.hypot(p.x - last.x, p.z - last.z) < 1) continue; MOTO.pts.push(p); last = p; }
+  MOTO.pts.push({ x: MOTO.pts[0].x, z: MOTO.pts[0].z }); // closed
+  MOTO.S = [0]; for (let i = 1; i < MOTO.pts.length; i++) MOTO.S.push(MOTO.S[i - 1] + Math.hypot(MOTO.pts[i].x - MOTO.pts[i - 1].x, MOTO.pts[i].z - MOTO.pts[i - 1].z));
+  MOTO.len = MOTO.S[MOTO.S.length - 1];
+  // the jumps: s = where it starts (metres along the track), type and size
+  const F = MOTO.feats, at = f => Math.round(MOTO.len * f);
+  F.push({ s: 40, k: 'table', H: 2.0, Lk: 8, top: 10, Ll: 9, name: 'Tafel' });
+  F.push({ s: 95, k: 'double', H: 3.6, Lk: 11, gap: 16, Ll: 22, name: 'De Grote Sprong' });
+  F.push({ s: 158, k: 'whoops', H: 0.65, n: 7, P: 4.5 });
+  F.push({ s: at(0.56), k: 'double', H: 2.5, Lk: 8, gap: 9, Ll: 9, name: 'Dubbel' });
+  F.push({ s: at(0.68), k: 'whoops', H: 0.55, n: 6, P: 4.2 });
+  F.push({ s: at(0.80), k: 'table', H: 1.6, Lk: 7, top: 7, Ll: 7, name: 'Kleine tafel' });
+  F.push({ s: at(0.91), k: 'double', H: 2.2, Lk: 7, gap: 7, Ll: 8, name: 'Kicker' });
+  for (const f of F) f.e = f.s + (f.k === 'table' ? f.Lk + f.top + f.Ll : f.k === 'double' ? f.Lk + f.gap + f.Ll : f.n * f.P);
+})();
+// height of the track surface above the ground at s metres along it
+function mxProfile(s) {
+  for (const f of MOTO.feats) {
+    if (s < f.s || s > f.e) continue; const u = s - f.s;
+    if (f.k === 'whoops') return f.H * Math.sin(Math.PI * u / f.P) ** 2;
+    if (u <= f.Lk) return f.H * Math.pow(u / f.Lk, 1.35); // the kicker: steeper towards the lip
+    if (f.k === 'table') { if (u <= f.Lk + f.top) return f.H; return f.H * (1 - smooth(0, 1, (u - f.Lk - f.top) / f.Ll)); }
+    if (u <= f.Lk + f.gap) return 0; // the gap
+    return f.H * (1 - smooth(0, 1, (u - f.Lk - f.gap) / f.Ll)); // the landing
+  }
+  return 0;
+}
+function mxAt(s, o = {}) { // a point s metres along the track, with its direction
+  const S = MOTO.S, d = ((s % MOTO.len) + MOTO.len) % MOTO.len; let lo = 0, hi = S.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= d) lo = m; else hi = m; }
+  const a = MOTO.pts[lo], b = MOTO.pts[hi], f = (d - S[lo]) / (S[hi] - S[lo] || 1), t = norm2(b.x - a.x, b.z - a.z);
+  o.x = lerp(a.x, b.x, f); o.z = lerp(a.z, b.z, f); o.dx = t[0]; o.dz = t[1]; return o;
+}
+// metres from the middle of the track (rough: to the nearest point; used to keep cacti and houses away)
+function crossD(x, z) {
+  if (Math.abs(x - MXC.x) > MXC.hw + 30 || Math.abs(z - MXC.z) > MXC.hd + 30) return 1e9;
+  let d = 1e9; for (let i = 0; i < MOTO.pts.length; i += 3) { const p = MOTO.pts[i], q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d) d = q; } return Math.sqrt(d);
+}
+// the extra height of the jumps at a point (bilinear from the grid), 0 next to them
+function crossE(x, z) {
+  const g = MOTO.grid; if (!g) return 0; const fx = (x - MOTO.gx0) / MOTO.cell, fz = (z - MOTO.gz0) / MOTO.cell, ix = Math.floor(fx), iz = Math.floor(fz);
+  if (ix < 0 || iz < 0 || ix >= MOTO.gw - 1 || iz >= MOTO.gh - 1) return 0; const tx = fx - ix, tz = fz - iz, i = iz * MOTO.gw + ix;
+  return lerp(lerp(g[i], g[i + 1], tx), lerp(g[i + MOTO.gw], g[i + MOTO.gw + 1], tx), tz);
+}
+function buildCross() {
+  const hw = MOTO.hw, y0 = MXC.h, _p = {};
+  // ---------- the height grid for the jumps, and the platform that makes them solid ----------
+  MOTO.gx0 = MXC.x - MXC.hw - 10; MOTO.gz0 = MXC.z - MXC.hd - 10; MOTO.gw = Math.ceil((MXC.hw * 2 + 20) / MOTO.cell); MOTO.gh = Math.ceil((MXC.hd * 2 + 20) / MOTO.cell);
+  const g = MOTO.grid = new Float32Array(MOTO.gw * MOTO.gh);
+  for (const f of MOTO.feats) for (let s = f.s; s <= f.e; s += 0.2) {
+    const h = mxProfile(s); if (h <= 0.001) continue; mxAt(s, _p);
+    for (let v = -hw; v <= hw; v += 0.2) { const x = _p.x - _p.dz * v, z = _p.z + _p.dx * v, ix = Math.round((x - MOTO.gx0) / MOTO.cell), iz = Math.round((z - MOTO.gz0) / MOTO.cell); if (ix < 0 || iz < 0 || ix >= MOTO.gw || iz >= MOTO.gh) continue; const i = iz * MOTO.gw + ix; if (h > g[i]) g[i] = h; }
+  }
+  PLATFORMS.push({ minx: MOTO.gx0, maxx: MOTO.gx0 + MOTO.gw * MOTO.cell, minz: MOTO.gz0, maxz: MOTO.gz0 + MOTO.gh * MOTO.cell, zr: -1e9, h0: 0, h1: 0, hf: (x, z) => { const e = crossE(x, z); return e > 0.02 ? heightAt(x, z) + e : -1e9; } });
+  // ---------- the dirt: a ribbon along the track, with the jumps in it ----------
+  const dirt = new GB(), side = new GB(), K = airKit(0); K.list = [];
+  const cD = [colHex(0x9a6238), colHex(0x7e4e2c), colHex(0xb27448)], V = [-hw - 1.2, -hw, -hw * 0.35, hw * 0.35, hw, hw + 1.2];
+  const row = s => { mxAt(s, _p); const e = mxProfile(s); return V.map((v, k) => { const x = _p.x - _p.dz * v, z = _p.z + _p.dx * v, inner = k > 0 && k < V.length - 1; return [x, heightAt(x, z) + (inner ? e : 0) + 0.06, z]; }); };
+  let a = row(0), aE = 0;
+  for (let s = 0.5; s <= MOTO.len + 0.01; s += (mxProfile(s) > 0 || mxProfile(s + 1) > 0) ? 0.25 : 0.5) {
+    const b = row(s), bE = mxProfile(s);
+    for (let k = 0; k < V.length - 1; k++) dirt.quad(a[k], a[k + 1], b[k + 1], b[k], [0, 1, 0], [V[k] * 0.3, s * 0.3, V[k + 1] * 0.3, s * 0.3, V[k + 1] * 0.3, s * 0.3 + 0.3, V[k] * 0.3, s * 0.3 + 0.3], k === 0 || k === V.length - 2 ? cD[1] : k === 2 ? cD[2] : cD[0]);
+    if (aE > 0.02 || bE > 0.02) for (const [k, dir] of [[1, 1], [V.length - 2, -1]]) { // the side walls of a jump
+      const pa = a[k], pb = b[k], ga = heightAt(pa[0], pa[2]), gb = heightAt(pb[0], pb[2]);
+      const q = [[pa[0], ga - 0.3, pa[2]], [pb[0], gb - 0.3, pb[2]], pb, pa]; if (dir > 0) side.quad(q[0], q[1], q[2], q[3], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]); else side.quad(q[1], q[0], q[3], q[2], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]);
+    }
+    if (aE - bE > 0.4) { const q = [[a[1][0], heightAt(a[1][0], a[1][2]) - 0.3, a[1][2]], [a[4][0], heightAt(a[4][0], a[4][2]) - 0.3, a[4][2]], a[4], a[1]]; side.quad(q[1], q[0], q[3], q[2], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]); side.quad(q[0], q[1], q[2], q[3], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]); } // lip of a kicker
+    if (bE - aE > 0.4) { const q = [[b[1][0], heightAt(b[1][0], b[1][2]) - 0.3, b[1][2]], [b[4][0], heightAt(b[4][0], b[4][2]) - 0.3, b[4][2]], b[4], b[1]]; side.quad(q[1], q[0], q[3], q[2], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]); side.quad(q[0], q[1], q[2], q[3], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]); } // face of a landing
+    a = b; aE = bE;
+  }
+  const dm = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.detail, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+  dirt.mesh(dm).receiveShadow = true; side.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.detail, roughness: 0.95, side: THREE.DoubleSide }));
+  // ---------- hay bales along the edges (with gaps so you can ride in and out), flags at every jump ----------
+  const near = (x, z) => { let d = 1e9; for (let i = 0; i < MOTO.pts.length; i++) { const p = MOTO.pts[i], q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d) d = q; } return Math.sqrt(d); };
+  let n = 0;
+  for (let s = 22; s < MOTO.len - 12; s += 3.2) {
+    if (MOTO.feats.some(f => s > f.s - 6 && s < f.e + 4) || (n++ % 9) > 6) continue; mxAt(s, _p);
+    for (const sd of [-1, 1]) {
+      const v = sd * (hw + 2.4), x = _p.x - _p.dz * v, z = _p.z + _p.dx * v; if (near(x, z) < hw + 2) continue; const gy = heightAt(x, z);
+      const ang = Math.atan2(_p.dx, _p.dz), c = Math.cos(ang), sn = Math.sin(ang), hx = Math.abs(sn) * 0.7 + Math.abs(c) * 0.4, hz = Math.abs(c) * 0.7 + Math.abs(sn) * 0.4;
+      K.B(x - hx, gy - 0.1, z - hz, x + hx, gy + 0.75, z + hz, (n + (sd > 0 ? 1 : 0)) % 4 ? 0xe0c068 : 0xd04a2a, true);
+    }
+  }
+  for (const f of MOTO.feats) for (const s of [f.s, f.e]) { mxAt(s, _p); for (const sd of [-1, 1]) {
+    const v = sd * (hw + 1.6), x = _p.x - _p.dz * v, z = _p.z + _p.dx * v, gy = heightAt(x, z); K.bar(x, gy, z, x, gy + 3.2, z, 0.05, 0xd8dade); addCircCol(x, z, 0.12, gy - 1, gy + 3);
+    K.B(x - 0.03, gy + 2.4, z - 0.03, x + 0.03 + (sd > 0 ? 0.9 : -0.9) * Math.abs(_p.dz), gy + 3.2, z + 0.03 + (sd > 0 ? 0.9 : -0.9) * Math.abs(_p.dx), f.k === 'whoops' ? 0xffd23a : s === f.s ? 0x2fbf5a : 0xd81f2a);
+  } }
+  // ---------- start/finish gate, a grandstand and a pit area with dirt bikes ----------
+  { const s0 = mxAt(6, {}), gy = heightAt(s0.x, s0.z), yaw = Math.atan2(s0.dx, s0.dz), w = hw + 1.4, G = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xff7a1f, roughness: 0.7 }), sm = new THREE.MeshBasicMaterial({ map: signTex('CROSSBAAN', '#ffd23a'), toneMapped: false, color: 0xdddddd }); G.position.set(s0.x, gy, s0.z); G.rotation.y = yaw;
+    for (const sd of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.4, 5.6, 0.4), m); b.position.set(sd * w, 2.8, 0); b.castShadow = true; G.add(b); addCircCol(s0.x + Math.cos(yaw) * sd * w, s0.z - Math.sin(yaw) * sd * w, 0.3, gy - 1, gy + 5.6); }
+    const bd = new THREE.Mesh(new THREE.BoxGeometry(w * 2 + 0.6, 1.6, 0.25), [m, m, m, m, sm, sm]); bd.position.y = 5; G.add(bd);
+    const ck = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, 0.8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: canvasTex(128, 16, (c, W, H) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(i * 8, j * 8, 8, 8); } }), roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -4 })); ck.position.y = 0.09; G.add(ck);
+    scene.add(G); MOTO.gate = { x: s0.x, z: s0.z };
+  }
+  { // grandstand on the outside of the start straight (north of it)
+    const s0 = mxAt(70, {}), x = s0.x, z = s0.z - 16, gy = heightAt(x, z);
+    for (let r = 0; r < 5; r++) { K.B(x - 16, gy, z - r * 1.1 - 0.6, x + 16, gy + 0.5 + r * 0.55, z - r * 1.1 + 0.5, r % 2 ? 0x8a8f98 : 0x9aa0a8, true); for (let c = -15; c < 15; c += 1.6) K.B(x + c, gy + 0.5 + r * 0.55, z - r * 1.1 - 0.35, x + c + 1.1, gy + 0.62 + r * 0.55, z - r * 1.1 + 0.1, [0xd81f2a, 0xffd23a, 0x1d6fd0, 0x2fbf5a][(r + Math.round(c)) & 3]); }
+    K.B(x - 16.3, gy, z - 5.6, x - 16, gy + 4.6, z + 0.6, 0x6a6f78, true); K.B(x + 16, gy, z - 5.6, x + 16.3, gy + 4.6, z + 0.6, 0x6a6f78, true); K.B(x - 16.5, gy + 4.6, z - 6, x + 16.5, gy + 4.9, z + 1, 0xff7a1f);
+    for (let k = 0; k < 6; k++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 0.9), new THREE.MeshBasicMaterial({ map: signTex(['MOTO', 'FLIP!', 'DESIERTO', 'GAS!', 'MOTO', '360°'][k], ['#ff7a1f', '#ffd23a', '#5fc8ff', '#ff4ae0', '#4dff8a', '#ffffff'][k]), toneMapped: false })); s.position.set(x - 13.5 + k * 5.4, gy + 0.45, z + 0.53); scene.add(s); }
+  }
+  { // the pits: four dirt bikes ready to ride, and a sign with how the tricks work
+    const s0 = mxAt(MOTO.len - 30, {}), px = s0.x + 22, pz = s0.z - 22, gy = heightAt(px, pz);
+    K.B(px - 9, gy - 0.2, pz - 6, px + 9, gy + 0.04, pz + 6, 0x6a6f78);
+    [0xff7a1f, 0x2fbf5a, 0x1d6fd0, 0xd81f2a].forEach((c, k) => PARK_SPOTS.push({ x: px - 6 + k * 4, z: pz + 2, yaw: Math.PI / 2, type: 'dirtbike', color: c }));
+    addSign(px, gy, pz - 5.2, 0, 7, ['CROSSBAAN DESIERTO', 'In de lucht: W = frontflip', 'S = backflip · A/D = draaien', 'Land recht op je wielen!'], '#ff7a1f', '#ffffff');
+    MOTO.pits = { x: px, z: pz + 4 }; PLACES.cross = { x: px, z: pz + 4 };
+  }
+  K.finish(SKI.mat, SKI.lit, SKI.glass, K.list);
+}
+// ---------- lap times: ride a whole lap on a motorbike, through the start/finish gate ----------
+try { MOTO.best = parseFloat(localStorage.getItem('lbt_mx_best')) || 0; } catch (e) { }
+function updateCross() {
+  const c = CARSIM; if (!c || !c.T.bike || c.T.human || !MOTO.grid) { MOTO.run = null; MOTO.lastS = null; return; }
+  if (Math.abs(c.x - MXC.x) > MXC.hw + 10 || Math.abs(c.z - MXC.z) > MXC.hd + 10) { if (MOTO.run) { MOTO.run = null; UI.feed('Je hebt de crossbaan verlaten', 'k'); } MOTO.lastS = null; return; }
+  const q = pisteNearest(MOTO.pts, c.x, c.z); if (q.d > MOTO.hw + 3) { MOTO.lastS = null; return; }
+  const s = MOTO.S[q.i] + q.t * (MOTO.S[q.i + 1] - MOTO.S[q.i]), last = MOTO.lastS; MOTO.lastS = s;
+  if (last == null) return;
+  if (MOTO.run) { const cp = Math.floor(s / MOTO.len * 4); if (cp > 0 && cp < 4) MOTO.run.cp |= 1 << cp; }
+  if (last > MOTO.len - 25 && s < 25) { // crossed the start/finish line going the right way
+    const now = gameNow();
+    if (MOTO.run && MOTO.run.cp === 14) {
+      const t = (now - MOTO.run.t0) / 1000, rec = !MOTO.best || t < MOTO.best; if (rec) { MOTO.best = t; try { localStorage.setItem('lbt_mx_best', String(t)); } catch (e) { } }
+      giveCash(rec ? 250 : 100, rec ? 'Crossbaan: snelste ronde!' : 'Crossbaan: ronde'); UI.banner(rec ? 'Nieuw record!' : 'Ronde klaar', `${fmtLap(t)}${MOTO.best && !rec ? ' · record ' + fmtLap(MOTO.best) : ''}`, rec ? 'win' : '', 3000); questEvent('trick', { spins: 0, air: 0, type: c.car.type });
+    } else UI.feed(`Ronde gestart! Rij de hele baan rond${MOTO.best ? ' · record ' + fmtLap(MOTO.best) : ''}`, 'm');
+    MOTO.run = { t0: now, cp: 0 };
+  }
+}
+function crossHud() { if (!MOTO.run || !CARSIM) return ''; return `🏁 Crossbaan · ${fmtLap((gameNow() - MOTO.run.t0) / 1000)}${MOTO.best ? ' · record ' + fmtLap(MOTO.best) : ''}`; }
+
 // ======================= DESIERTO ROJO: the desert with the western town Pueblo Seco =======================
 const DESFX = { kits: [], mill: null, pumps: [], weeds: [] };
 function buildDesert() {
@@ -6204,7 +6351,7 @@ function buildDesert() {
   // cacti, rocks and dry bushes everywhere (never on a road or in the town)
   const cacti = [], rocks = [], bush = [], cg = (() => { const c = 0x4f8a3c, a = (r, h, x, yy, z) => vcol(new THREE.CylinderGeometry(r * 0.92, r, h, 8).translate(x, yy + h / 2, z), c), j = (x, yy, l) => vcol(new THREE.CylinderGeometry(0.15, 0.15, l, 7).rotateZ(Math.PI / 2).translate(x, yy, 0), c), b = (r, x, yy) => vcol(new THREE.SphereGeometry(r, 8, 5).translate(x, yy, 0), c); return mergeV([a(0.28, 3.6, 0, 0, 0), b(0.26, 0, 3.6), j(0.45, 1.5, 0.7), a(0.16, 1.3, 0.8, 1.45, 0), b(0.15, 0.8, 2.75), j(-0.4, 2, 0.6), a(0.15, 1, -0.7, 1.95, 0), b(0.14, -0.7, 2.95)]); })();
   for (let k = 0; k < 5200; k++) {
-    const x = DES.x + (rng() * 2 - 1) * 800, z = DES.z + (rng() * 2 - 1) * 800; if (desertD(x, z) < 40 || inGhost(x, z, 8) || roadNearest(x, z, 5) || GAS.some(g => Math.hypot(g.cx - x, g.cz - z) < 34)) continue;
+    const x = DES.x + (rng() * 2 - 1) * 800, z = DES.z + (rng() * 2 - 1) * 800; if (desertD(x, z) < 40 || crossD(x, z) < MOTO.hw + 9 || inGhost(x, z, 8) || roadNearest(x, z, 5) || GAS.some(g => Math.hypot(g.cx - x, g.cz - z) < 34)) continue;
     const g = heightAt(x, z), sl = Math.hypot(heightAt(x + 2, z) - heightAt(x - 2, z), heightAt(x, z + 2) - heightAt(x, z - 2)) / 4, r = rng();
     if (r < 0.13 && sl < 0.25 && g < 40) { const s = 0.7 + rng() * 0.8; cacti.push({ x, y: g - 0.1, z, ry: rng() * TAU, s }); addCircCol(x, z, 0.35 * s, g - 1, g + 3.6 * s); }
     else if (r < 0.3) { const s = 0.4 + rng() * rng() * 2.4; rocks.push({ x, y: g - s * 0.25, z, rx: rng() * 3, ry: rng() * 3, sx: s, sy: s * 0.7, sz: s, color: new THREE.Color().setHSL(0.05, 0.45, 0.3 + rng() * 0.16) }); if (s > 1) addCircCol(x, z, s * 0.75, g - 2, g + s * 0.5); }
@@ -7649,7 +7796,7 @@ Object.assign(CAR_TYPES, {
   rally: { L: 4.2, W: 1.9, r: 0.36, wb: 2.6, yb: 0.98, yr: 1.48, ws0: 0.8, ws1: 0.05, rw0: -1.15, rw1: -1.7, nose: 0.62, hood: 0.82, tail: 1.05, max: 64, acc: 16, grip: 10.8, rally: true, name: 'Rallyauto' },
   electric: { L: 4.7, W: 1.92, r: 0.35, wb: 2.9, yb: 0.9, yr: 1.42, ws0: 1.05, ws1: 0.1, rw0: -1.1, rw1: -1.9, nose: 0.6, hood: 0.72, tail: 0.92, max: 66, acc: 17, grip: 10, name: 'Elektrische auto' },
   truck: { L: 7.4, W: 2.4, r: 0.5, wb: 4.5, yb: 1.5, yr: 2.9, ws0: 2.75, ws1: 2.35, rw0: 1.35, rw1: 1.3, nose: 1.3, hood: 1.45, tail: 1.45, bed: true, cargo: true, max: 34, acc: 6, grip: 7.5, name: 'Vrachtwagen' },
-  dirtbike: { L: 2.15, W: 0.8, r: 0.36, wb: 1.45, yb: 0.98, yr: 1.3, nose: 1.0, max: 50, acc: 15, grip: 10, bike: true, seat: 0.98, name: 'Crossmotor' },
+  dirtbike: { L: 2.15, W: 0.8, r: 0.36, wb: 1.45, yb: 0.98, yr: 1.3, nose: 1.0, max: 50, acc: 15, grip: 10, bike: true, seat: 0.98, stunt: true, name: 'Crossmotor' },
   moped: { L: 1.8, W: 0.7, r: 0.24, wb: 1.25, yb: 0.7, yr: 1.2, nose: 0.85, max: 25, acc: 7, grip: 10, bike: true, seat: 0.78, name: 'Scooter' },
   touring: { L: 2.5, W: 0.95, r: 0.34, wb: 1.65, yb: 0.92, yr: 1.3, nose: 1.0, max: 58, acc: 11.5, grip: 10.5, bike: true, seat: 0.82, name: 'Toermotor' },
   superbike: { L: 2.1, W: 0.78, r: 0.31, wb: 1.42, yb: 0.92, yr: 1.25, nose: 0.9, max: 82, acc: 22, grip: 12, bike: true, seat: 0.9, name: 'Superbike' },
@@ -8867,7 +9014,7 @@ function buildPresence() {
   const s = [r2(ME.x), r2(ME.y), r2(ME.z), r3(ME.yaw), ANIMS.indexOf(ME.anim), r2(CAM.pitch), ME.aim ? 1 : 0, ME.busted ? 1 : 0];
   const p = { v: 2, n: GAME.name, av: SETTINGS.avatar || null, jt: GAME.joinTime, ts: Math.round(gameNow()), s, c: ME.carId, cs: null, ct: ME.ct, hp: Math.round(ME.hp), dd: ME.dead ? 1 : 0, kb: ME.killedBy, sh: ME.shots, hk: ME.hits, mv: [...MY_MV.values()], kp: ME.kp,
     wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, gf: ME.gf, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), mm: GANG.on ? 1 : 0, mk: gangPresence(), ma: mafiaPresenceCrew(), rd: ridePresence(), xw: (MTB.helmet ? 1 : 0) | (DV.gear && !CARSIM ? 2 : 0), ge: gearPresence(), ar: armyPresence(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
-  if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y + flipY(c)), r2(c.z), r3(c.yaw + (c.T.trail && c.trick ? c.trick.spin : 0)), r3(wrapA(c.pitch + (c.flip || 0))), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; if (c.T.tank && c.car.model.turret) p.cs.push(r3(c.car.model.turret.rotation.y)); }
+  if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y + flipY(c)), r2(c.z), r3(c.yaw + ((c.T.trail || c.T.stunt) && c.trick ? c.trick.spin : 0)), r3(wrapA(c.pitch + (c.flip || 0))), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; if (c.T.tank && c.car.model.turret) p.cs.push(r3(c.car.model.turret.rotation.y)); }
   if (GAME.isHost) p.now = Math.round(gameNow());
   if (JSON.stringify(p).length > 3600) { p.mv = p.mv.slice(-5); p.kp = p.kp.slice(-4); p.sh = p.sh.slice(-3); p.pu = p.pu.slice(0, 8); p.rs = p.rs.slice(-3); if (p.ar) p.ar = p.ar.slice(0, 6); }
   return p;
@@ -8999,14 +9146,14 @@ function stepCar(c, dt, thr, brk, st, hb) {
   collideCar(c, c.x + c.vx * dt, c.z + c.vz * dt);
   terrainTilt(c.x, c.z, c.yaw, T, _tl);
   if (c.air) {
-    c.vy -= (T.boost ? (c.jumped ? 12 : 26) : T.human ? 15 : 22) * dt; // skis/snowboard: floaty after a jump or a ramp, quick back on the snow after a bump
+    c.vy -= (T.boost ? (c.jumped ? 12 : 26) : T.human ? 15 : T.stunt ? 16 : 22) * dt; // skis/snowboard: floaty after a jump or a ramp, quick back on the snow after a bump
     c.y += c.vy * dt;
     c.pitch += (-0.05 - c.pitch) * dt * 0.8;
     if (c.y <= _tl.gy) { c.landV = -c.vy + vF * Math.sin(_tl.pitch); if (c.vy < -7 && c === CARSIM) { AUDIO.crash(c.x, c.y, c.z, -c.vy / 14); CAM.shake = Math.min(0.5, -c.vy * 0.03); } c.y = _tl.gy; c.vy = 0; c.vyPrev = 0; c.air = false; }
   } else {
     const ballistic = c.y + c.vyPrev * dt - 11 * dt * dt;
     if (sp > (T.human ? 2.5 : 9) && _tl.gy < ballistic - (T.boost ? 0.3 : T.trail ? 0.2 : 0.04)) { // skis hug the snow over small bumps; only big drops make you fly
-      c.air = true; c.vy = c.vyPrev; c.y = ballistic; if (T.boost) { c.jumped = true; c.vy += 5; } else if (T.trail && rampNear(c.x, c.z)) { c.jumped = true; c.vy += 4.6; } } // off a ramp: extra pop, so there is time for a trick
+      c.air = true; c.vy = c.vyPrev; c.y = ballistic; if (T.boost) { c.jumped = true; c.vy += 5; } else if (T.trail && rampNear(c.x, c.z)) { c.jumped = true; c.vy += 4.6; } else if (T.stunt && crossE(c.x, c.z) > 0.8) { c.jumped = true; c.vy += 1.2; } } // off a ramp: extra pop, so there is time for a trick
     else { c.vyPrev = clamp((_tl.gy - c.y) / dt, -30, T.trail ? sp * 0.42 : 30); c.y = _tl.gy; } // a mountain bike rolls up a small step instead of being shot into the air
     c.pitch += (_tl.pitch - c.pitch) * Math.min(1, dt * 14); c.roll += (_tl.roll - c.roll) * Math.min(1, dt * 14);
   }
@@ -9076,7 +9223,7 @@ function updateCar(dt) {
   else c.waterT = 0;
   const car = c.car;
   Object.assign(car.st, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, speed: c.vF });
-  if (T.trail ? mtbTick(c, dt, st, v0) : T.human && trickTick(c, dt, st)) return; // fell off
+  if (T.trail ? mtbTick(c, dt, st, v0) : T.stunt ? motoTick(c, dt, st) : T.human && trickTick(c, dt, st)) return; // fell off
   car.model.pose(c.x, c.y + flipY(c), c.z, c.yaw + (c.trick ? c.trick.spin : 0), c.pitch + (c.flip || 0), c.roll); car.model.roll(T.bike ? bikeLean(c, dt) : c.bodyRoll, T.bike ? 0 : c.bodyPitch); car.model.spin(c.vF * dt, c.steer * 0.55);
   ME.x = c.x; ME.y = c.y; ME.z = c.z; ME.yaw = c.yaw; ME.anim = 'drive'; ME.speed = 0;
   const sp = Math.abs(c.vF);
@@ -9435,6 +9582,42 @@ function snowTrick(c, t, dt, st) {
   giveCash(cash, `Trick: ${name}`); AUDIO.tone(880, 0.12, 'triangle', 0.08); questEvent('trick', { spins, air, type: c.car.type });
 }
 
+// ---------- tricks on a dirt bike (crossmotor): flips forwards and backwards, and spins ----------
+// in the air: W = frontflip, S = backflip, A/D = spin round. Let go and the bike turns back by itself, but slowly.
+// Land on your wheels (a whole number of turns) for cash; land on your head or sideways and you fly off.
+function motoCrash(c, dmg, msg) {
+  const v = { x: c.vx, z: c.vz }, sp = Math.hypot(v.x, v.z); c.flip = 0; c.pitch = 0; if (c.trick) { c.trick.spin = 0; c.trick.air = 0; } c.hp = Math.max(5, c.hp - 12);
+  exitCar(true); ME.vx = v.x * 0.5; ME.vz = v.z * 0.5; ME.vy = 2.5 + Math.min(4, sp * 0.2); ME.y += 0.5; ME.onGround = false; ME.softFall = dmg < 60;
+  CAM.shake = 0.6; AUDIO.crash(ME.x, ME.y, ME.z, 1); FX.burst('dust', ME.x, ME.y + 0.5, ME.z, 0, 1, 0, 30); UI.feed(msg + (MTB.helmet ? ' Je helm redt je!' : ''), 'k'); applyDamage(Math.round(dmg * (MTB.helmet ? 0.5 : 1)), null, 'mtb'); return true;
+}
+function motoTick(c, dt, st) {
+  const t = c.trick || (c.trick = { spin: 0, air: 0 }), k = INPUT.k; if (c.flip == null) c.flip = 0;
+  if (!MOTO.hint) { MOTO.hint = true; UI.feed('Crossmotor: spring en doe in de lucht W = frontflip, S = backflip, A/D = draaien', 'm'); }
+  if (c.air) {
+    t.air += dt; if (t.air > 0.15) {
+      const fw = k.KeyW || k.ArrowUp, bw = k.KeyS || k.ArrowDown;
+      if (fw && !bw) c.flip -= dt * 6.4; else if (bw && !fw) c.flip += dt * 6.4;
+      else if (c.flip) { const to = Math.sign(c.flip) * Math.ceil(Math.abs(c.flip) / TAU - 0.4) * TAU; c.flip += clamp(to - c.flip, -dt * 5, dt * 5); }
+      if (st) t.spin += st * dt * 5.5; else t.spin += clamp(Math.round(t.spin / TAU) * TAU - t.spin, -dt * 3.5, dt * 3.5);
+    }
+    return false;
+  }
+  c.jumped = false;
+  if (t.air > 0) {
+    const air = t.air, hard = c.landV || 0, sp = Math.hypot(c.vx, c.vz), front = c.flip < 0, flips = Math.round(Math.abs(c.flip) / TAU), spins = Math.round(Math.abs(t.spin) / TAU);
+    const bad = Math.abs(wrapA(t.spin)) > 1.1 || Math.abs(wrapA(c.flip)) > 0.95; t.air = 0; t.spin = 0; c.flip = 0; c.landV = 0;
+    if (bad && air > 0.3) return motoCrash(c, 18 + sp * 0.8, front ? 'Op je kop geland! Frontflip niet helemaal rond.' : 'Op je rug geland!');
+    if (hard > 28) return motoCrash(c, (hard - 18) * 5, 'Veel te hard geland!');
+    if (flips || spins || air > 1.2) {
+      const name = [flips ? (flips > 1 ? flips + '× ' : '') + (front ? 'Frontflip' : 'Backflip') : '', spins ? spins * 360 + '°' : ''].filter(Boolean).join(' + ') || 'Big air';
+      const cash = Math.min(800, Math.round(10 + air * 25 + flips * (front ? 110 : 85) + spins * 60 + (flips && spins ? 120 : 0)));
+      giveCash(cash, 'Stunt: ' + name); if (flips) UI.banner(name + '!', `+${fmtCash(cash)} · ${air.toFixed(1)} s in de lucht`, 'win', 1800);
+      AUDIO.tone(880, 0.12, 'triangle', 0.08); if (flips) setTimeout(() => AUDIO.tone(1175, 0.14, 'triangle', 0.08), 120);
+      questEvent('trick', { spins, air, type: c.car.type });
+    }
+  }
+  return false;
+}
 // ---------- stunts on skateboard / step / BMX / bike ----------
 // in the air: A/D spins you round. Land straight (a whole number of turns) for a trick and some cash; land sideways and you fall off.
 function trickTick(c, dt, st) {
@@ -11255,6 +11438,7 @@ function renderPhone(list, T) {
 function taxiDests() {
   const out = [];
   if (HOME.door) out.push({ n: 'Thuis', x: HOME.door.x, z: HOME.door.z + 2 });
+  if (MOTO.pits) out.push({ n: 'Crossbaan Desierto (crossmotoren)', x: MOTO.pits.x, z: MOTO.pits.z + 4 });
   if (BIZP.cx != null) out.push({ n: 'Het Zakenplein (je bedrijven)', x: BIZP.cx, z: BIZP.cz + 12 });
   if (MARKET.cx != null) out.push({ n: 'De markt', x: MARKET.cx - 34, z: MARKET.cz });
   if (XMKT.cx != null) out.push({ n: 'De kerstmarkt', x: XMKT.cx + 34, z: XMKT.cz });
@@ -12580,7 +12764,7 @@ function wxKindAt(block) {
 const wxNow = () => wxKindAt(Math.floor(gameNow() / WX_BLOCK));
 const wxNext = () => wxKindAt(Math.floor(gameNow() / WX_BLOCK) + 1);
 const wxIcon = () => WX.kind === 'zon' ? (isNight() ? '🌙' : '☀') : WX_KINDS[WX.kind].icon;
-function wxIndoor() { return !!villaInsideOf(ME.x, ME.z) || HOTEL.inside || PUB.inside || homeInside(ME.x, ME.z) || schoolInside(ME.x, ME.z) || CAS.inside; }
+function wxIndoor() { return !!villaInsideOf(ME.x, ME.z) || !!bizInside() || HOTEL.inside || PUB.inside || homeInside(ME.x, ME.z) || schoolInside(ME.x, ME.z) || CAS.inside; }
 
 // ---------- rain: streaks that live in a box around the camera, moved entirely on the GPU ----------
 const WX_RAIN = (() => {
@@ -12741,7 +12925,7 @@ function updateBiz() {
 }
 function bizStart(b) {
   if (ME.cash < b.price || BIZ.own[b.id]) return; giveCash(-b.price, `${b.name} gestart`);
-  BIZ.own[b.id] = { lvl: 1, xp: 0, till: 0, spent: b.price }; saveBiz(); bizSigns(); AUDIO.cash();
+  BIZ.own[b.id] = { lvl: 1, xp: 0, till: 0, spent: b.price }; saveBiz(); bizSigns(); bizDoor(b.id, true); AUDIO.cash();
   UI.banner('Je eigen bedrijf!', `${b.icon} ${b.name} op het Zakenplein is nu van jou`, 'win', 3200); PHONE.biz = b.id; PHONE.page = 'biz1'; renderMenu();
 }
 function renderBiz(list, T, back) {
@@ -12783,7 +12967,7 @@ function renderBiz(list, T, back) {
     menuRow(list, `⭐ Ervaring ${bizStars(s)} (${pct}%)`, pct < 100 ? `Groeit terwijl je speelt · nu ×${bizXpMult(s).toFixed(2).replace(".", ",")} inkomen, straks ×2,00 (nog ${Math.ceil(BIZ_XP_FULL - s.xp)} min spelen)` : 'Topbedrijf! Je verdient het dubbele', '', false, () => { }); list.lastChild.querySelector('button').remove();
     const back2 = Math.round(s.spent * 0.5);
     menuRow(list, 'Verkopen', `Je krijgt ${fmtCash(back2)} terug (50% van wat je erin stak) plus de kassa`, `Verkopen ${fmtCash(back2)}`, true, () => {
-      bizCollect(b.id); delete BIZ.own[b.id]; saveBiz(); bizSigns(); giveCash(back2, `${b.name} verkocht`); AUDIO.cash(); PHONE.page = 'biz'; renderMenu();
+      bizCollect(b.id); delete BIZ.own[b.id]; saveBiz(); bizSigns(); bizDoor(b.id, false); giveCash(back2, `${b.name} verkocht`); AUDIO.cash(); PHONE.page = 'biz'; renderMenu();
     });
     menuRow(list, '← Terug', '', 'Terug', true, () => { PHONE.page = 'biz'; renderMenu(); });
     return true;
@@ -12802,38 +12986,110 @@ const BIZ_LOOK = { // h = height, wall / trim colour, neon sign text and colour
   club: { h: 14, wall: 0x24202e, trim: 0x8e2ad0, sign: 'NACHTCLUB', col: '#ff4ae0' },
   hotel: { h: 34, wall: 0xf4f1ea, trim: 0xc9a227, sign: 'HOTEL', col: '#ffd76a' },
 };
-const BIZP = { cx: null, cz: null, spots: [] }; // spots: { id, door: {x,z}, cv, tex }
+const BIZP = { cx: null, cz: null, spots: [] }; // spots: { id, door, till: {x,z}, box: [x0,z0,x1,z1], y, cv, tex }
+const BIZ_IN = 4.2; // height of the shop floor inside; the floors above are closed offices
 function buildBizPlaza() {
   const b = BLOCKS.find(q => q.type === 'biz'); if (!b) return;
-  const y = CH + SLAB, wall = new GB(), trim = new GB(), glass = new GB(), plaza = new GB(), glow = new GB(), W = 22, D = 15;
+  const y = CH + SLAB, wall = new GB(), trim = new GB(), glass = new GB(), win = new GB(), plaza = new GB(), glow = new GB(), inner = new GB(), floor = new GB(), ceil = new GB(), W = 22, D = 15;
   plaza.box(b.x0 + 2, y - 0.2, b.z0 + 21, b.x1 - 2, y + 0.03, b.z1 - 21, 4, colHex(0xd9cdb8), { sides: false });
   // the fountain in the middle
   trim.box(b.cx - 5, y, b.cz - 5, b.cx + 5, y + 0.7, b.cz + 5, 2, colHex(0xbfb6a6)); addBoxCol(b.cx - 5, b.cz - 5, b.cx + 5, b.cz + 5, y - 1, y + 0.7);
   glow.box(b.cx - 4.4, y + 0.55, b.cz - 4.4, b.cx + 4.4, y + 0.62, b.cz + 4.4, 2, colHex(0x3ac8e8), { sides: false });
   trim.box(b.cx - 0.6, y + 0.7, b.cz - 0.6, b.cx + 0.6, y + 3.2, b.cz + 0.6, 2, colHex(0xbfb6a6));
+  const kit = decorKit(inner, glow, y);
   BIZ_TYPES.forEach((t, k) => {
     const L = BIZ_LOOK[t.id], north = k < 3, cx = b.cx + (k % 3 - 1) * 25, s = north ? -1 : 1; // s: which way the front faces (z)
-    const Zf = north ? b.z0 + 4 : b.z1 - 4, Zb = Zf - s * D, z0 = Math.min(Zf, Zb), z1 = Math.max(Zf, Zb), x0 = cx - W / 2, x1 = cx + W / 2, H = L.h;
-    wall.box(x0, y, z0, x1, y + H, z1, 4, colHex(L.wall)); addBoxCol(x0, z0, x1, z1, y - 1, y + H + 1);
-    trim.box(x0 - 0.3, y + H, z0 - 0.3, x1 + 0.3, y + H + 0.6, z1 + 0.3, 2, colHex(L.trim));
-    // windows on every floor, a big shop window and a door at street level
-    for (let f = 3.6; f < H - 1.5; f += 3.4) for (let u = x0 + 1.5; u < x1 - 2; u += 3.2) glass.box(u, y + f + 0.5, Zf - 0.04 * s, u + 2.2, y + f + 2.4, Zf + 0.08 * s, 4, WHITE);
-    glass.box(x0 + 1.5, y + 0.4, Math.min(Zf, Zf + 0.08 * s), cx - 2, y + 3, Math.max(Zf, Zf + 0.08 * s), 4, WHITE);
-    trim.box(cx - 1.2, y, Math.min(Zf, Zf + 0.12 * s), cx + 1.2, y + 2.7, Math.max(Zf, Zf + 0.12 * s), 2, colHex(0x2b2f3a));
-    trim.box(x0 + 0.5, y + 3, Math.min(Zf, Zf + 1.8 * s), x1 - 0.5, y + 3.2, Math.max(Zf, Zf + 1.8 * s), 2, colHex(L.trim)); // awning
+    const Zf = north ? b.z0 + 4 : b.z1 - 4, H = L.h;
+    // local coordinates: u along the front (x), w = metres into the building from the front wall
+    const X = u => cx + u, Zw = w => Zf - s * w;
+    const box = (gb, u0, y0, w0, u1, y1, w1, col, solid, opts) => { const za = Zw(w0), zb = Zw(w1), x0 = X(Math.min(u0, u1)), x1 = X(Math.max(u0, u1)), z0 = Math.min(za, zb), z1 = Math.max(za, zb); gb.box(x0, y + y0, z0, x1, y + y1, z1, 2, typeof col === 'number' ? colHex(col) : col, opts || {}); if (solid) addBoxCol(x0, z0, x1, z1, y + y0 - 0.05, y + y1); };
+    const P = (u, w) => ({ x: X(u), z: Zw(w) }), back = north ? 's' : 'n', front = north ? 'n' : 's', faceIn = north ? 0 : Math.PI; // faceIn: yaw looking into the building
+    // ---------- shell: hollow shop floor, closed floors above ----------
+    box(wall, -11, 0, 14.7, 11, H, 15, L.wall, true); // back wall
+    box(wall, -11, 0, 0, -10.7, H, 15, L.wall, true); box(wall, 10.7, 0, 0, 11, H, 15, L.wall, true); // side walls
+    box(wall, -11, BIZ_IN, 0, 11, H, 15, L.wall, true); // everything above the shop
+    box(trim, -11.3, H, -0.3, 11.3, H + 0.6, 15.3, L.trim);
+    // front wall: two shop windows and a door in the middle
+    for (const [a, c] of [[-11, -9.6], [-2.2, -1.2], [1.2, 3], [9.8, 11]]) box(wall, a, 0, 0, c, BIZ_IN, 0.3, L.wall, true);
+    box(wall, -1.2, 2.7, 0, 1.2, BIZ_IN, 0.3, L.wall, false);
+    for (const [a, c] of [[-9.6, -2.2], [3, 9.8]]) { box(wall, a, 0, 0, c, 0.45, 0.3, L.wall, true); box(wall, a, 3.3, 0, c, BIZ_IN, 0.3, L.wall, false); box(win, a, 0.45, 0.1, c, 3.3, 0.2, WHITE, true); }
+    for (let f = BIZ_IN + 0.9; f < H - 1.5; f += 3.4) for (let u = -9.5; u < 9; u += 3.2) box(glass, u, f + 0.3, -0.04, u + 2.2, f + 2.2, 0, WHITE);
+    box(trim, -10.5, 3.45, -1.8, 10.5, 3.6, 0, L.trim); // awning
+    const door = addDoor(X(-1.2), X(1.2), Zw(0.15), y, 2.7, 0x2b2f3a);
+    door.lock = () => !BIZ.own[t.id]; door.lockText = () => `E · ${t.icon} ${t.name} starten (${fmtCash(t.price)})`;
+    door.onLocked = () => { PHONE.biz = t.id; PHONE.page = 'bizbuy'; openMenu('phone'); };
     // neon name sign above the door
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.2), new THREE.MeshBasicMaterial({ map: signTex(L.sign, L.col), toneMapped: false }));
-    sg.position.set(cx, y + Math.min(H - 1.4, 5.2), Zf + 0.12 * s); sg.rotation.y = north ? Math.PI : 0; scene.add(sg);
-    // the status board next to the door
+    const sgy = H > 7 ? BIZ_IN + 1.4 : BIZ_IN + 0.75; sg.position.set(cx, y + sgy, Zf + 0.05 * s); sg.rotation.y = north ? Math.PI : 0; sg.scale.setScalar(H > 7 ? 1 : 0.62); scene.add(sg);
+    // the status board on the wall next to the door
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const bd = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
-    bd.position.set(cx + 5.5, y + 1.7, Zf + 0.14 * s); bd.rotation.y = north ? Math.PI : 0; scene.add(bd);
-    BIZP.spots.push({ id: t.id, door: { x: cx, z: Zf + 2.2 * s }, cv, tex });
+    const bd = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    bd.position.set(X(2.1), y + 1.7, Zf + 0.04 * s); bd.rotation.y = north ? Math.PI : 0; bd.scale.x = north ? -1 : 1; scene.add(bd);
+    // ---------- inside: floor, ceiling lights, the counter with the till ----------
+    const inside = { dark: 0x1a1622, light: 0xf2ece2 }, fl = { lemon: 0xf4e7b0, coffee: 0x8a6446, wash: 0x5c6068, food: 0xd8c8b0, club: 0x16141c, hotel: 0xe8e2d6 }[t.id];
+    box(floor, -10.7, 0.005, 0.3, 10.7, 0.03, 14.7, fl, false, { sides: false });
+    { const xa = X(-10.7), xb = X(10.7), za = Math.min(Zw(0.3), Zw(14.7)), zb = Math.max(Zw(0.3), Zw(14.7)), yc = y + BIZ_IN - 0.01; ceil.quad([xa, yc, za], [xb, yc, za], [xb, yc, zb], [xa, yc, zb], [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1], colHex(t.id === 'club' ? 0x2a2433 : 0xeeeae2)); }
+    for (const u of [-6, 0, 6]) for (const w of [4, 10]) box(glow, u - 1.2, BIZ_IN - 0.06, w - 0.5, u + 1.2, BIZ_IN - 0.02, w + 0.5, t.id === 'club' ? 0x9a4ae0 : 0xfff4dc);
+    box(inner, -10.7, 0.03, 14.4, 10.7, 1.0, 14.7, t.id === 'club' ? inside.dark : L.trim); // panelling along the back wall
+    const cw = t.id === 'club' ? 12.6 : 10.5; // counter depth
+    box(inner, -5, 0, cw, 5, 1.05, cw + 0.8, L.trim, true); box(inner, -5.1, 1.05, cw - 0.05, 5.1, 1.12, cw + 0.85, t.id === 'club' ? 0x2b2d33 : 0xf4f1ea);
+    box(inner, -1.6, 1.12, cw + 0.15, -1.0, 1.42, cw + 0.55, 0x2b2d33); box(glow, -1.55, 1.3, cw + 0.1, -1.05, 1.4, cw + 0.15, 0x7cff9a); // the till
+    if (t.id !== 'club') { box(inner, -10.6, 0, 13.6, 10.6, 2.4, 14.4, 0x6e4a34, true); for (let u = -10; u < 10; u += 2.5) box(glow, u, 1.4, 13.55, u + 2, 2.2, 13.6, colHex(0xfff4dc)); } // shelves behind
+    const till = P(-1.3, cw - 1.1);
+    // ---------- what makes each business different ----------
+    if (t.id === 'lemon') {
+      for (const u of [-9.5, -7.6, 7.6, 9.5]) for (const w of [2, 3.6]) { box(inner, u - 0.75, 0, w - 0.6, u + 0.75, 0.7, w + 0.6, 0xc9a27a, true); box(inner, u - 0.65, 0.7, w - 0.5, u + 0.65, 0.82, w + 0.5, 0xffe23a); }
+      for (const u of [-3, -1.5, 1.5, 3]) kit.stool(X(u), Zw(cw - 0.7), 0.75, faceIn);
+      box(inner, 2, 1.12, cw + 0.2, 3.2, 1.7, cw + 0.6, 0xfff7c0); // a big jug of lemonade
+      kit.plant(X(-9.5), Zw(8)); kit.plant(X(9.5), Zw(8));
+    } else if (t.id === 'coffee') {
+      for (const [u, w] of [[-7, 3], [-7, 7], [7, 3], [7, 7], [0, 4.5]]) { const p0 = P(u - 0.6, w - 0.6), p1 = P(u + 0.6, w + 0.6); kit.table(Math.min(p0.x, p1.x), Math.min(p0.z, p1.z), Math.max(p0.x, p1.x), Math.max(p0.z, p1.z), 0.75, 0x6e4a34); kit.chair(X(u - 1.1), Zw(w), 0x3a2a1c, Math.PI / 2); kit.chair(X(u + 1.1), Zw(w), 0x3a2a1c, -Math.PI / 2); }
+      box(inner, 1.5, 1.12, cw + 0.15, 3.3, 1.7, cw + 0.65, 0xb8b8bc); box(inner, 1.7, 1.7, cw + 0.15, 3.1, 1.78, cw + 0.65, 0x2b2d33); // espresso machine
+      kit.plant(X(-10), Zw(1.2)); kit.plant(X(10), Zw(1.2)); kit.rug(X(-3), Math.min(Zw(3), Zw(6)), X(3), Math.max(Zw(3), Zw(6)), 0x6b3f22);
+    } else if (t.id === 'wash') {
+      // the washing bay: lines on the floor, two big spinning brushes and a waiting corner
+      for (const u of [-3.2, 3.2]) box(glow, u - 0.08, 0.03, 1, u + 0.08, 0.05, 9, 0xf4f4f2, false, { sides: false });
+      for (const u of [-4.6, 4.6]) { box(inner, u - 0.7, 0, 4, u + 0.7, 3.4, 5.4, 0x1d6fd0, true); box(inner, u - 0.2, 3.4, 4.5, u + 0.2, BIZ_IN, 4.9, 0x8a8f96); }
+      box(inner, -4.8, 3.6, 4.4, 4.8, 3.9, 5, 0x8a8f96);
+      kit.bench(Math.min(X(-10.3), X(-9.6)), Math.min(Zw(2), Zw(8)), Math.max(X(-10.3), X(-9.6)), Math.max(Zw(2), Zw(8)), Math.PI / 2, 0x1d6fd0);
+      kit.plant(X(10), Zw(1.2));
+      const car = new THREE.Group(); { const m = new THREE.MeshStandardMaterial({ color: 0xd0302a, roughness: 0.35, metalness: 0.4 }), dk = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.4 }); const bodyM = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 4.2), m); bodyM.position.y = 0.6; const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.6, 2.2), dk); cab.position.set(0, 1.2, -0.2); car.add(bodyM, cab); for (const [a, c] of [[-0.85, 1.3], [0.85, 1.3], [-0.85, -1.3], [0.85, -1.3]]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.25, 14).rotateZ(Math.PI / 2), dk); wh.position.set(a, 0.34, c); car.add(wh); } }
+      const cp = P(0, 5); car.position.set(cp.x, y, cp.z); scene.add(car); addBoxCol(cp.x - 0.95, cp.z - 2.15, cp.x + 0.95, cp.z + 2.15, y, y + 1.5);
+    } else if (t.id === 'food') {
+      for (const [u, w] of [[-7.5, 2.5], [-7.5, 6], [-2.5, 2.5], [-2.5, 6], [2.5, 2.5], [2.5, 6], [7.5, 2.5], [7.5, 6]]) { const p0 = P(u - 0.8, w - 0.5), p1 = P(u + 0.8, w + 0.5); kit.table(Math.min(p0.x, p1.x), Math.min(p0.z, p1.z), Math.max(p0.x, p1.x), Math.max(p0.z, p1.z), 0.75, 0xf4f1ea); kit.chair(X(u), Zw(w - 1), 0xb8322a, faceIn); kit.chair(X(u), Zw(w + 1), 0xb8322a, faceIn + Math.PI); }
+      box(glow, -4.6, 1.12, cw + 0.3, 4.6, 1.16, cw + 0.6, 0xffc46a); // warm food under the heat lamps
+      for (const u of [-9.8, 9.8]) kit.plant(X(u), Zw(9));
+    } else if (t.id === 'club') {
+      // a glowing dance floor, a DJ booth at the back, sofas along the walls and a bar on the counter
+      const cols = [0xff4ae0, 0x3ac8ff, 0xffe23a, 0x4dff8a, 0xff6a3a, 0x9a4ae0];
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) box(glow, -6 + i * 2 + 0.05, 0.031, 2 + j * 2 + 0.05, -4 + i * 2 - 0.05, 0.05, 4 + j * 2 - 0.05, cols[(i * 3 + j * 5) % 6], false, { sides: false });
+      box(inner, -2.5, 0, 13.4, 2.5, 1.2, 14.4, 0x2b2d33, true); box(glow, -2.4, 1.2, 13.5, 2.4, 1.24, 14.3, 0xff4ae0); for (const u of [-1.2, 1.2]) box(inner, u - 0.5, 1.24, 13.6, u + 0.5, 1.32, 14.2, 0x8a8f96);
+      for (const u of [-10.6, 9.6]) { const p0 = P(u, 2), p1 = P(u + 1, 9); kit.sofa(Math.min(p0.x, p1.x), Math.min(p0.z, p1.z), Math.max(p0.x, p1.x), Math.max(p0.z, p1.z), u < 0 ? 'w' : 'e', 0x6a2a8e); }
+      for (const u of [-3.5, -2, 2, 3.5]) kit.stool(X(u), Zw(cw - 0.7), 0.75, faceIn);
+      for (const u of [-9, 9]) box(glow, u - 0.15, 0.5, 14.3, u + 0.15, 3.6, 14.4, 0x3ac8ff); // light strips
+    } else if (t.id === 'hotel') {
+      kit.chandelier(X(-5), Zw(5), BIZ_IN); kit.chandelier(X(5), Zw(5), BIZ_IN);
+      for (const u of [-8.2, 6.2]) { const p0 = P(u, 3), p1 = P(u + 2, 4); kit.sofa(Math.min(p0.x, p1.x), Math.min(p0.z, p1.z), Math.max(p0.x, p1.x), Math.max(p0.z, p1.z), front, 0x3a5a8e); const q0 = P(u, 6.2), q1 = P(u + 2, 7.2); kit.sofa(Math.min(q0.x, q1.x), Math.min(q0.z, q1.z), Math.max(q0.x, q1.x), Math.max(q0.z, q1.z), back, 0x3a5a8e); }
+      kit.rug(X(-3), Math.min(Zw(1), Zw(9)), X(3), Math.max(Zw(1), Zw(9)), 0x8e2f3a, 0xd9b56a);
+      for (const [u, w] of [[-10, 1.2], [10, 1.2], [-10, 12.6], [10, 12.6]]) kit.plant(X(u), Zw(w), 1.2);
+      box(inner, 6.5, 0, 14.3, 9.5, 3, 14.65, 0xc9a227); box(inner, 6.6, 0.02, 14.25, 7.95, 2.9, 14.3, 0x8a8f96); box(inner, 8.05, 0.02, 14.25, 9.4, 2.9, 14.3, 0x8a8f96); // lift doors
+    }
+    // staff behind the counter and a few customers: only when it is your business
+    const when = () => !!BIZ.own[t.id];
+    const staff = addWalker(9100 + k, y, [P(-3.5, cw + 1.6), P(3.5, cw + 1.6)], 0.8); staff.when = when;
+    for (let c = 0; c < (t.id === 'lemon' ? 1 : 2); c++) { const w = addWalker(9200 + k * 7 + c, y, c ? [P(6, 2), P(6, 8), P(-6, 8), P(-6, 2)] : [P(-2, 2), P(2, cw - 1.2), P(-8, 6)], 1.1); w.when = when; }
+    const x0 = X(-10.7), x1 = X(10.7), za = Zw(0.3), zb = Zw(14.7);
+    BIZP.spots.push({ id: t.id, door, till, y, box: [x0, Math.min(za, zb), x1, Math.max(za, zb)], cv, tex });
   });
   wall.mesh(new THREE.MeshStandardMaterial({ map: TEX.detail, vertexColors: true, roughness: 0.85 })); trim.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); glass.mesh(FACADE.glass, false);
+  ceil.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), false);
+  inner.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); floor.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.shopfloor, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false).castShadow = false;
+  const wm = win.mesh(new THREE.MeshStandardMaterial({ color: 0xa8d4e4, transparent: true, opacity: 0.22, roughness: 0.03, metalness: 0.4, envMapIntensity: 1.6, depthWrite: false }), false); wm.castShadow = false; wm.renderOrder = 2;
   plaza.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.detail, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false); glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), false);
   BIZP.cx = b.cx; BIZP.cz = b.cz; bizSigns();
+  for (const p of BIZP.spots) if (BIZ.own[p.id]) setDoor(p.door, true); // your own businesses are open
 }
+function bizDoor(id, open) { const p = BIZP.spots.find(q => q.id === id); if (p && p.door.open !== open) setDoor(p.door, open); }
 function bizSigns() {
   for (const p of BIZP.spots) {
     const t = bizType(p.id), s = BIZ.own[p.id], g = p.cv.getContext('2d');
@@ -12842,22 +13098,27 @@ function bizSigns() {
     g.font = '700 54px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillStyle = s ? '#ffffff' : '#1a1a1a'; g.fillText(`${t.name.toUpperCase()}`, 256, 62);
     g.font = '900 64px "Anton", Impact, sans-serif'; g.fillStyle = s ? '#ffe28a' : '#c0392b'; g.fillText(s ? 'VAN JOU' : 'TE KOOP', 256, 140);
     g.font = '600 34px "Barlow Condensed", sans-serif'; g.fillStyle = s ? '#ffffff' : '#333333';
-    g.fillText(s ? `Niveau ${s.lvl} · ${fmtCash(bizPerMin(t, s))} per minuut` : `${fmtCash(t.price)} · druk op E`, 256, 208);
+    g.fillText(s ? `Niveau ${s.lvl} · ${fmtCash(bizPerMin(t, s))} per minuut` : `${fmtCash(t.price)} · druk op E bij de deur`, 256, 208);
     p.tex.needsUpdate = true;
   }
 }
+// which business you are standing in (null outside)
+function bizInside(x = ME.x, z = ME.z) {
+  for (const p of BIZP.spots) if (x > p.box[0] && x < p.box[2] && z > p.box[1] && z < p.box[3] && ME.y < p.y + BIZ_IN - 0.5) return p;
+  return null;
+}
 function bizSpot() {
   if (CARSIM || ME.dead || ME.busted || ME.sit || BIZP.cx == null) return null;
-  for (const p of BIZP.spots) if (Math.hypot(ME.x - p.door.x, ME.z - p.door.z) < 2.6 && Math.abs(ME.y - (CH + SLAB)) < 2) return p;
+  for (const p of BIZP.spots) if (BIZ.own[p.id] && Math.hypot(ME.x - p.till.x, ME.z - p.till.z) < 1.8 && Math.abs(ME.y - p.y) < 1.5) return p;
   return null;
 }
 function bizPrompt() {
   const p = bizSpot(); if (!p) return ''; const t = bizType(p.id), s = BIZ.own[p.id];
-  return s ? `E · ${t.icon} Jouw ${t.name} (kassa ${fmtCash(s.till)})` : `E · ${t.icon} ${t.name} starten (${fmtCash(t.price)})`;
+  return `E · ${t.icon} Kassa van je ${t.name} (${fmtCash(s.till)} · niveau ${s.lvl})`;
 }
 function bizInput() {
   if (!INPUT.pressed.KeyE || MENU.open) return false; const p = bizSpot(); if (!p) return false;
-  PHONE.biz = p.id; PHONE.page = BIZ.own[p.id] ? 'biz1' : 'bizbuy'; openMenu('phone'); return true;
+  PHONE.biz = p.id; PHONE.page = 'biz1'; openMenu('phone'); return true;
 }
 
 // ======================= UI =======================
@@ -12948,6 +13209,7 @@ const UI = {
     if (ST.gate) out.push({ x: STAD.cx, z: STAD.cz, kind: 'tag', a: { t: 'St', c: '#ff7a1f' } });
     if (PISTE.top) { out.push({ x: PISTE.top.x, z: PISTE.top.z, kind: 'tag', a: { t: 'Sl', c: '#3aa0d8' } }, { x: SKV.x, z: SKV.z, kind: 'tag', a: { t: 'Dp', c: '#1b6f9a' } }); for (const h of SKI.huts) if (h.onHill) out.push({ x: h.x, z: h.z, kind: 'tag', a: { t: 'Hu', c: '#8a5a34' } }); }
     if (PLACES.light) out.push({ x: PLACES.light.x, z: PLACES.light.z, kind: 'light' });
+    if (MOTO.pits) out.push({ x: MOTO.pits.x, z: MOTO.pits.z, kind: 'tag', a: { t: 'Mx', c: '#ff7a1f' } });
     for (const p of BIZP.spots) out.push({ x: p.door.x, z: p.door.z, kind: 'tag', a: { t: 'Bz', c: BIZ.own[p.id] ? '#1d8f4a' : '#c9a227' } });
     for (const v of VILLAS) out.push(villaMine(v) ? { x: v.cx, z: v.cz, kind: 'myvilla' } : { x: v.cx, z: v.cz, kind: 'tag', a: { t: 'Vi', c: '#2a9d8f' } });
     out.push({ x: MEGA.x, z: MEGA.z, kind: 'tag', a: { t: 'XL', c: '#1d7a3a' } });
@@ -13145,6 +13407,7 @@ const UI = {
     if (ARMY.stars > 0 && !ME.dead && !ME.busted) sub = armyInfo() + (WANT.stars > 0 ? ' · politie: 5★' : '');
     if (MAFIA.hunt && MAFIA.hunt.state === 'hunt' && !ME.dead) sub = mafiaInfo();
     if (!sub) sub = stInfo();
+    if (!sub) sub = crossHud();
     if (RACE.state !== 'idle') sub = raceInfo(now);
     else if (ICE.state !== 'idle') sub = iceRaceInfo();
     E.subinfo.textContent = sub;
@@ -13275,7 +13538,7 @@ async function boot() {
   await step(28, 'Wegen aanleggen…'); buildRoadNetwork(); carveRoads(); indexRoads(); planGasStations(); planSnow();
   await step(36, 'Texturen schilderen…'); buildTextures();
   await step(46, 'Zee en lucht…'); buildEnvironment(); buildTerrain(); buildWater(); buildRoadMeshes();
-  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildBizPlaza(); buildEast(); buildVerde(); buildMegaTree(); buildKingStatue(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildDesert(); buildForest(); buildDive(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
+  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildBizPlaza(); buildEast(); buildVerde(); buildMegaTree(); buildKingStatue(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildDesert(); buildCross(); buildForest(); buildDive(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
   await step(70, 'Palmbomen planten…'); buildVegetation(); collectSpawns();
   for (const sp of ESC_SPAWNS) if (inCityRect(sp.x, sp.z, 80)) RESPAWNS.push(sp); if (RESPAWNS.length < 2) RESPAWNS.push(...ESC_SPAWNS);
   await step(80, 'Inwoners en verkeer…'); buildPeds(); buildCars(); FX.init();
@@ -13293,7 +13556,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { BIZ, BIZP, updateBiz, bizCollect, bizSigns, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
+  window.__TH = { MOTO, crossE, motoTick, roadNearest, desertD, BIZ, BIZP, updateBiz, bizCollect, bizSigns, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
@@ -13471,8 +13734,8 @@ function gameUpdate(dt) {
   if (CARSIM) updateCar(dt); else if (ME.ride) updateRide(dt); else updateOnFoot(dt);
   updateTank(dt); updateJet(dt);
   if (CARSIM) fuelTick(dt);
-  updatePhone(); updateBiz(); updateVillas(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateDesert(dt); updateForest(dt); updateDive(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
-  indoorLight(HOTEL.inside || PUB.inside || CAS.inside || homeInside(ME.x, ME.z), ME.x, ME.y, ME.z);
+  updatePhone(); updateBiz(); updateCross(); updateVillas(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateDesert(dt); updateForest(dt); updateDive(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
+  indoorLight(!!bizInside() || HOTEL.inside || PUB.inside || CAS.inside || homeInside(ME.x, ME.z), ME.x, ME.y, ME.z);
   updateRace(dt);
   updateWeapon(dt);
   updateRob(dt);

@@ -11174,6 +11174,7 @@ function renderPhone(list, T) {
   if (PHONE.page === 'home') {
     T('📱 Telefoon', `${fmtClock(gameHour())} · ${fmtCash(ME.cash)}${PHONE.job ? ' · er is hulp onderweg' : ''}`);
     { const n = WX_KINDS[wxNext()], c = WX_KINDS[WX.kind]; menuRow(list, `${wxIcon()} Weer: ${c.name}`, `Straks: ${n.icon} ${n.name}${WX.wet > 0.3 ? ' · de wegen zijn nat en glad' : WX.snow > 0.3 ? ' · pas op, gladde wegen' : ''}`, '', false, () => { }); list.lastChild.querySelector('button').remove(); }
+    { const nb = Object.keys(BIZ.own).length, tl = bizTillTotal(); menuRow(list, '🏢 Mijn bedrijven', nb ? `${nb} bedrijf${nb > 1 ? 'en' : ''} · in de kassa ${fmtCash(tl)}` : 'Start je eigen bedrijf en verdien geld terwijl je speelt', 'Openen', true, () => { PHONE.page = 'biz'; renderMenu(); }); }
     menuRow(list, '💼 Baantjes', JOB.cur ? `Bezig: ${JOB.cur.def.name}` : 'Pizza, taxi, pakketjes, vuilnis, vissen of vliegen', 'Openen', true, () => { PHONE.page = 'jobs'; renderMenu(); });
     menuRow(list, '🔧 Garage Rápido', 'Een monteur repareert je auto ter plekke', 'Bellen', true, () => { PHONE.page = 'garage'; renderMenu(); });
     menuRow(list, '⛽ Pechhulp', 'Een jerrycan benzine voor je auto of vliegtuig', 'Bellen', true, () => { PHONE.page = 'fuel'; renderMenu(); });
@@ -11184,6 +11185,7 @@ function renderPhone(list, T) {
     return;
   }
   if (PHONE.page === 'jobs') { renderJobs(list, T, true); return; }
+  if (renderBiz(list, T, back)) return;
   if (PHONE.page === 'gift') {
     const peers = [...REMOTE.keys()].filter(k => REMOTE.get(k).pres);
     T('🎁 Geld geven', peers.length ? `Kies aan wie je geld geeft · je hebt ${fmtCash(ME.cash)}` : 'Er is nog niemand anders in je server. Deel je servercode met je vrienden!');
@@ -12692,6 +12694,92 @@ function wxLight() {
   if (fl > 0) hemi.color.lerp(WX_TMP.set(0xdde6ff), fl);
 }
 
+// ======================= YOUR OWN BUSINESS: start one on the phone (P > Mijn bedrijven) =======================
+// Buy a business, put money into upgrades and keep playing: it earns money every minute you are in the game.
+// Upgrades (level 1-10) raise the income, and experience grows with the time you own it while you play (up to x2).
+// The money goes into the till (kassa); it holds at most 30 minutes of income, so check in now and then to cash it.
+// Kept on this computer (localStorage), like your cars and villas. No income while the game is closed.
+const BIZ_TYPES = [
+  { id: 'lemon', icon: '🍋', name: 'Limonadekraam', info: 'Klein beginnen, aan de boulevard', price: 2500 },
+  { id: 'coffee', icon: '☕', name: 'Koffiebar', info: 'Cappuccino en croissants voor de hele stad', price: 15000 },
+  { id: 'wash', icon: '🧽', name: 'Autowasstraat', info: 'Iedere auto in Solara wil glimmen', price: 40000 },
+  { id: 'food', icon: '🍔', name: 'Restaurant', info: 'Burgers, pasta en een vol terras', price: 90000 },
+  { id: 'club', icon: '🎵', name: 'Nachtclub', info: 'De hele nacht feest, de kassa rinkelt', price: 200000 },
+  { id: 'hotel', icon: '🏨', name: 'Hotelketen', info: 'Hotels langs de hele kust', price: 500000 },
+];
+const BIZ_MAXLVL = 10, BIZ_XP_FULL = 240, BIZ_TILL_MIN = 30; // experience is full after 240 minutes of play
+const BIZ = { own: {}, t: 0, warned: {} }; // own: id -> { lvl, xp (minutes), till, spent }
+try { const o = JSON.parse(localStorage.getItem('lbt_biz') || '{}'); for (const k in o) if (BIZ_TYPES.some(b => b.id === k) && o[k]) BIZ.own[k] = { lvl: clamp(num(o[k].lvl, 1) | 0, 1, BIZ_MAXLVL), xp: Math.max(0, num(o[k].xp)), till: Math.max(0, num(o[k].till)), spent: Math.max(0, num(o[k].spent)) }; } catch (e) { }
+function saveBiz() { try { localStorage.setItem('lbt_biz', JSON.stringify(BIZ.own)); } catch (e) { } }
+const bizType = id => BIZ_TYPES.find(b => b.id === id);
+const bizXpMult = s => 1 + Math.min(1, s.xp / BIZ_XP_FULL);
+const bizPerMin = (b, s) => b.price * 0.008 * (1 + 0.4 * (s.lvl - 1)) * bizXpMult(s);
+const bizUpCost = (b, s) => Math.round(b.price * 0.3 * Math.pow(1.3, s.lvl - 1) / 50) * 50;
+const bizTillMax = (b, s) => bizPerMin(b, s) * BIZ_TILL_MIN;
+const bizStars = s => '★'.repeat(1 + Math.floor(Math.min(1, s.xp / BIZ_XP_FULL) * 4)) + '☆'.repeat(4 - Math.floor(Math.min(1, s.xp / BIZ_XP_FULL) * 4));
+function bizTillTotal() { let n = 0; for (const k in BIZ.own) n += BIZ.own[k].till; return Math.floor(n); }
+function bizCollect(id) {
+  const ids = id ? [id] : Object.keys(BIZ.own); let n = 0;
+  for (const k of ids) { const s = BIZ.own[k]; if (!s) continue; n += Math.floor(s.till); s.till -= Math.floor(s.till); BIZ.warned[k] = 0; }
+  if (n <= 0) return; saveBiz(); giveCash(n, id ? `Kassa ${bizType(id).name}` : 'Kassa van je bedrijven'); AUDIO.cash();
+}
+// runs every frame; counts real playing time (a sleeping tab or a long pause counts for at most 5 seconds)
+function updateBiz() {
+  const now = performance.now(); if (!BIZ.t) { BIZ.t = now; return; }
+  if (now - BIZ.t < 1000) return; const min = Math.min(5, (now - BIZ.t) / 1000) / 60; BIZ.t = now;
+  if (!GAME.playing) return;
+  let any = false;
+  for (const k in BIZ.own) {
+    const b = bizType(k), s = BIZ.own[k]; any = true;
+    s.xp += min; s.till = Math.min(bizTillMax(b, s), s.till + bizPerMin(b, s) * min);
+    if (s.till >= bizTillMax(b, s) - 1 && !BIZ.warned[k]) { BIZ.warned[k] = 1; UI.feed(`${b.icon} De kassa van je ${b.name} zit vol! Leeg hem via je telefoon (P)`, 'm'); }
+  }
+  if (any && (BIZ.saveT = (BIZ.saveT || 0) + 1) % 10 === 0) saveBiz();
+}
+function renderBiz(list, T, back) {
+  if (PHONE.page === 'biz') {
+    const owned = BIZ_TYPES.filter(b => BIZ.own[b.id]), till = bizTillTotal();
+    let rate = 0; for (const b of owned) rate += bizPerMin(b, BIZ.own[b.id]);
+    T('🏢 Mijn bedrijven', owned.length ? `Verdient ${fmtCash(rate)} per minuut · in de kassa ${fmtCash(till)}` : 'Start je eigen bedrijf! Het verdient geld zolang je speelt. Upgrade het en speel veel: dan verdien je steeds meer.');
+    if (owned.length) menuRow(list, '💰 Alle kassa\'s legen', `${fmtCash(till)} ophalen`, 'Ophalen', till >= 1, () => { bizCollect(null); renderMenu(); });
+    for (const b of owned) {
+      const s = BIZ.own[b.id];
+      menuRow(list, `${b.icon} ${b.name} · niveau ${s.lvl}`, `${fmtCash(bizPerMin(b, s))}/min · ervaring ${bizStars(s)} · kassa ${fmtCash(s.till)} / ${fmtCash(bizTillMax(b, s))}`, 'Beheren', true, () => { PHONE.biz = b.id; PHONE.page = 'biz1'; renderMenu(); });
+    }
+    for (const b of BIZ_TYPES) if (!BIZ.own[b.id]) {
+      const s0 = { lvl: 1, xp: 0 };
+      menuRow(list, `${b.icon} ${b.name}`, `${b.info} · begint met ${fmtCash(bizPerMin(b, s0))}/min`, `Starten ${fmtCash(b.price)}`, ME.cash >= b.price, () => {
+        if (ME.cash < b.price || BIZ.own[b.id]) return; giveCash(-b.price, `${b.name} gestart`);
+        BIZ.own[b.id] = { lvl: 1, xp: 0, till: 0, spent: b.price }; saveBiz(); AUDIO.cash();
+        UI.banner('Je eigen bedrijf!', `${b.icon} ${b.name} is geopend`, 'win', 3200); PHONE.biz = b.id; PHONE.page = 'biz1'; renderMenu();
+      });
+    }
+    back(); return true;
+  }
+  if (PHONE.page === 'biz1') {
+    const b = bizType(PHONE.biz), s = b && BIZ.own[b.id];
+    if (!s) { PHONE.page = 'biz'; renderMenu(); return true; }
+    const pct = Math.round(Math.min(1, s.xp / BIZ_XP_FULL) * 100);
+    T(`${b.icon} ${b.name}`, `Niveau ${s.lvl}/${BIZ_MAXLVL} · verdient ${fmtCash(bizPerMin(b, s))} per minuut (${fmtCash(bizPerMin(b, s) * 60)} per uur spelen)`);
+    menuRow(list, '💰 Kassa legen', `In de kassa: ${fmtCash(s.till)} (max. ${fmtCash(bizTillMax(b, s))}, ${BIZ_TILL_MIN} minuten)`, 'Ophalen', s.till >= 1, () => { bizCollect(b.id); renderMenu(); });
+    if (s.lvl < BIZ_MAXLVL) {
+      const c = bizUpCost(b, s), next = bizPerMin(b, { lvl: s.lvl + 1, xp: s.xp });
+      menuRow(list, `⬆️ Upgraden naar niveau ${s.lvl + 1}`, `Groter, mooier, meer personeel · daarna ${fmtCash(next)}/min`, `Upgraden ${fmtCash(c)}`, ME.cash >= c, () => {
+        const c2 = bizUpCost(b, s); if (ME.cash < c2 || s.lvl >= BIZ_MAXLVL) return; giveCash(-c2, `${b.name} geüpgraded`);
+        s.lvl++; s.spent += c2; saveBiz(); AUDIO.cash(); UI.banner('Upgrade!', `${b.name} is nu niveau ${s.lvl}`, 'win', 2400); renderMenu();
+      });
+    } else { menuRow(list, '⬆️ Maximaal niveau', 'Dit bedrijf is helemaal uitgebouwd!', '', false, () => { }); list.lastChild.querySelector('button').remove(); }
+    menuRow(list, `⭐ Ervaring ${bizStars(s)} (${pct}%)`, pct < 100 ? `Groeit terwijl je speelt · nu ×${bizXpMult(s).toFixed(2).replace(".", ",")} inkomen, straks ×2,00 (nog ${Math.ceil(BIZ_XP_FULL - s.xp)} min spelen)` : 'Topbedrijf! Je verdient het dubbele', '', false, () => { }); list.lastChild.querySelector('button').remove();
+    const back2 = Math.round(s.spent * 0.5);
+    menuRow(list, 'Verkopen', `Je krijgt ${fmtCash(back2)} terug (50% van wat je erin stak) plus de kassa`, `Verkopen ${fmtCash(back2)}`, true, () => {
+      bizCollect(b.id); delete BIZ.own[b.id]; saveBiz(); giveCash(back2, `${b.name} verkocht`); AUDIO.cash(); PHONE.page = 'biz'; renderMenu();
+    });
+    menuRow(list, '← Terug', '', 'Terug', true, () => { PHONE.page = 'biz'; renderMenu(); });
+    return true;
+  }
+  return false;
+}
+
 // ======================= UI =======================
 const UI = {
   el: {}, paused: false, bigmap: false, board: false, mapImg: null, lastLobby: 0, lastLoc: 0, lastBeep: -1, vigT: 0, hmT: 0, bannerTO: 0, netBad: 0,
@@ -13123,7 +13211,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
+  window.__TH = { BIZ, updateBiz, bizCollect, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
@@ -13301,7 +13389,7 @@ function gameUpdate(dt) {
   if (CARSIM) updateCar(dt); else if (ME.ride) updateRide(dt); else updateOnFoot(dt);
   updateTank(dt); updateJet(dt);
   if (CARSIM) fuelTick(dt);
-  updatePhone(); updateVillas(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateDesert(dt); updateForest(dt); updateDive(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
+  updatePhone(); updateBiz(); updateVillas(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateDesert(dt); updateForest(dt); updateDive(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
   indoorLight(HOTEL.inside || PUB.inside || CAS.inside || homeInside(ME.x, ME.z), ME.x, ME.y, ME.z);
   updateRace(dt);
   updateWeapon(dt);

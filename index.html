@@ -471,7 +471,7 @@ const peakF = r => SM.base + SM.rise * Math.pow(1 - clamp((r - SM.top) / (SM.foo
 const DES = { x: 1250, z: -1780, name: 'Desierto Rojo', mesas: [[900, -2050, 90, 70], [1500, -2090, 120, 85], [1770, -1800, 75, 60], [1340, -1570, 45, 50], [1170, -2210, 70, 60], [760, -1830, 55, 45]], road: null, loop: null };
 const GHOST = { x0: 1120, z0: -1800, x1: 1300, z1: -1690, h: null, name: 'Pueblo Seco' };
 const DAM2 = [130, -1060, 760, -1560];
-const MXC = { x: 1180, z: -1950, hw: 150, hd: 95, h: 12 }; // Crossbaan Desierto (03z0_cross.js): a flattened piece of desert
+const MXC = { x: 1180, z: -2030, hw: 340, hd: 210, h: 12 }; // Motorpark Desierto (03z0_cross.js): the south of the desert, flat stone
 function desertD(x, z) { const dx = x - DES.x, dz = z - DES.z, t = Math.atan2(dz, dx); return 690 + 60 * Math.sin(2 * t + 1) + 35 * Math.sin(5 * t) + 20 * Math.sin(8 * t + 2) - Math.hypot(dx, dz); }
 function newLand(x, z) {
   if (x > -800 && z > -700) return -1e4; // far away from the new areas
@@ -560,7 +560,7 @@ function naturalHeight(x, z) {
   if (dd > 0) { // the desert: low dunes and flat-topped rocks
     const w = smooth(10, 150, dd), n = fbm(x / 45, z / 45, 3) * 14; h = lerp(h, 9 + fbm(x / 130, z / 130, 3) * 7 + Math.abs(fbm(x / 60 + 5, z / 60, 2)) * 4, w);
     for (const [mx, mz, r, H_] of DES.mesas) { const d = Math.hypot(x - mx, z - mz) + n; if (d < r + 30) h += w * H_ * (smooth(r + 26, r + 2, d) * 0.72 + smooth(r * 0.75 + 8, r * 0.75 - 4, d) * 0.28); }
-    { const ex = Math.max(Math.abs(x - MXC.x) - MXC.hw, 0), ez = Math.max(Math.abs(z - MXC.z) - MXC.hd, 0), d = Math.hypot(ex, ez); if (d < 70) h = lerp(h, MXC.h + fbm(x / 90, z / 90, 2) * 0.8, smooth(70, 5, d) * w); } // the motocross track
+    { const ex = Math.max(Math.abs(x - MXC.x) - MXC.hw, 0), ez = Math.max(Math.abs(z - MXC.z) - MXC.hd, 0), d = Math.hypot(ex, ez); if (d < 60) h = lerp(h, MXC.h + fbm(x / 120, z / 120, 2) * 0.6, smooth(60, 0, d) * w); } // the motor park
   }
   return h;
 }
@@ -1055,7 +1055,7 @@ function placeName(x, z) {
   if (Math.hypot(x - DIVE.x, z - DIVE.z) < DIVE.r + 70) return DIVE.name; if (D < 0) return 'Golfo Turquesa';
   if (x > CMAXX + 20 && segDist(x, z, EAST.bx0, EAST.bz0, EAST.bx1, EAST.bz1) < 80) return 'Carretera del Este';
   const sr = Math.hypot(x - SM.x, z - SM.z); if (sr < 1180) return Math.hypot(x - SKV.x, z - SKV.z) < SKV.R + 25 ? SKV.name : pisteDist(x, z) < 8 && PISTE.near ? PISTE.near.name : SM.name;
-  if (Math.abs(x - MXC.x) < MXC.hw + 10 && Math.abs(z - MXC.z) < MXC.hd + 10) return 'Crossbaan Desierto'; if (inGhost(x, z, 25)) return GHOST.name; if (desertD(x, z) > 0 && z < -900) return DES.name; if (segDist(x, z, ...DAM2) < 90) return 'Carretera del Norte';
+  if (Math.abs(x - MXC.x) < MXC.hw + 10 && Math.abs(z - MXC.z) < MXC.hd + 10) return 'Motorpark Desierto'; if (inGhost(x, z, 25)) return GHOST.name; if (desertD(x, z) > 0 && z < -900) return DES.name; if (segDist(x, z, ...DAM2) < 90) return 'Carretera del Norte';
   if (woodR(x, z) < 560) return WOOD.name; if (x > CMAXX + 150) return z < -450 ? 'Costa Este' : 'Puerto Luna';
   if (apDist(x, z) < 15) return 'Aeropuerto Solara';
   if (PLACES.light && Math.hypot(x - PLACES.light.x, z - PLACES.light.z) < 220) return 'Punta Faro';
@@ -1439,7 +1439,7 @@ function buildTerrain() {
   const pos = new Float32Array(NV * NV * 3), nor = new Float32Array(NV * NV * 3), col = new Float32Array(NV * NV * 3), uv = new Float32Array(NV * NV * 2);
   const cSand = colHex(0xe2cc9b), cWet = colHex(0xb39b70), cSea = colHex(0xc8b088), cGrass = colHex(0x5e8f32), cGrass2 = colHex(0x84933f), cDry = colHex(0xa79a5c),
     cRock = colHex(0x857a6e), cRock2 = colHex(0x6b625b), cDirt = colHex(0x8f7d62), cForest = colHex(0x41702a), cSnow = colHex(0xf3f7ff), cSnow2 = colHex(0xd3e0f2), tmp = new THREE.Color();
-  const cRed = colHex(0xc9733f), cRed2 = colHex(0xe0a060), cRed3 = colHex(0x8f4527), cLane = colHex(0xb9d6f5), cWood = colHex(0x3d4a22);
+  const cPark = colHex(0x9a938a), cPark2 = colHex(0x7f7870), cRed = colHex(0xc9733f), cRed2 = colHex(0xe0a060), cRed3 = colHex(0x8f4527), cLane = colHex(0xb9d6f5), cWood = colHex(0x3d4a22);
   for (let iz = 0; iz < NV; iz++) for (let ix = 0; ix < NV; ix++) {
     const i = iz * NV + ix, x = -HALF + ix * CELL, z = -HALF + iz * CELL, h = H[i];
     pos[i * 3] = x; pos[i * 3 + 1] = h; pos[i * 3 + 2] = z;
@@ -1458,6 +1458,7 @@ function buildTerrain() {
       { const w = woodR(x, z); if (w < 620) tmp.lerp(cWood, smooth(620, 500, w) * 0.8).lerp(cDirt, clamp(nz * 0.9, 0, 0.35)); }
       if (CARVE[i] > 0) tmp.lerp(cDirt, CARVE[i] * 0.85);
       const dd = z < -900 && x > 400 ? desertD(x, z) : 0; if (dd > 0) { const w = smooth(0, 90, dd); tmp.lerp(cRed2, w).lerp(cRed, w * clamp(0.5 + nz * 1.3, 0, 1)); if (slope > 0.1) tmp.lerp(Math.floor(h / 7) % 2 ? cRed3 : cRed, w * smooth(0.1, 0.3, slope)); if (CARVE[i] > 0) tmp.lerp(cDirt, CARVE[i] * 0.4); }
+      { const cd = crossD(x, z); if (cd < 12) { tmp.lerp(cPark, smooth(12, -6, cd)); tmp.lerp(cPark2, smooth(12, -6, cd) * clamp(0.35 + nz * 1.2, 0, 0.7)); } } // the stone motor park
       // snow high on the mountain; only the steepest cliffs stay rocky
       if (SNOWM[i] > 0) { const k = SNOWM[i] * (1 - 0.8 * smooth(0.42, 0.6, slope)); if (k > 0) tmp.lerp(cSnow, k).lerp(cSnow2, k * clamp(nz * 0.6 + 0.2, 0, 0.5)); if (PGRID[i] < 3) tmp.lerp(cLane, 0.7); }
     }
@@ -6182,41 +6183,73 @@ function skiInput() {
   if (!b) { UI.feed('Alles is verhuurd!', 'k'); return true; } giveCash(-10, 'Skiverhuur'); takeGear(b); return true;
 }
 
-// ======================= CROSSBAAN DESIERTO: a motocross track in the desert, south of Pueblo Seco =======================
-// A closed dirt loop with a tabletop, a big double jump, smaller doubles and whoops. The jumps are ground you ride on
-// (one shaped platform for the whole track, stored in a height grid). Ride a lap on a motorbike for a lap time.
-// Dirt bikes can do tricks in the air anywhere: W = frontflip, S = backflip, A/D = spin (see motoTick in 08_game.js).
+// ======================= MOTORPARK DESIERTO: the south of the desert is one big stone park for dirt bikes =======================
+// The whole park is flat stone (MXC in 02_world.js), so you can ride everywhere and never fall off an edge.
+// In it: a wide stone motocross loop (18 m) with a lap time, and a freestyle zone with big kickers and doubles.
+// The jumps are ground you ride on: one shaped platform for the whole park, stored in a height grid.
+// Dirt bikes: W = frontflip, S = backflip, A/D = spin in the air, Shift = wheelie (motoTick in 08_game.js).
 const MOTO = {
-  hw: 5.5, // half the width of the track
-  loop: [[-100, -60], [0, -62], [100, -60], [130, -45], [140, -10], [130, 25], [100, 45], [60, 55], [20, 40], [-20, 60], [-60, 45], [-100, 55], [-130, 35], [-140, 0], [-130, -40]],
-  pts: [], S: [], len: 0, feats: [], grid: null, gx0: 0, gz0: 0, gw: 0, gh: 0, cell: 0.5,
+  hw: 9, // half the width of the loop and of every jump
+  paths: [], // [0] = the loop; the rest are straight freestyle lines
+  grid: null, gx0: 0, gz0: 0, gw: 0, gh: 0, cell: 0.5,
   run: null, best: 0, hint: false, lastS: null,
 };
-// a closed Catmull-Rom curve through the loop points, one point every metre
+// ---------- the paths and their jumps ----------
+// a jump: s = where it starts on its path (below 1 = part of the length), k = table / double / whoops,
+// H = height, Lk = kicker length, then top (table) or gap (double), Ll = landing length
+function mxPath(pts, closed, feats) {
+  const P = { pts, closed, feats, S: [0] };
+  if (closed) P.pts.push({ x: pts[0].x, z: pts[0].z });
+  for (let i = 1; i < P.pts.length; i++) P.S.push(P.S[i - 1] + Math.hypot(P.pts[i].x - P.pts[i - 1].x, P.pts[i].z - P.pts[i - 1].z));
+  P.len = P.S[P.S.length - 1];
+  for (const f of P.feats) { if (f.s < 1) f.s = Math.round(P.len * f.s); f.e = f.s + (f.k === 'table' ? f.Lk + f.top + f.Ll : f.k === 'double' ? f.Lk + f.gap + f.Ll : f.n * f.P); }
+  MOTO.paths.push(P); return P;
+}
 (() => {
-  const L = MOTO.loop.map(([u, v]) => ({ x: MXC.x + u, z: MXC.z + v })), n = L.length, raw = [];
+  const W = (u, v) => ({ x: MXC.x + u, z: MXC.z + v });
+  // the loop: a closed Catmull-Rom curve through these points (u = east, v = south of the park centre), one point per metre
+  const loop = [[-220, -150], [0, -155], [220, -150], [290, -120], [310, -60], [290, 0], [240, 30], [160, 40], [80, 20], [0, 45], [-80, 20], [-160, 40], [-240, 30], [-290, 0], [-310, -60], [-290, -120]].map(([u, v]) => W(u, v));
+  const n = loop.length, raw = [];
   for (let i = 0; i < n; i++) {
-    const p0 = L[(i - 1 + n) % n], p1 = L[i], p2 = L[(i + 1) % n], p3 = L[(i + 2) % n];
-    for (let t = 0; t < 1; t += 0.02) { const t2 = t * t, t3 = t2 * t, f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3); raw.push({ x: f(p0.x, p1.x, p2.x, p3.x), z: f(p0.z, p1.z, p2.z, p3.z) }); }
+    const p0 = loop[(i - 1 + n) % n], p1 = loop[i], p2 = loop[(i + 1) % n], p3 = loop[(i + 2) % n];
+    for (let t = 0; t < 1; t += 0.01) { const t2 = t * t, t3 = t2 * t, f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3); raw.push({ x: f(p0.x, p1.x, p2.x, p3.x), z: f(p0.z, p1.z, p2.z, p3.z) }); }
   }
-  let last = null; for (const p of raw) { if (last && Math.hypot(p.x - last.x, p.z - last.z) < 1) continue; MOTO.pts.push(p); last = p; }
-  MOTO.pts.push({ x: MOTO.pts[0].x, z: MOTO.pts[0].z }); // closed
-  MOTO.S = [0]; for (let i = 1; i < MOTO.pts.length; i++) MOTO.S.push(MOTO.S[i - 1] + Math.hypot(MOTO.pts[i].x - MOTO.pts[i - 1].x, MOTO.pts[i].z - MOTO.pts[i - 1].z));
-  MOTO.len = MOTO.S[MOTO.S.length - 1];
-  // the jumps: s = where it starts (metres along the track), type and size
-  const F = MOTO.feats, at = f => Math.round(MOTO.len * f);
-  F.push({ s: 40, k: 'table', H: 2.0, Lk: 8, top: 10, Ll: 9, name: 'Tafel' });
-  F.push({ s: 95, k: 'double', H: 3.6, Lk: 11, gap: 16, Ll: 22, name: 'De Grote Sprong' });
-  F.push({ s: 158, k: 'whoops', H: 0.65, n: 7, P: 4.5 });
-  F.push({ s: at(0.56), k: 'double', H: 2.5, Lk: 8, gap: 9, Ll: 9, name: 'Dubbel' });
-  F.push({ s: at(0.68), k: 'whoops', H: 0.55, n: 6, P: 4.2 });
-  F.push({ s: at(0.80), k: 'table', H: 1.6, Lk: 7, top: 7, Ll: 7, name: 'Kleine tafel' });
-  F.push({ s: at(0.91), k: 'double', H: 2.2, Lk: 7, gap: 7, Ll: 8, name: 'Kicker' });
-  for (const f of F) f.e = f.s + (f.k === 'table' ? f.Lk + f.top + f.Ll : f.k === 'double' ? f.Lk + f.gap + f.Ll : f.n * f.P);
+  const pts = []; let last = null; for (const p of raw) { if (last && Math.hypot(p.x - last.x, p.z - last.z) < 1) continue; pts.push(p); last = p; }
+  mxPath(pts, true, [
+    { s: 70, k: 'table', H: 2.2, Lk: 9, top: 12, Ll: 11, name: 'Tafel' },
+    { s: 180, k: 'double', H: 3.6, Lk: 12, gap: 16, Ll: 24, name: 'De Grote Sprong' },
+    { s: 300, k: 'whoops', H: 0.6, n: 8, P: 5 },
+    { s: 0.42, k: 'double', H: 2.6, Lk: 9, gap: 10, Ll: 14 },
+    { s: 0.52, k: 'whoops', H: 0.55, n: 7, P: 4.6 },
+    { s: 0.61, k: 'table', H: 1.8, Lk: 8, top: 8, Ll: 9 },
+    { s: 0.70, k: 'double', H: 2.4, Lk: 8, gap: 8, Ll: 12 },
+    { s: 0.79, k: 'table', H: 2.0, Lk: 8, top: 10, Ll: 10 },
+    { s: 0.90, k: 'double', H: 2.8, Lk: 10, gap: 10, Ll: 15 },
+  ]);
+  // the freestyle zone in the south of the park, and one line inside the loop: straight lines with jumps
+  const line = (u0, v0, u1, v1, feats) => { const a = W(u0, v0), b = W(u1, v1), L = Math.hypot(b.x - a.x, b.z - a.z), P = []; for (let s = 0; s <= L; s += 1) P.push({ x: lerp(a.x, b.x, s / L), z: lerp(a.z, b.z, s / L) }); mxPath(P, false, feats); };
+  line(-300, 100, 300, 100, [
+    { s: 50, k: 'table', H: 2.5, Lk: 10, top: 14, Ll: 12, name: 'Tafel' },
+    { s: 170, k: 'double', H: 4.2, Lk: 14, gap: 20, Ll: 28, name: 'Dubbel XL' },
+    { s: 330, k: 'double', H: 6.0, Lk: 18, gap: 28, Ll: 38, name: 'Megasprong' },
+    { s: 490, k: 'whoops', H: 0.7, n: 9, P: 5 },
+  ]);
+  line(300, 160, -300, 160, [
+    { s: 40, k: 'double', H: 3.0, Lk: 11, gap: 12, Ll: 18, name: 'Dubbel' },
+    { s: 150, k: 'double', H: 3.0, Lk: 11, gap: 12, Ll: 18, name: 'Dubbel' },
+    { s: 260, k: 'table', H: 3.2, Lk: 12, top: 16, Ll: 16, name: 'Grote tafel' },
+    { s: 380, k: 'double', H: 5.0, Lk: 16, gap: 24, Ll: 32, name: 'Flipschans' },
+  ]);
+  line(-200, -80, 200, -80, [
+    { s: 40, k: 'double', H: 3.4, Lk: 12, gap: 14, Ll: 20, name: 'Dubbel' },
+    { s: 170, k: 'table', H: 2.4, Lk: 10, top: 12, Ll: 12, name: 'Tafel' },
+    { s: 270, k: 'double', H: 4.5, Lk: 15, gap: 20, Ll: 28, name: 'Flipschans' },
+  ]);
 })();
-// height of the track surface above the ground at s metres along it
-function mxProfile(s) {
-  for (const f of MOTO.feats) {
+const MOTO_LOOP = MOTO.paths[0];
+// height of a path's surface above the ground at s metres along it
+function mxProfile(P, s) {
+  for (const f of P.feats) {
     if (s < f.s || s > f.e) continue; const u = s - f.s;
     if (f.k === 'whoops') return f.H * Math.sin(Math.PI * u / f.P) ** 2;
     if (u <= f.Lk) return f.H * Math.pow(u / f.Lk, 1.35); // the kicker: steeper towards the lip
@@ -6226,16 +6259,13 @@ function mxProfile(s) {
   }
   return 0;
 }
-function mxAt(s, o = {}) { // a point s metres along the track, with its direction
-  const S = MOTO.S, d = ((s % MOTO.len) + MOTO.len) % MOTO.len; let lo = 0, hi = S.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= d) lo = m; else hi = m; }
-  const a = MOTO.pts[lo], b = MOTO.pts[hi], f = (d - S[lo]) / (S[hi] - S[lo] || 1), t = norm2(b.x - a.x, b.z - a.z);
+function mxAt(P, s, o = {}) { // a point s metres along a path, with its direction
+  const S = P.S, d = P.closed ? ((s % P.len) + P.len) % P.len : clamp(s, 0, P.len); let lo = 0, hi = S.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= d) lo = m; else hi = m; }
+  const a = P.pts[lo], b = P.pts[hi], f = (d - S[lo]) / (S[hi] - S[lo] || 1), t = norm2(b.x - a.x, b.z - a.z);
   o.x = lerp(a.x, b.x, f); o.z = lerp(a.z, b.z, f); o.dx = t[0]; o.dz = t[1]; return o;
 }
-// metres from the middle of the track (rough: to the nearest point; used to keep cacti and houses away)
-function crossD(x, z) {
-  if (Math.abs(x - MXC.x) > MXC.hw + 30 || Math.abs(z - MXC.z) > MXC.hd + 30) return 1e9;
-  let d = 1e9; for (let i = 0; i < MOTO.pts.length; i += 3) { const p = MOTO.pts[i], q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d) d = q; } return Math.sqrt(d);
-}
+// metres outside the park (negative = inside); keeps cacti, rocks and houses away
+function crossD(x, z) { return Math.max(Math.abs(x - MXC.x) - MXC.hw, Math.abs(z - MXC.z) - MXC.hd); }
 // the extra height of the jumps at a point (bilinear from the grid), 0 next to them
 function crossE(x, z) {
   const g = MOTO.grid; if (!g) return 0; const fx = (x - MOTO.gx0) / MOTO.cell, fz = (z - MOTO.gz0) / MOTO.cell, ix = Math.floor(fx), iz = Math.floor(fz);
@@ -6243,89 +6273,86 @@ function crossE(x, z) {
   return lerp(lerp(g[i], g[i + 1], tx), lerp(g[i + MOTO.gw], g[i + MOTO.gw + 1], tx), tz);
 }
 function buildCross() {
-  const hw = MOTO.hw, y0 = MXC.h, _p = {};
+  const hw = MOTO.hw, _p = {};
   // ---------- the height grid for the jumps, and the platform that makes them solid ----------
-  MOTO.gx0 = MXC.x - MXC.hw - 10; MOTO.gz0 = MXC.z - MXC.hd - 10; MOTO.gw = Math.ceil((MXC.hw * 2 + 20) / MOTO.cell); MOTO.gh = Math.ceil((MXC.hd * 2 + 20) / MOTO.cell);
+  MOTO.gx0 = MXC.x - MXC.hw - 5; MOTO.gz0 = MXC.z - MXC.hd - 5; MOTO.gw = Math.ceil((MXC.hw * 2 + 10) / MOTO.cell); MOTO.gh = Math.ceil((MXC.hd * 2 + 10) / MOTO.cell);
   const g = MOTO.grid = new Float32Array(MOTO.gw * MOTO.gh);
-  for (const f of MOTO.feats) for (let s = f.s; s <= f.e; s += 0.2) {
-    const h = mxProfile(s); if (h <= 0.001) continue; mxAt(s, _p);
+  for (const P of MOTO.paths) for (const f of P.feats) for (let s = f.s; s <= f.e; s += 0.2) {
+    const h = mxProfile(P, s); if (h <= 0.001) continue; mxAt(P, s, _p);
     for (let v = -hw; v <= hw; v += 0.2) { const x = _p.x - _p.dz * v, z = _p.z + _p.dx * v, ix = Math.round((x - MOTO.gx0) / MOTO.cell), iz = Math.round((z - MOTO.gz0) / MOTO.cell); if (ix < 0 || iz < 0 || ix >= MOTO.gw || iz >= MOTO.gh) continue; const i = iz * MOTO.gw + ix; if (h > g[i]) g[i] = h; }
   }
   PLATFORMS.push({ minx: MOTO.gx0, maxx: MOTO.gx0 + MOTO.gw * MOTO.cell, minz: MOTO.gz0, maxz: MOTO.gz0 + MOTO.gh * MOTO.cell, zr: -1e9, h0: 0, h1: 0, hf: (x, z) => { const e = crossE(x, z); return e > 0.02 ? heightAt(x, z) + e : -1e9; } });
-  // ---------- the dirt: a ribbon along the track, with the jumps in it ----------
-  const dirt = new GB(), side = new GB(), K = airKit(0); K.list = [];
-  const cD = [colHex(0x9a6238), colHex(0x7e4e2c), colHex(0xb27448)], V = [-hw - 1.2, -hw, -hw * 0.35, hw * 0.35, hw, hw + 1.2];
-  const row = s => { mxAt(s, _p); const e = mxProfile(s); return V.map((v, k) => { const x = _p.x - _p.dz * v, z = _p.z + _p.dx * v, inner = k > 0 && k < V.length - 1; return [x, heightAt(x, z) + (inner ? e : 0) + 0.06, z]; }); };
-  let a = row(0), aE = 0;
-  for (let s = 0.5; s <= MOTO.len + 0.01; s += (mxProfile(s) > 0 || mxProfile(s + 1) > 0) ? 0.25 : 0.5) {
-    const b = row(s), bE = mxProfile(s);
-    for (let k = 0; k < V.length - 1; k++) dirt.quad(a[k], a[k + 1], b[k + 1], b[k], [0, 1, 0], [V[k] * 0.3, s * 0.3, V[k + 1] * 0.3, s * 0.3, V[k + 1] * 0.3, s * 0.3 + 0.3, V[k] * 0.3, s * 0.3 + 0.3], k === 0 || k === V.length - 2 ? cD[1] : k === 2 ? cD[2] : cD[0]);
-    if (aE > 0.02 || bE > 0.02) for (const [k, dir] of [[1, 1], [V.length - 2, -1]]) { // the side walls of a jump
-      const pa = a[k], pb = b[k], ga = heightAt(pa[0], pa[2]), gb = heightAt(pb[0], pb[2]);
-      const q = [[pa[0], ga - 0.3, pa[2]], [pb[0], gb - 0.3, pb[2]], pb, pa]; if (dir > 0) side.quad(q[0], q[1], q[2], q[3], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]); else side.quad(q[1], q[0], q[3], q[2], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]);
-    }
-    if (aE - bE > 0.4) { const q = [[a[1][0], heightAt(a[1][0], a[1][2]) - 0.3, a[1][2]], [a[4][0], heightAt(a[4][0], a[4][2]) - 0.3, a[4][2]], a[4], a[1]]; side.quad(q[1], q[0], q[3], q[2], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]); side.quad(q[0], q[1], q[2], q[3], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]); } // lip of a kicker
-    if (bE - aE > 0.4) { const q = [[b[1][0], heightAt(b[1][0], b[1][2]) - 0.3, b[1][2]], [b[4][0], heightAt(b[4][0], b[4][2]) - 0.3, b[4][2]], b[4], b[1]]; side.quad(q[1], q[0], q[3], q[2], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]); side.quad(q[0], q[1], q[2], q[3], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cD[1]); } // face of a landing
-    a = b; aE = bE;
-  }
-  const dm = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.detail, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide });
-  dirt.mesh(dm).receiveShadow = true; side.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.detail, roughness: 0.95, side: THREE.DoubleSide }));
-  // ---------- hay bales along the edges (with gaps so you can ride in and out), flags at every jump ----------
-  const near = (x, z) => { let d = 1e9; for (let i = 0; i < MOTO.pts.length; i++) { const p = MOTO.pts[i], q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d) d = q; } return Math.sqrt(d); };
-  let n = 0;
-  for (let s = 22; s < MOTO.len - 12; s += 3.2) {
-    if (MOTO.feats.some(f => s > f.s - 6 && s < f.e + 4) || (n++ % 9) > 6) continue; mxAt(s, _p);
-    for (const sd of [-1, 1]) {
-      const v = sd * (hw + 2.4), x = _p.x - _p.dz * v, z = _p.z + _p.dx * v; if (near(x, z) < hw + 2) continue; const gy = heightAt(x, z);
-      const ang = Math.atan2(_p.dx, _p.dz), c = Math.cos(ang), sn = Math.sin(ang), hx = Math.abs(sn) * 0.7 + Math.abs(c) * 0.4, hz = Math.abs(c) * 0.7 + Math.abs(sn) * 0.4;
-      K.B(x - hx, gy - 0.1, z - hz, x + hx, gy + 0.75, z + hz, (n + (sd > 0 ? 1 : 0)) % 4 ? 0xe0c068 : 0xd04a2a, true);
+  // ---------- the stone lanes with the jumps in them, white lines along the edges ----------
+  const lane = new GB(), side = new GB(), paint = new GB(), K = airKit(0); K.list = [];
+  const cS = [colHex(0x8f8780), colHex(0x7a736d), colHex(0xa39b92)], V = [-hw, -hw * 0.35, hw * 0.35, hw];
+  for (const P of MOTO.paths) {
+    const row = s => { mxAt(P, s, _p); const e = mxProfile(P, s); return V.map(v => { const x = _p.x - _p.dz * v, z = _p.z + _p.dx * v; return [x, heightAt(x, z) + e + 0.08, z]; }); };
+    const wall = (p, q) => { const a2 = [p[0], heightAt(p[0], p[2]) - 0.3, p[2]], b2 = [q[0], heightAt(q[0], q[2]) - 0.3, q[2]]; side.quad(a2, b2, q, p, [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cS[1]); };
+    let a = row(0), aE = mxProfile(P, 0);
+    for (let s = 0.5; s <= P.len + 0.01; s += (mxProfile(P, s) > 0 || mxProfile(P, s + 1) > 0) ? 0.25 : 1) {
+      const b = row(s), bE = mxProfile(P, s);
+      for (let k = 0; k < V.length - 1; k++) lane.quad(a[k], a[k + 1], b[k + 1], b[k], [0, 1, 0], [V[k] * 0.25, s * 0.25, V[k + 1] * 0.25, s * 0.25, V[k + 1] * 0.25, s * 0.25 + 0.25, V[k] * 0.25, s * 0.25 + 0.25], k === 1 ? cS[2] : cS[0]);
+      for (const [k, d] of [[0, 0.4], [V.length - 1, -0.4]]) { mxAt(P, s, _p); const nx = -_p.dz * d, nz = _p.dx * d; paint.quad([a[k][0], a[k][1] + 0.01, a[k][2]], [a[k][0] + nx, a[k][1] + 0.01, a[k][2] + nz], [b[k][0] + nx, b[k][1] + 0.01, b[k][2] + nz], [b[k][0], b[k][1] + 0.01, b[k][2]], [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], WHITE); }
+      if (aE > 0.02 || bE > 0.02) { wall(a[0], b[0]); wall(a[V.length - 1], b[V.length - 1]); } // the sides of a jump
+      if (aE - bE > 0.4) wall(a[0], a[V.length - 1]); // the lip of a kicker
+      if (bE - aE > 0.4) wall(b[0], b[V.length - 1]); // the face of a landing
+      a = b; aE = bE;
     }
   }
-  for (const f of MOTO.feats) for (const s of [f.s, f.e]) { mxAt(s, _p); for (const sd of [-1, 1]) {
-    const v = sd * (hw + 1.6), x = _p.x - _p.dz * v, z = _p.z + _p.dx * v, gy = heightAt(x, z); K.bar(x, gy, z, x, gy + 3.2, z, 0.05, 0xd8dade); addCircCol(x, z, 0.12, gy - 1, gy + 3);
-    K.B(x - 0.03, gy + 2.4, z - 0.03, x + 0.03 + (sd > 0 ? 0.9 : -0.9) * Math.abs(_p.dz), gy + 3.2, z + 0.03 + (sd > 0 ? 0.9 : -0.9) * Math.abs(_p.dx), f.k === 'whoops' ? 0xffd23a : s === f.s ? 0x2fbf5a : 0xd81f2a);
+  const sm = { vertexColors: true, map: TEX.detail, roughness: 0.9, side: THREE.DoubleSide };
+  lane.mesh(new THREE.MeshStandardMaterial(Object.assign({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, sm))).receiveShadow = true; side.mesh(new THREE.MeshStandardMaterial(sm));
+  paint.mesh(new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide }), false);
+  // ---------- flags at every jump (thin, a little away from the edge) ----------
+  for (const P of MOTO.paths) for (const f of P.feats) for (const s of [f.s, f.e]) { mxAt(P, s, _p); for (const sd of [-1, 1]) {
+    const v = sd * (hw + 3), x = _p.x - _p.dz * v, z = _p.z + _p.dx * v, gy = heightAt(x, z); K.bar(x, gy, z, x, gy + 3.6, z, 0.05, 0xd8dade);
+    K.B(x - 0.03, gy + 2.8, z - 0.03, x + 0.03 + 1.1 * Math.abs(_p.dz), gy + 3.6, z + 0.03 + 1.1 * Math.abs(_p.dx), f.k === 'whoops' ? 0xffd23a : s === f.s ? 0x2fbf5a : 0xd81f2a);
   } }
-  // ---------- start/finish gate, a grandstand and a pit area with dirt bikes ----------
-  { const s0 = mxAt(6, {}), gy = heightAt(s0.x, s0.z), yaw = Math.atan2(s0.dx, s0.dz), w = hw + 1.4, G = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xff7a1f, roughness: 0.7 }), sm = new THREE.MeshBasicMaterial({ map: signTex('CROSSBAAN', '#ffd23a'), toneMapped: false, color: 0xdddddd }); G.position.set(s0.x, gy, s0.z); G.rotation.y = yaw;
-    for (const sd of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.4, 5.6, 0.4), m); b.position.set(sd * w, 2.8, 0); b.castShadow = true; G.add(b); addCircCol(s0.x + Math.cos(yaw) * sd * w, s0.z - Math.sin(yaw) * sd * w, 0.3, gy - 1, gy + 5.6); }
-    const bd = new THREE.Mesh(new THREE.BoxGeometry(w * 2 + 0.6, 1.6, 0.25), [m, m, m, m, sm, sm]); bd.position.y = 5; G.add(bd);
-    const ck = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, 0.8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: canvasTex(128, 16, (c, W, H) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(i * 8, j * 8, 8, 8); } }), roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -4 })); ck.position.y = 0.09; G.add(ck);
+  // ---------- signs with the names of the big jumps ----------
+  for (const P of MOTO.paths) for (const f of P.feats) if (f.name && f.H >= 4) { mxAt(P, f.s - 14, _p); const v = hw + 5, x = _p.x - _p.dz * v, z = _p.z + _p.dx * v; addSign(x, heightAt(x, z), z, Math.atan2(-_p.dx, -_p.dz), 4.4, [f.name, `${String(f.H).replace('.', ',')} m hoog`], '#ff7a1f', '#ffffff'); }
+  // ---------- start/finish gate on the loop, a grandstand and the pits with dirt bikes ----------
+  { const s0 = mxAt(MOTO_LOOP, 8, {}), gy = heightAt(s0.x, s0.z), yaw = Math.atan2(s0.dx, s0.dz), w = hw + 1.4, G = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xff7a1f, roughness: 0.7 }), smt = new THREE.MeshBasicMaterial({ map: signTex('MOTORPARK', '#ffd23a'), toneMapped: false, color: 0xdddddd }); G.position.set(s0.x, gy, s0.z); G.rotation.y = yaw;
+    for (const sd of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6.4, 0.5), m); b.position.set(sd * w, 3.2, 0); b.castShadow = true; G.add(b); addCircCol(s0.x + Math.cos(yaw) * sd * w, s0.z - Math.sin(yaw) * sd * w, 0.35, gy - 1, gy + 6.4); }
+    const bd = new THREE.Mesh(new THREE.BoxGeometry(w * 2 + 0.8, 2, 0.3), [m, m, m, m, smt, smt]); bd.position.y = 5.8; G.add(bd);
+    const ck = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: canvasTex(128, 16, (c) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(i * 8, j * 8, 8, 8); } }), roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -6 })); ck.position.y = 0.11; G.add(ck);
     scene.add(G); MOTO.gate = { x: s0.x, z: s0.z };
   }
-  { // grandstand on the outside of the start straight (north of it)
-    const s0 = mxAt(70, {}), x = s0.x, z = s0.z - 16, gy = heightAt(x, z);
-    for (let r = 0; r < 5; r++) { K.B(x - 16, gy, z - r * 1.1 - 0.6, x + 16, gy + 0.5 + r * 0.55, z - r * 1.1 + 0.5, r % 2 ? 0x8a8f98 : 0x9aa0a8, true); for (let c = -15; c < 15; c += 1.6) K.B(x + c, gy + 0.5 + r * 0.55, z - r * 1.1 - 0.35, x + c + 1.1, gy + 0.62 + r * 0.55, z - r * 1.1 + 0.1, [0xd81f2a, 0xffd23a, 0x1d6fd0, 0x2fbf5a][(r + Math.round(c)) & 3]); }
-    K.B(x - 16.3, gy, z - 5.6, x - 16, gy + 4.6, z + 0.6, 0x6a6f78, true); K.B(x + 16, gy, z - 5.6, x + 16.3, gy + 4.6, z + 0.6, 0x6a6f78, true); K.B(x - 16.5, gy + 4.6, z - 6, x + 16.5, gy + 4.9, z + 1, 0xff7a1f);
-    for (let k = 0; k < 6; k++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 0.9), new THREE.MeshBasicMaterial({ map: signTex(['MOTO', 'FLIP!', 'DESIERTO', 'GAS!', 'MOTO', '360°'][k], ['#ff7a1f', '#ffd23a', '#5fc8ff', '#ff4ae0', '#4dff8a', '#ffffff'][k]), toneMapped: false })); s.position.set(x - 13.5 + k * 5.4, gy + 0.45, z + 0.53); scene.add(s); }
+  { // grandstand north of the start straight
+    const s0 = mxAt(MOTO_LOOP, 120, {}), x = s0.x, z = s0.z - 22, gy = heightAt(x, z);
+    for (let r = 0; r < 6; r++) { K.B(x - 24, gy, z - r * 1.1 - 0.6, x + 24, gy + 0.5 + r * 0.55, z - r * 1.1 + 0.5, r % 2 ? 0x8a8f98 : 0x9aa0a8, true); for (let c = -23; c < 23; c += 1.6) K.B(x + c, gy + 0.5 + r * 0.55, z - r * 1.1 - 0.35, x + c + 1.1, gy + 0.62 + r * 0.55, z - r * 1.1 + 0.1, [0xd81f2a, 0xffd23a, 0x1d6fd0, 0x2fbf5a][(r + Math.round(c)) & 3]); }
+    K.B(x - 24.3, gy, z - 6.8, x - 24, gy + 5.2, z + 0.6, 0x6a6f78, true); K.B(x + 24, gy, z - 6.8, x + 24.3, gy + 5.2, z + 0.6, 0x6a6f78, true); K.B(x - 24.5, gy + 5.2, z - 7.2, x + 24.5, gy + 5.5, z + 1, 0xff7a1f);
+    for (let k = 0; k < 8; k++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 0.9), new THREE.MeshBasicMaterial({ map: signTex(['MX', 'FLIP!', 'DESIERTO', 'GAS!', 'MOTO', '360°', 'WHEELIE', 'SEND IT'][k], ['#ff7a1f', '#ffd23a', '#5fc8ff', '#ff4ae0', '#4dff8a', '#ffffff', '#ff7a1f', '#ffd23a'][k]), toneMapped: false })); s.position.set(x - 21 + k * 6, gy + 0.45, z + 0.53); scene.add(s); }
   }
-  { // the pits: four dirt bikes ready to ride, and a sign with how the tricks work
-    const s0 = mxAt(MOTO.len - 30, {}), px = s0.x + 22, pz = s0.z - 22, gy = heightAt(px, pz);
-    K.B(px - 9, gy - 0.2, pz - 6, px + 9, gy + 0.04, pz + 6, 0x6a6f78);
-    [0xff7a1f, 0x2fbf5a, 0x1d6fd0, 0xd81f2a].forEach((c, k) => PARK_SPOTS.push({ x: px - 6 + k * 4, z: pz + 2, yaw: Math.PI / 2, type: 'dirtbike', color: c }));
-    addSign(px, gy, pz - 5.2, 0, 7, ['CROSSBAAN DESIERTO', 'In de lucht: W = frontflip', 'S = backflip · A/D = draaien', 'Land recht op je wielen!'], '#ff7a1f', '#ffffff');
+  { // the pits: dirt bikes ready to ride, and a sign with how the tricks work
+    const s0 = mxAt(MOTO_LOOP, MOTO_LOOP.len - 40, {}), px = s0.x + 10, pz = s0.z - 28, gy = heightAt(px, pz);
+    [0xff7a1f, 0x2fbf5a, 0x1d6fd0, 0xd81f2a, 0xffd23a, 0x8e44ad].forEach((c, k) => PARK_SPOTS.push({ x: px - 10 + k * 4, z: pz + 2, yaw: Math.PI / 2, type: 'dirtbike', color: c }));
+    addSign(px, gy, pz - 5.2, 0, 7.4, ['MOTORPARK DESIERTO', 'In de lucht: W = frontflip · S = backflip', 'A/D = draaien · Shift = wheelie', 'Land recht op je wielen!'], '#ff7a1f', '#ffffff');
     MOTO.pits = { x: px, z: pz + 4 }; PLACES.cross = { x: px, z: pz + 4 };
   }
   K.finish(SKI.mat, SKI.lit, SKI.glass, K.list);
 }
-// ---------- lap times: ride a whole lap on a motorbike, through the start/finish gate ----------
+// ---------- lap times: ride a whole lap of the loop on a motorbike, through the start/finish gate ----------
 try { MOTO.best = parseFloat(localStorage.getItem('lbt_mx_best')) || 0; } catch (e) { }
 function updateCross() {
-  const c = CARSIM; if (!c || !c.T.bike || c.T.human || !MOTO.grid) { MOTO.run = null; MOTO.lastS = null; return; }
-  if (Math.abs(c.x - MXC.x) > MXC.hw + 10 || Math.abs(c.z - MXC.z) > MXC.hd + 10) { if (MOTO.run) { MOTO.run = null; UI.feed('Je hebt de crossbaan verlaten', 'k'); } MOTO.lastS = null; return; }
-  const q = pisteNearest(MOTO.pts, c.x, c.z); if (q.d > MOTO.hw + 3) { MOTO.lastS = null; return; }
-  const s = MOTO.S[q.i] + q.t * (MOTO.S[q.i + 1] - MOTO.S[q.i]), last = MOTO.lastS; MOTO.lastS = s;
+  const c = CARSIM, P = MOTO_LOOP; if (!c || !c.T.bike || c.T.human || !MOTO.grid) { MOTO.run = null; MOTO.lastS = null; return; }
+  if (crossD(c.x, c.z) > 20) { if (MOTO.run) { MOTO.run = null; UI.feed('Je hebt het motorpark verlaten', 'k'); } MOTO.lastS = null; return; }
+  const q = pisteNearest(P.pts, c.x, c.z); if (q.d > MOTO.hw + 4) { MOTO.lastS = null; return; }
+  const s = P.S[q.i] + q.t * (P.S[q.i + 1] - P.S[q.i]), last = MOTO.lastS; MOTO.lastS = s;
   if (last == null) return;
-  if (MOTO.run) { const cp = Math.floor(s / MOTO.len * 4); if (cp > 0 && cp < 4) MOTO.run.cp |= 1 << cp; }
-  if (last > MOTO.len - 25 && s < 25) { // crossed the start/finish line going the right way
+  if (MOTO.run) { const cp = Math.floor(s / P.len * 4); if (cp > 0 && cp < 4) MOTO.run.cp |= 1 << cp; }
+  if (last > P.len - 30 && s < 30) { // crossed the start/finish line going the right way
     const now = gameNow();
     if (MOTO.run && MOTO.run.cp === 14) {
       const t = (now - MOTO.run.t0) / 1000, rec = !MOTO.best || t < MOTO.best; if (rec) { MOTO.best = t; try { localStorage.setItem('lbt_mx_best', String(t)); } catch (e) { } }
-      giveCash(rec ? 250 : 100, rec ? 'Crossbaan: snelste ronde!' : 'Crossbaan: ronde'); UI.banner(rec ? 'Nieuw record!' : 'Ronde klaar', `${fmtLap(t)}${MOTO.best && !rec ? ' · record ' + fmtLap(MOTO.best) : ''}`, rec ? 'win' : '', 3000); questEvent('trick', { spins: 0, air: 0, type: c.car.type });
-    } else UI.feed(`Ronde gestart! Rij de hele baan rond${MOTO.best ? ' · record ' + fmtLap(MOTO.best) : ''}`, 'm');
+      giveCash(rec ? 300 : 120, rec ? 'Motorpark: snelste ronde!' : 'Motorpark: ronde'); UI.banner(rec ? 'Nieuw record!' : 'Ronde klaar', `${fmtLap(t)}${MOTO.best && !rec ? ' · record ' + fmtLap(MOTO.best) : ''}`, rec ? 'win' : '', 3000);
+    } else UI.feed(`Ronde gestart! Volg de baan tussen de witte lijnen${MOTO.best ? ' · record ' + fmtLap(MOTO.best) : ''}`, 'm');
     MOTO.run = { t0: now, cp: 0 };
   }
 }
-function crossHud() { if (!MOTO.run || !CARSIM) return ''; return `🏁 Crossbaan · ${fmtLap((gameNow() - MOTO.run.t0) / 1000)}${MOTO.best ? ' · record ' + fmtLap(MOTO.best) : ''}`; }
+function crossHud() {
+  const c = CARSIM; if (!c) return ''; const w = c.whT > 0.4 ? `🏍️ Wheelie ${c.whT.toFixed(1).replace('.', ',')} s` : '';
+  const r = MOTO.run ? `🏁 Ronde ${fmtLap((gameNow() - MOTO.run.t0) / 1000)}${MOTO.best ? ' · record ' + fmtLap(MOTO.best) : ''}` : '';
+  return [w, r].filter(Boolean).join(' · ');
+}
 
 // ======================= DESIERTO ROJO: the desert with the western town Pueblo Seco =======================
 const DESFX = { kits: [], mill: null, pumps: [], weeds: [] };
@@ -6351,7 +6378,7 @@ function buildDesert() {
   // cacti, rocks and dry bushes everywhere (never on a road or in the town)
   const cacti = [], rocks = [], bush = [], cg = (() => { const c = 0x4f8a3c, a = (r, h, x, yy, z) => vcol(new THREE.CylinderGeometry(r * 0.92, r, h, 8).translate(x, yy + h / 2, z), c), j = (x, yy, l) => vcol(new THREE.CylinderGeometry(0.15, 0.15, l, 7).rotateZ(Math.PI / 2).translate(x, yy, 0), c), b = (r, x, yy) => vcol(new THREE.SphereGeometry(r, 8, 5).translate(x, yy, 0), c); return mergeV([a(0.28, 3.6, 0, 0, 0), b(0.26, 0, 3.6), j(0.45, 1.5, 0.7), a(0.16, 1.3, 0.8, 1.45, 0), b(0.15, 0.8, 2.75), j(-0.4, 2, 0.6), a(0.15, 1, -0.7, 1.95, 0), b(0.14, -0.7, 2.95)]); })();
   for (let k = 0; k < 5200; k++) {
-    const x = DES.x + (rng() * 2 - 1) * 800, z = DES.z + (rng() * 2 - 1) * 800; if (desertD(x, z) < 40 || crossD(x, z) < MOTO.hw + 9 || inGhost(x, z, 8) || roadNearest(x, z, 5) || GAS.some(g => Math.hypot(g.cx - x, g.cz - z) < 34)) continue;
+    const x = DES.x + (rng() * 2 - 1) * 800, z = DES.z + (rng() * 2 - 1) * 800; if (desertD(x, z) < 40 || crossD(x, z) < 8 || inGhost(x, z, 8) || roadNearest(x, z, 5) || GAS.some(g => Math.hypot(g.cx - x, g.cz - z) < 34)) continue;
     const g = heightAt(x, z), sl = Math.hypot(heightAt(x + 2, z) - heightAt(x - 2, z), heightAt(x, z + 2) - heightAt(x, z - 2)) / 4, r = rng();
     if (r < 0.13 && sl < 0.25 && g < 40) { const s = 0.7 + rng() * 0.8; cacti.push({ x, y: g - 0.1, z, ry: rng() * TAU, s }); addCircCol(x, z, 0.35 * s, g - 1, g + 3.6 * s); }
     else if (r < 0.3) { const s = 0.4 + rng() * rng() * 2.4; rocks.push({ x, y: g - s * 0.25, z, rx: rng() * 3, ry: rng() * 3, sx: s, sy: s * 0.7, sz: s, color: new THREE.Color().setHSL(0.05, 0.45, 0.3 + rng() * 0.16) }); if (s > 1) addCircCol(x, z, s * 0.75, g - 2, g + s * 0.5); }
@@ -6521,7 +6548,7 @@ function wearHelmet(hum, on, col = 0xffc531) {
   if (!hum) return; if (on && !hum.helm) { HELM_GEO = HELM_GEO || mergeV([vcol(new THREE.SphereGeometry(0.165, 14, 8, 0, TAU, 0, Math.PI * 0.52).scale(0.98, 1, 1.14).translate(0, 0.89, -0.005), 0xffffff), vcol(new THREE.BoxGeometry(0.2, 0.02, 0.1).translate(0, 0.9, 0.2), 0x22242a), ...[-0.07, 0, 0.07].map(x => vcol(new THREE.BoxGeometry(0.022, 0.03, 0.26).translate(x, 1.045, 0), 0x22242a))]); hum.helm = new THREE.Mesh(HELM_GEO, new THREE.MeshStandardMaterial({ vertexColors: true, color: col, roughness: 0.4 })); hum.hips.add(hum.helm); } if (hum.helm) hum.helm.visible = !!on;
 }
 // ---------- riding and crashing ----------
-const flipY = c => c.flip ? 0.95 * (1 - Math.cos(c.flip)) : 0; // the bike turns around its middle, not around its wheels
+const flipY = c => (c.flip ? 0.95 * (1 - Math.cos(c.flip)) : 0) + (c.wh ? Math.sin(c.wh) * 0.72 : 0); // the bike turns around its middle, not around its wheels
 function mtbCrash(dmg, msg, ux = 0, uz = 0) {
   const c = CARSIM; if (!c || !c.T.trail) return true; const v = { x: c.vx, z: c.vz }, sp = Math.hypot(v.x, v.z); c.hp = 100; c.flip = 0; c.pitch = 0; if (c.trick) c.trick.spin = 0; MTB.crashT = gameNow();
   exitCar(true); ME.vx = v.x * 0.55 + ux; ME.vz = v.z * 0.55 + uz; ME.vy = 2.5 + Math.min(4, sp * 0.25); ME.y += 0.5; ME.onGround = false; ME.softFall = dmg < 60;
@@ -9014,7 +9041,7 @@ function buildPresence() {
   const s = [r2(ME.x), r2(ME.y), r2(ME.z), r3(ME.yaw), ANIMS.indexOf(ME.anim), r2(CAM.pitch), ME.aim ? 1 : 0, ME.busted ? 1 : 0];
   const p = { v: 2, n: GAME.name, av: SETTINGS.avatar || null, jt: GAME.joinTime, ts: Math.round(gameNow()), s, c: ME.carId, cs: null, ct: ME.ct, hp: Math.round(ME.hp), dd: ME.dead ? 1 : 0, kb: ME.killedBy, sh: ME.shots, hk: ME.hits, mv: [...MY_MV.values()], kp: ME.kp,
     wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, gf: ME.gf, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), mm: GANG.on ? 1 : 0, mk: gangPresence(), ma: mafiaPresenceCrew(), rd: ridePresence(), xw: (MTB.helmet ? 1 : 0) | (DV.gear && !CARSIM ? 2 : 0), ge: gearPresence(), ar: armyPresence(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
-  if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y + flipY(c)), r2(c.z), r3(c.yaw + ((c.T.trail || c.T.stunt) && c.trick ? c.trick.spin : 0)), r3(wrapA(c.pitch + (c.flip || 0))), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; if (c.T.tank && c.car.model.turret) p.cs.push(r3(c.car.model.turret.rotation.y)); }
+  if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y + flipY(c)), r2(c.z), r3(c.yaw + ((c.T.trail || c.T.stunt) && c.trick ? c.trick.spin : 0)), r3(wrapA(c.pitch + (c.flip || 0) + (c.wh || 0))), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; if (c.T.tank && c.car.model.turret) p.cs.push(r3(c.car.model.turret.rotation.y)); }
   if (GAME.isHost) p.now = Math.round(gameNow());
   if (JSON.stringify(p).length > 3600) { p.mv = p.mv.slice(-5); p.kp = p.kp.slice(-4); p.sh = p.sh.slice(-3); p.pu = p.pu.slice(0, 8); p.rs = p.rs.slice(-3); if (p.ar) p.ar = p.ar.slice(0, 6); }
   return p;
@@ -9224,7 +9251,7 @@ function updateCar(dt) {
   const car = c.car;
   Object.assign(car.st, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, speed: c.vF });
   if (T.trail ? mtbTick(c, dt, st, v0) : T.stunt ? motoTick(c, dt, st) : T.human && trickTick(c, dt, st)) return; // fell off
-  car.model.pose(c.x, c.y + flipY(c), c.z, c.yaw + (c.trick ? c.trick.spin : 0), c.pitch + (c.flip || 0), c.roll); car.model.roll(T.bike ? bikeLean(c, dt) : c.bodyRoll, T.bike ? 0 : c.bodyPitch); car.model.spin(c.vF * dt, c.steer * 0.55);
+  car.model.pose(c.x, c.y + flipY(c), c.z, c.yaw + (c.trick ? c.trick.spin : 0), c.pitch + (c.flip || 0) + (c.wh || 0), c.roll); car.model.roll(T.bike ? bikeLean(c, dt) : c.bodyRoll, T.bike ? 0 : c.bodyPitch); car.model.spin(c.vF * dt, c.steer * 0.55);
   ME.x = c.x; ME.y = c.y; ME.z = c.z; ME.yaw = c.yaw; ME.anim = 'drive'; ME.speed = 0;
   const sp = Math.abs(c.vF);
   if (Math.abs(c.vS || 0) > 3.5 && !c.air && sp > 5) FX.burst('smoke', c.x - Math.sin(c.yaw) * T.wb / 2, c.y + 0.2, c.z - Math.cos(c.yaw) * T.wb / 2, 0, 0, 0, 1);
@@ -9586,9 +9613,13 @@ function snowTrick(c, t, dt, st) {
 // in the air: W = frontflip, S = backflip, A/D = spin round. Let go and the bike turns back by itself, but slowly.
 // Land on your wheels (a whole number of turns) for cash; land on your head or sideways and you fly off.
 function motoCrash(c, dmg, msg) {
-  const v = { x: c.vx, z: c.vz }, sp = Math.hypot(v.x, v.z); c.flip = 0; c.pitch = 0; if (c.trick) { c.trick.spin = 0; c.trick.air = 0; } c.hp = Math.max(5, c.hp - 12);
+  const v = { x: c.vx, z: c.vz }, sp = Math.hypot(v.x, v.z); c.flip = 0; c.wh = 0; c.whT = 0; c.pitch = 0; if (c.trick) { c.trick.spin = 0; c.trick.air = 0; } c.hp = Math.max(5, c.hp - 12);
   exitCar(true); ME.vx = v.x * 0.5; ME.vz = v.z * 0.5; ME.vy = 2.5 + Math.min(4, sp * 0.2); ME.y += 0.5; ME.onGround = false; ME.softFall = dmg < 60;
   CAM.shake = 0.6; AUDIO.crash(ME.x, ME.y, ME.z, 1); FX.burst('dust', ME.x, ME.y + 0.5, ME.z, 0, 1, 0, 30); UI.feed(msg + (MTB.helmet ? ' Je helm redt je!' : ''), 'k'); applyDamage(Math.round(dmg * (MTB.helmet ? 0.5 : 1)), null, 'mtb'); return true;
+}
+function wheelieEnd(c) {
+  const t = c.whT || 0; c.whT = 0; if (t < 2) return;
+  const cash = Math.min(400, Math.round(t * 18)); giveCash(cash, `Wheelie ${t.toFixed(1).replace('.', ',')} s`); if (t > 6) UI.banner('Mega wheelie!', `${t.toFixed(1).replace('.', ',')} seconden · +${fmtCash(cash)}`, 'win', 2000); AUDIO.tone(760, 0.1, 'triangle', 0.07);
 }
 function motoTick(c, dt, st) {
   const t = c.trick || (c.trick = { spin: 0, air: 0 }), k = INPUT.k; if (c.flip == null) c.flip = 0;
@@ -9600,8 +9631,14 @@ function motoTick(c, dt, st) {
       else if (c.flip) { const to = Math.sign(c.flip) * Math.ceil(Math.abs(c.flip) / TAU - 0.4) * TAU; c.flip += clamp(to - c.flip, -dt * 5, dt * 5); }
       if (st) t.spin += st * dt * 5.5; else t.spin += clamp(Math.round(t.spin / TAU) * TAU - t.spin, -dt * 3.5, dt * 3.5);
     }
+    c.wh = Math.max(0, (c.wh || 0) - dt * 1.5); wheelieEnd(c);
     return false;
   }
+  // wheelie: hold Shift on the ground; the front wheel comes up and you balance on the back wheel
+  { const sp = Math.hypot(c.vx, c.vz), up = (k.ShiftLeft || k.ShiftRight) && sp > 3, want = up ? 0.62 + Math.sin(gameNow() / 260) * 0.06 : 0;
+    c.wh = (c.wh || 0) + (want - (c.wh || 0)) * Math.min(1, dt * (up ? 3 : 6));
+    if (up && c.wh > 0.3) c.whT = (c.whT || 0) + dt; else if (!up) wheelieEnd(c);
+    if (!MOTO.whHint && sp > 6) { MOTO.whHint = true; setTimeout(() => UI.feed('Tip: houd Shift ingedrukt voor een wheelie!', 'm'), 6000); } }
   c.jumped = false;
   if (t.air > 0) {
     const air = t.air, hard = c.landV || 0, sp = Math.hypot(c.vx, c.vz), front = c.flip < 0, flips = Math.round(Math.abs(c.flip) / TAU), spins = Math.round(Math.abs(t.spin) / TAU);
@@ -11438,7 +11475,7 @@ function renderPhone(list, T) {
 function taxiDests() {
   const out = [];
   if (HOME.door) out.push({ n: 'Thuis', x: HOME.door.x, z: HOME.door.z + 2 });
-  if (MOTO.pits) out.push({ n: 'Crossbaan Desierto (crossmotoren)', x: MOTO.pits.x, z: MOTO.pits.z + 4 });
+  if (MOTO.pits) out.push({ n: 'Motorpark Desierto (crossmotoren)', x: MOTO.pits.x, z: MOTO.pits.z + 4 });
   if (BIZP.cx != null) out.push({ n: 'Het Zakenplein (je bedrijven)', x: BIZP.cx, z: BIZP.cz + 12 });
   if (MARKET.cx != null) out.push({ n: 'De markt', x: MARKET.cx - 34, z: MARKET.cz });
   if (XMKT.cx != null) out.push({ n: 'De kerstmarkt', x: XMKT.cx + 34, z: XMKT.cz });
@@ -13166,7 +13203,7 @@ const UI = {
       if (h < 0) col = mix(cShal, cDeep, smooth(0, 22, -h));
       else {
         if (h < 3.3 && inland(x, z) < 60) col = cSand;
-        else { col = mix(cLow, cHigh, smooth(6, 70, h)); { const w = woodR(x, z); if (w < 620) col = mix(col, [58, 88, 46], smooth(620, 480, w) * 0.85); } col = mix(col, cRock, smooth(100, 170, h)); col = mix(col, [247, 250, 255], snowAt(x, z)); const dd = z < -900 && x > 400 ? desertD(x, z) : 0; if (dd > 0) col = mix(col, h > 30 ? [170, 92, 58] : [226, 164, 106], smooth(0, 60, dd)); }
+        else { col = mix(cLow, cHigh, smooth(6, 70, h)); { const w = woodR(x, z); if (w < 620) col = mix(col, [58, 88, 46], smooth(620, 480, w) * 0.85); } col = mix(col, cRock, smooth(100, 170, h)); col = mix(col, [247, 250, 255], snowAt(x, z)); const dd = z < -900 && x > 400 ? desertD(x, z) : 0; if (dd > 0) col = mix(col, h > 30 ? [170, 92, 58] : [226, 164, 106], smooth(0, 60, dd)); if (crossD(x, z) < 6) col = [160, 154, 146]; }
         const sh = clamp(1 + (heightAt(x - 5, z - 5) - heightAt(x + 5, z + 5)) * 0.022, 0.72, 1.2);
         col = [col[0] * sh, col[1] * sh, col[2] * sh];
       }
@@ -13354,7 +13391,7 @@ const UI = {
       dead: ['Even wachten', [['Esc', 'Menu']]],
       car: ['Auto', [['W / ↑', 'Gas'], ['S / ↓', 'Rem / achteruit'], ['A D / ← →', 'Sturen'], ['Spatie', 'Handrem'], ['H', 'Toeter'], ['F', 'Uitstappen'], ['E', 'Tanken / garage'], ['K', 'Vast? Terug op de weg'], ...common]],
       tank: ['Tank', [['W / ↑', 'Gas'], ['S / ↓', 'Rem / achteruit'], ['A D', 'Sturen'], ['Muis', 'Koepel richten'], ['Linkermuis', 'Kanon (1,7 s)'], ['Rechtermuis', 'Inzoomen'], ['F', 'Uitstappen'], ...common]],
-      bike: ['Motor', [['W / ↑', 'Gas'], ['S / ↓', 'Rem'], ['A D', 'Sturen'], ['Spatie', 'Handrem'], ['H', 'Toeter'], ['F', 'Afstappen'], ['K', 'Vast? Terug op de weg'], ...common]],
+      bike: ['Motor', [['W / ↑', 'Gas'], ['S / ↓', 'Rem'], ['A D', 'Sturen'], ['Spatie', 'Handrem'], ['Shift', 'Wheelie (crossmotor)'], ['H', 'Toeter'], ['F', 'Afstappen'], ['K', 'Vast? Terug op de weg'], ...common]],
       human: ['Skate / fiets', [['W', 'Trappen / duwen'], ['S', 'Remmen'], ['A D', 'Sturen'], ['Spatie', 'Springen'], ['A D (lucht)', 'Draaien (truc)'], ['F', 'Afstappen'], ...common]],
       mtb: ['Mountainbike', [['W', 'Trappen'], ['S', 'Remmen'], ['A D', 'Sturen'], ['Spatie', 'Springen'], ['S (lucht)', 'Achterwaartse salto'], ['A D (lucht)', 'Draaien (truc)'], ['E', 'Shuttlebus (beneden)'], ['F', 'Afstappen'], ...common]],
       ski: ['Skiën', [['W', 'Afzetten'], ['S', 'Remmen'], ['A D', 'Sturen'], ['Spatie', 'Springen'], ['A D (lucht)', 'Draaien (truc)'], ['E', 'Skilift (beneden)'], ['B', 'Op je rug doen'], ['F', 'Ski\'s uitdoen'], ...common]],
@@ -13739,7 +13776,7 @@ function gameUpdate(dt) {
   updateRace(dt);
   updateWeapon(dt);
   updateRob(dt);
-  if (CARSIM && CARSIM.T.bike) { const c = CARSIM; poseRider(PLAYER, c.x, c.y + flipY(c), c.z, c.yaw + (c.trick ? c.trick.spin : 0), c.pitch + (c.flip || 0), (c.lean || 0) + (T_BIKE_ROLL(c)), c.T); PLAYER.update(dt, { speed: 0, anim: c.T.stand ? 'idle' : 'drive' }); if (c.T.ski || c.T.board) skiPose(PLAYER, c.vF, c.T); }
+  if (CARSIM && CARSIM.T.bike) { const c = CARSIM; poseRider(PLAYER, c.x, c.y + flipY(c), c.z, c.yaw + (c.trick ? c.trick.spin : 0), c.pitch + (c.flip || 0) + (c.wh || 0), (c.lean || 0) + (T_BIKE_ROLL(c)), c.T); PLAYER.update(dt, { speed: 0, anim: c.T.stand ? 'idle' : 'drive' }); if (c.T.ski || c.T.board) skiPose(PLAYER, c.vF, c.T); }
   else if (PLAYER.root.visible) {
     PLAYER.root.position.set(ME.x, ME.y, ME.z); PLAYER.root.rotation.set(0, ME.yaw, 0);
     const aimPose = ME.aim || (gameNow() - ME.lastShotT < 700 && canShoot());

@@ -648,6 +648,7 @@ function blockType(i, j) {
   if (i === -3 && j === 1) return 'school';
   if (i === -3 && j === 4) return 'skate';
   if (i === 6 && j === 3) return 'casino'; // Casino Solara, next to the hotel
+  if (i === 2 && j === 2) return 'biz';    // het Zakenplein: a building for every business you can start
   if (i === 0 && j === 2) return 'jobs';   // the Werkplein: job agency and work vehicles
   if (i === 4 && j === 2) return 'xmas';   // the Christmas market, next to the park   // Kroeg 't Anker, open 18:00-03:00  // Hotel Solara: robbable rooms on 3 floors
   return 'build';
@@ -1037,6 +1038,7 @@ function placeName(x, z) {
     if (x > CX(0) - 9 && x < CX(1) && z < RZ[1]) return 'Politiebureau';
     if (z > RZ[CITY.bz - 1] + 20) return 'Ocean Boulevard';
     if (x > CX(4) && z > RZ[1] - 20 && z < RZ[2] + 10 && x < CX(5)) return 'Parque Flamingo';
+    if (BIZP.cx != null && Math.abs(x - BIZP.cx) < 42 && Math.abs(z - BIZP.cz) < 42) return 'Zakenplein';
     if (Math.hypot(x - DTX, z - DTZ) < 150) return 'Downtown Solara';
     return 'Solara City';
   }
@@ -1746,7 +1748,7 @@ function buildCity() {
     }
     const tintOf = st => st === 'glass' ? colHex([0xffffff, 0xdcecff, 0xe2fff4, 0xf4f0ff][Math.floor(rng() * 4)]) :
       st === 'concrete' ? colHex([0xffffff, 0xf3e7d3, 0xe3ddd2, 0xf7dccb][Math.floor(rng() * 4)]) : colHex(pastel[Math.floor(rng() * pastel.length)]);
-    const empty = b.type === 'casino' || b.type === 'jobs'; // built elsewhere; the old buildings are only "rolled", not placed
+    const empty = b.type === 'casino' || b.type === 'jobs' || b.type === 'biz'; // built elsewhere; the old buildings are only "rolled", not placed
     if (b.type === 'build' || empty) {
       COLS_OFF = empty;
       const f = smooth(330, 40, Math.hypot(b.cx - DTX, b.cz - DTZ));
@@ -9192,7 +9194,7 @@ function updateOnFoot(dt) {
     const c = nearestCar(), rc = RIDE.cand;
     if (rc && (!c || rc.d < boxDist(ME.x, ME.z, c.st, c.model.T))) enterRide(rc); else if (c) enterCar(c);
   }
-  if (!frozen && !(casinoInput() || seatInput() || stadInput() || jobInput() || airportInput() || diveInput() || skiInput() || woodInput() || doorInput() || villaInput() || iceRaceInput() || marketInput() || mafiaInput())) { storeInput(); homeInput(); hotelInput(); pubInput(); }
+  if (!frozen && !(casinoInput() || seatInput() || stadInput() || jobInput() || airportInput() || diveInput() || skiInput() || woodInput() || doorInput() || villaInput() || bizInput() || iceRaceInput() || marketInput() || mafiaInput())) { storeInput(); homeInput(); hotelInput(); pubInput(); }
   if (INPUT.pressed.KeyK && !frozen && now - GAME.unstuckT > 8000) { GAME.unstuckT = now; unstick(); }
 }
 function unstick() {
@@ -11253,6 +11255,7 @@ function renderPhone(list, T) {
 function taxiDests() {
   const out = [];
   if (HOME.door) out.push({ n: 'Thuis', x: HOME.door.x, z: HOME.door.z + 2 });
+  if (BIZP.cx != null) out.push({ n: 'Het Zakenplein (je bedrijven)', x: BIZP.cx, z: BIZP.cz + 12 });
   if (MARKET.cx != null) out.push({ n: 'De markt', x: MARKET.cx - 34, z: MARKET.cz });
   if (XMKT.cx != null) out.push({ n: 'De kerstmarkt', x: XMKT.cx + 34, z: XMKT.cz });
   if (PUB.door) out.push({ n: "Kroeg 't Anker", x: PUB.door.x, z: PUB.door.z + 3 });
@@ -12736,6 +12739,11 @@ function updateBiz() {
   }
   if (any && (BIZ.saveT = (BIZ.saveT || 0) + 1) % 10 === 0) saveBiz();
 }
+function bizStart(b) {
+  if (ME.cash < b.price || BIZ.own[b.id]) return; giveCash(-b.price, `${b.name} gestart`);
+  BIZ.own[b.id] = { lvl: 1, xp: 0, till: 0, spent: b.price }; saveBiz(); bizSigns(); AUDIO.cash();
+  UI.banner('Je eigen bedrijf!', `${b.icon} ${b.name} op het Zakenplein is nu van jou`, 'win', 3200); PHONE.biz = b.id; PHONE.page = 'biz1'; renderMenu();
+}
 function renderBiz(list, T, back) {
   if (PHONE.page === 'biz') {
     const owned = BIZ_TYPES.filter(b => BIZ.own[b.id]), till = bizTillTotal();
@@ -12748,13 +12756,16 @@ function renderBiz(list, T, back) {
     }
     for (const b of BIZ_TYPES) if (!BIZ.own[b.id]) {
       const s0 = { lvl: 1, xp: 0 };
-      menuRow(list, `${b.icon} ${b.name}`, `${b.info} · begint met ${fmtCash(bizPerMin(b, s0))}/min`, `Starten ${fmtCash(b.price)}`, ME.cash >= b.price, () => {
-        if (ME.cash < b.price || BIZ.own[b.id]) return; giveCash(-b.price, `${b.name} gestart`);
-        BIZ.own[b.id] = { lvl: 1, xp: 0, till: 0, spent: b.price }; saveBiz(); AUDIO.cash();
-        UI.banner('Je eigen bedrijf!', `${b.icon} ${b.name} is geopend`, 'win', 3200); PHONE.biz = b.id; PHONE.page = 'biz1'; renderMenu();
-      });
+      menuRow(list, `${b.icon} ${b.name}`, `${b.info} · begint met ${fmtCash(bizPerMin(b, s0))}/min · gebouw op het Zakenplein`, `Starten ${fmtCash(b.price)}`, ME.cash >= b.price, () => bizStart(b));
     }
     back(); return true;
+  }
+  if (PHONE.page === 'bizbuy') {
+    const b = bizType(PHONE.biz); if (!b || BIZ.own[b.id]) { PHONE.page = BIZ.own[PHONE.biz] ? 'biz1' : 'biz'; renderMenu(); return true; }
+    T(`${b.icon} ${b.name} · te koop`, `${b.info}. Verdient geld zolang je speelt; upgraden en veel spelen levert steeds meer op.`);
+    menuRow(list, 'Bedrijf starten', `Begint met ${fmtCash(bizPerMin(b, { lvl: 1, xp: 0 }))} per minuut · tot ${fmtCash(bizPerMin(b, { lvl: BIZ_MAXLVL, xp: BIZ_XP_FULL }))} per minuut als het helemaal uitgebouwd is`, `Starten ${fmtCash(b.price)}`, ME.cash >= b.price, () => bizStart(b));
+    menuRow(list, '🏢 Alle bedrijven', 'Bekijk al je bedrijven', 'Openen', true, () => { PHONE.page = 'biz'; renderMenu(); });
+    return true;
   }
   if (PHONE.page === 'biz1') {
     const b = bizType(PHONE.biz), s = b && BIZ.own[b.id];
@@ -12766,18 +12777,87 @@ function renderBiz(list, T, back) {
       const c = bizUpCost(b, s), next = bizPerMin(b, { lvl: s.lvl + 1, xp: s.xp });
       menuRow(list, `⬆️ Upgraden naar niveau ${s.lvl + 1}`, `Groter, mooier, meer personeel · daarna ${fmtCash(next)}/min`, `Upgraden ${fmtCash(c)}`, ME.cash >= c, () => {
         const c2 = bizUpCost(b, s); if (ME.cash < c2 || s.lvl >= BIZ_MAXLVL) return; giveCash(-c2, `${b.name} geüpgraded`);
-        s.lvl++; s.spent += c2; saveBiz(); AUDIO.cash(); UI.banner('Upgrade!', `${b.name} is nu niveau ${s.lvl}`, 'win', 2400); renderMenu();
+        s.lvl++; s.spent += c2; saveBiz(); bizSigns(); AUDIO.cash(); UI.banner('Upgrade!', `${b.name} is nu niveau ${s.lvl}`, 'win', 2400); renderMenu();
       });
     } else { menuRow(list, '⬆️ Maximaal niveau', 'Dit bedrijf is helemaal uitgebouwd!', '', false, () => { }); list.lastChild.querySelector('button').remove(); }
     menuRow(list, `⭐ Ervaring ${bizStars(s)} (${pct}%)`, pct < 100 ? `Groeit terwijl je speelt · nu ×${bizXpMult(s).toFixed(2).replace(".", ",")} inkomen, straks ×2,00 (nog ${Math.ceil(BIZ_XP_FULL - s.xp)} min spelen)` : 'Topbedrijf! Je verdient het dubbele', '', false, () => { }); list.lastChild.querySelector('button').remove();
     const back2 = Math.round(s.spent * 0.5);
     menuRow(list, 'Verkopen', `Je krijgt ${fmtCash(back2)} terug (50% van wat je erin stak) plus de kassa`, `Verkopen ${fmtCash(back2)}`, true, () => {
-      bizCollect(b.id); delete BIZ.own[b.id]; saveBiz(); giveCash(back2, `${b.name} verkocht`); AUDIO.cash(); PHONE.page = 'biz'; renderMenu();
+      bizCollect(b.id); delete BIZ.own[b.id]; saveBiz(); bizSigns(); giveCash(back2, `${b.name} verkocht`); AUDIO.cash(); PHONE.page = 'biz'; renderMenu();
     });
     menuRow(list, '← Terug', '', 'Terug', true, () => { PHONE.page = 'biz'; renderMenu(); });
     return true;
   }
   return false;
+}
+
+// ---------- HET ZAKENPLEIN: a city block with a real building for every business ----------
+// North row faces the street to the north, south row the street to the south. Walk up to the front door and press E.
+// The board next to the door says TE KOOP or VAN JOU with the level; it is redrawn when you buy, upgrade or sell.
+const BIZ_LOOK = { // h = height, wall / trim colour, neon sign text and colour
+  lemon: { h: 6, wall: 0xfff2a8, trim: 0xf2c200, sign: 'LIMONADE', col: '#ffe23a' },
+  coffee: { h: 9, wall: 0xe9d9c4, trim: 0x6b3f22, sign: 'KOFFIE', col: '#ffb46a' },
+  wash: { h: 8, wall: 0xdcefff, trim: 0x1d6fd0, sign: 'CARWASH', col: '#5fc8ff' },
+  food: { h: 11, wall: 0xf4e2c4, trim: 0xb8322a, sign: 'RESTAURANT', col: '#ff6a4a' },
+  club: { h: 14, wall: 0x24202e, trim: 0x8e2ad0, sign: 'NACHTCLUB', col: '#ff4ae0' },
+  hotel: { h: 34, wall: 0xf4f1ea, trim: 0xc9a227, sign: 'HOTEL', col: '#ffd76a' },
+};
+const BIZP = { cx: null, cz: null, spots: [] }; // spots: { id, door: {x,z}, cv, tex }
+function buildBizPlaza() {
+  const b = BLOCKS.find(q => q.type === 'biz'); if (!b) return;
+  const y = CH + SLAB, wall = new GB(), trim = new GB(), glass = new GB(), plaza = new GB(), glow = new GB(), W = 22, D = 15;
+  plaza.box(b.x0 + 2, y - 0.2, b.z0 + 21, b.x1 - 2, y + 0.03, b.z1 - 21, 4, colHex(0xd9cdb8), { sides: false });
+  // the fountain in the middle
+  trim.box(b.cx - 5, y, b.cz - 5, b.cx + 5, y + 0.7, b.cz + 5, 2, colHex(0xbfb6a6)); addBoxCol(b.cx - 5, b.cz - 5, b.cx + 5, b.cz + 5, y - 1, y + 0.7);
+  glow.box(b.cx - 4.4, y + 0.55, b.cz - 4.4, b.cx + 4.4, y + 0.62, b.cz + 4.4, 2, colHex(0x3ac8e8), { sides: false });
+  trim.box(b.cx - 0.6, y + 0.7, b.cz - 0.6, b.cx + 0.6, y + 3.2, b.cz + 0.6, 2, colHex(0xbfb6a6));
+  BIZ_TYPES.forEach((t, k) => {
+    const L = BIZ_LOOK[t.id], north = k < 3, cx = b.cx + (k % 3 - 1) * 25, s = north ? -1 : 1; // s: which way the front faces (z)
+    const Zf = north ? b.z0 + 4 : b.z1 - 4, Zb = Zf - s * D, z0 = Math.min(Zf, Zb), z1 = Math.max(Zf, Zb), x0 = cx - W / 2, x1 = cx + W / 2, H = L.h;
+    wall.box(x0, y, z0, x1, y + H, z1, 4, colHex(L.wall)); addBoxCol(x0, z0, x1, z1, y - 1, y + H + 1);
+    trim.box(x0 - 0.3, y + H, z0 - 0.3, x1 + 0.3, y + H + 0.6, z1 + 0.3, 2, colHex(L.trim));
+    // windows on every floor, a big shop window and a door at street level
+    for (let f = 3.6; f < H - 1.5; f += 3.4) for (let u = x0 + 1.5; u < x1 - 2; u += 3.2) glass.box(u, y + f + 0.5, Zf - 0.04 * s, u + 2.2, y + f + 2.4, Zf + 0.08 * s, 4, WHITE);
+    glass.box(x0 + 1.5, y + 0.4, Math.min(Zf, Zf + 0.08 * s), cx - 2, y + 3, Math.max(Zf, Zf + 0.08 * s), 4, WHITE);
+    trim.box(cx - 1.2, y, Math.min(Zf, Zf + 0.12 * s), cx + 1.2, y + 2.7, Math.max(Zf, Zf + 0.12 * s), 2, colHex(0x2b2f3a));
+    trim.box(x0 + 0.5, y + 3, Math.min(Zf, Zf + 1.8 * s), x1 - 0.5, y + 3.2, Math.max(Zf, Zf + 1.8 * s), 2, colHex(L.trim)); // awning
+    // neon name sign above the door
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.2), new THREE.MeshBasicMaterial({ map: signTex(L.sign, L.col), toneMapped: false }));
+    sg.position.set(cx, y + Math.min(H - 1.4, 5.2), Zf + 0.12 * s); sg.rotation.y = north ? Math.PI : 0; scene.add(sg);
+    // the status board next to the door
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const bd = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    bd.position.set(cx + 5.5, y + 1.7, Zf + 0.14 * s); bd.rotation.y = north ? Math.PI : 0; scene.add(bd);
+    BIZP.spots.push({ id: t.id, door: { x: cx, z: Zf + 2.2 * s }, cv, tex });
+  });
+  wall.mesh(new THREE.MeshStandardMaterial({ map: TEX.detail, vertexColors: true, roughness: 0.85 })); trim.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); glass.mesh(FACADE.glass, false);
+  plaza.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.detail, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false); glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), false);
+  BIZP.cx = b.cx; BIZP.cz = b.cz; bizSigns();
+}
+function bizSigns() {
+  for (const p of BIZP.spots) {
+    const t = bizType(p.id), s = BIZ.own[p.id], g = p.cv.getContext('2d');
+    g.fillStyle = s ? '#1d5a30' : '#ffffff'; g.fillRect(0, 0, 512, 256); g.strokeStyle = BIZ_LOOK[p.id].col; g.lineWidth = 14; g.strokeRect(7, 7, 498, 242);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 54px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillStyle = s ? '#ffffff' : '#1a1a1a'; g.fillText(`${t.name.toUpperCase()}`, 256, 62);
+    g.font = '900 64px "Anton", Impact, sans-serif'; g.fillStyle = s ? '#ffe28a' : '#c0392b'; g.fillText(s ? 'VAN JOU' : 'TE KOOP', 256, 140);
+    g.font = '600 34px "Barlow Condensed", sans-serif'; g.fillStyle = s ? '#ffffff' : '#333333';
+    g.fillText(s ? `Niveau ${s.lvl} · ${fmtCash(bizPerMin(t, s))} per minuut` : `${fmtCash(t.price)} · druk op E`, 256, 208);
+    p.tex.needsUpdate = true;
+  }
+}
+function bizSpot() {
+  if (CARSIM || ME.dead || ME.busted || ME.sit || BIZP.cx == null) return null;
+  for (const p of BIZP.spots) if (Math.hypot(ME.x - p.door.x, ME.z - p.door.z) < 2.6 && Math.abs(ME.y - (CH + SLAB)) < 2) return p;
+  return null;
+}
+function bizPrompt() {
+  const p = bizSpot(); if (!p) return ''; const t = bizType(p.id), s = BIZ.own[p.id];
+  return s ? `E · ${t.icon} Jouw ${t.name} (kassa ${fmtCash(s.till)})` : `E · ${t.icon} ${t.name} starten (${fmtCash(t.price)})`;
+}
+function bizInput() {
+  if (!INPUT.pressed.KeyE || MENU.open) return false; const p = bizSpot(); if (!p) return false;
+  PHONE.biz = p.id; PHONE.page = BIZ.own[p.id] ? 'biz1' : 'bizbuy'; openMenu('phone'); return true;
 }
 
 // ======================= UI =======================
@@ -12868,6 +12948,7 @@ const UI = {
     if (ST.gate) out.push({ x: STAD.cx, z: STAD.cz, kind: 'tag', a: { t: 'St', c: '#ff7a1f' } });
     if (PISTE.top) { out.push({ x: PISTE.top.x, z: PISTE.top.z, kind: 'tag', a: { t: 'Sl', c: '#3aa0d8' } }, { x: SKV.x, z: SKV.z, kind: 'tag', a: { t: 'Dp', c: '#1b6f9a' } }); for (const h of SKI.huts) if (h.onHill) out.push({ x: h.x, z: h.z, kind: 'tag', a: { t: 'Hu', c: '#8a5a34' } }); }
     if (PLACES.light) out.push({ x: PLACES.light.x, z: PLACES.light.z, kind: 'light' });
+    for (const p of BIZP.spots) out.push({ x: p.door.x, z: p.door.z, kind: 'tag', a: { t: 'Bz', c: BIZ.own[p.id] ? '#1d8f4a' : '#c9a227' } });
     for (const v of VILLAS) out.push(villaMine(v) ? { x: v.cx, z: v.cz, kind: 'myvilla' } : { x: v.cx, z: v.cz, kind: 'tag', a: { t: 'Vi', c: '#2a9d8f' } });
     out.push({ x: MEGA.x, z: MEGA.z, kind: 'tag', a: { t: 'XL', c: '#1d7a3a' } });
     if (PLACES.king) out.push({ x: PLACES.king.x, z: PLACES.king.z - 12, kind: 'king' });
@@ -13109,6 +13190,7 @@ const UI = {
     else if (fuelPrompt()) pr = fuelPrompt();
     else if (racePrompt()) pr = racePrompt();
     else if (villaPrompt()) pr = villaPrompt();
+    else if (bizPrompt()) pr = bizPrompt();
     else if (homePrompt()) pr = homePrompt();
     else if (hotelPrompt()) pr = hotelPrompt();
     else if (pubPrompt()) pr = pubPrompt();
@@ -13193,7 +13275,7 @@ async function boot() {
   await step(28, 'Wegen aanleggen…'); buildRoadNetwork(); carveRoads(); indexRoads(); planGasStations(); planSnow();
   await step(36, 'Texturen schilderen…'); buildTextures();
   await step(46, 'Zee en lucht…'); buildEnvironment(); buildTerrain(); buildWater(); buildRoadMeshes();
-  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildEast(); buildVerde(); buildMegaTree(); buildKingStatue(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildDesert(); buildForest(); buildDive(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
+  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildBizPlaza(); buildEast(); buildVerde(); buildMegaTree(); buildKingStatue(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildDesert(); buildForest(); buildDive(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
   await step(70, 'Palmbomen planten…'); buildVegetation(); collectSpawns();
   for (const sp of ESC_SPAWNS) if (inCityRect(sp.x, sp.z, 80)) RESPAWNS.push(sp); if (RESPAWNS.length < 2) RESPAWNS.push(...ESC_SPAWNS);
   await step(80, 'Inwoners en verkeer…'); buildPeds(); buildCars(); FX.init();
@@ -13211,7 +13293,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { BIZ, updateBiz, bizCollect, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
+  window.__TH = { BIZ, BIZP, updateBiz, bizCollect, bizSigns, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 

@@ -6189,6 +6189,7 @@ const MOTO = {
   hw: 9, // half the width of the loop and of every jump
   paths: [], // [0] = the loop; the rest are straight freestyle lines
   grid: null, tiles: new Map(), gx0: 0, gz0: 0, gw: 0, gh: 0, cell: 0.5,
+  rails: [], // grind rails: x0/z0 = start, dx/dz = direction, L = length, h0/h1 = height above the ground at the start/end, a small kicker (H, Lk) just before
   bowls: [], // round bowls: x/z = centre, the same wall shape as a halfpipe but all the way round
   pipes: [], // halfpipes along z: x = middle, z0..z1, F = half the flat bottom, R / th = radius and steepest angle of the walls, deck, out = ramp down outside
   run: null, best: 0, hint: false, lastS: null,
@@ -6340,6 +6341,16 @@ function mxGenerate() {
     if (!ok) continue; MOTO.pipes.push(P); np++;
     for (let z = P.z0 - 10; z <= P.z1 + 10; z += 3) for (let x = P.x - P.span - 10; x <= P.x + P.span + 10; x += 3) occ.add(key(x, z));
   }
+  // grind rails, each with a small kicker in front: a few in a rail garden next to the north pits, the rest spread out
+  const railKinds = [{ L: 12, H: 1.3, drop: 0, name: 'Rail' }, { L: 20, H: 1.5, drop: 0.6, name: 'Down-rail' }, { L: 28, H: 1.4, drop: 0, name: 'Lange rail' }, { L: 16, H: 1.7, drop: 0.9, name: 'Steile rail' }, { L: 10, H: 1.1, drop: 0, name: 'Box-rail', box: true }];
+  const tryRail = (k, x0, z0, a) => {
+    const dx = Math.sin(a), dz = Math.cos(a), Lk = Math.round(k.H * 3.6 + 1);
+    for (let q = -Lk - 26; q <= k.L + 22; q += 3) for (const v of [-4, 0, 4]) if (!free(x0 + dx * q - dz * v, z0 + dz * q + dx * v)) return false;
+    MOTO.rails.push({ x0, z0, dx, dz, L: k.L, h0: k.H - 0.1, h1: k.H - 0.1 - k.drop, H: k.H, Lk, name: k.name, box: !!k.box, col: MX_COLS[MOTO.rails.length % MX_COLS.length] });
+    for (let q = -Lk - 26; q <= k.L + 22; q += 2) mark(x0 + dx * q, z0 + dz * q, 7); return true;
+  };
+  for (let t = 0; t < 400 && MOTO.rails.length < 6; t++) tryRail(railKinds[MOTO.rails.length % railKinds.length], 1200 + (rng() * 2 - 1) * 150, -1560 + (rng() * 2 - 1) * 150, Math.floor(rng() * 8) * Math.PI / 4);
+  for (let t = 0; t < 3000 && MOTO.rails.length < 30; t++) tryRail(railKinds[Math.floor(rng() * railKinds.length)], DES.x + (rng() * 2 - 1) * 620, DES.z + (rng() * 2 - 1) * 620, rng() * TAU);
   // jump lines everywhere else: long lines first, then short ones and single jumps in the gaps
   let nl = 0, ni = 0;
   for (let t = 0; t < 20000 && nl < 150; t++) {
@@ -6371,6 +6382,7 @@ function buildCross() {
     const h = mxProfile(P, s); if (h <= 0.001) continue; mxAt(P, s, _p);
     for (let v = -hw; v <= hw; v += 0.2) { const x = _p.x - _p.dz * v, z = _p.z + _p.dx * v; mxSet(Math.round((x - MOTO.gx0) / MOTO.cell), Math.round((z - MOTO.gz0) / MOTO.cell), h); }
   }
+  for (const R of MOTO.rails) for (let u = 0; u <= R.Lk; u += 0.2) { const h = R.H * Math.pow(u / R.Lk, 1.3), q = u - R.Lk - 0.6; for (let v = -1.7; v <= 1.7; v += 0.2) { const x = R.x0 + R.dx * q - R.dz * v, z = R.z0 + R.dz * q + R.dx * v; mxSet(Math.round((x - MOTO.gx0) / MOTO.cell), Math.round((z - MOTO.gz0) / MOTO.cell), h); } }
   for (const P of MOTO.bowls) for (let z = P.z - P.span; z <= P.z + P.span; z += MOTO.cell) for (let x = P.x - P.span; x <= P.x + P.span; x += MOTO.cell) { const h = hpH(P, Math.hypot(x - P.x, z - P.z)); if (h > 0.001) mxSet(Math.round((x - MOTO.gx0) / MOTO.cell), Math.round((z - MOTO.gz0) / MOTO.cell), h); }
   for (const P of MOTO.pipes) for (let z = P.z0; z <= P.z1 + 0.01; z += MOTO.cell) for (let x = P.x - P.span; x <= P.x + P.span; x += MOTO.cell) { const h = hpH(P, Math.abs(x - P.x)); if (h > 0.001) mxSet(Math.round((x - MOTO.gx0) / MOTO.cell), Math.round((z - MOTO.gz0) / MOTO.cell), h); }
   PLATFORMS.push({ minx: MOTO.gx0, maxx: MOTO.gx0 + MOTO.gw * MOTO.cell, minz: MOTO.gz0, maxz: MOTO.gz0 + MOTO.gh * MOTO.cell, zr: -1e9, h0: 0, h1: 0, hf: (x, z) => { const e = crossE(x, z); return e > 0.02 ? heightAt(x, z) + e : -1e9; } });
@@ -6453,7 +6465,7 @@ function buildCross() {
   { // the north pits, where the old western town was: dirt bikes next to the halfpipes
     const px = 1200, pz = -1724, gy = heightAt(px, pz);
     [0x111111, 0xff7a1f, 0x5fc8ff, 0xffffff, 0xff4ae0, 0x2fbf5a].forEach((c, k) => PARK_SPOTS.push({ x: px - 10 + k * 4, z: pz + 2, yaw: Math.PI / 2, type: 'dirtbike', color: c }));
-    addSign(px, gy, pz - 5.2, 0, 7.4, ['MOTORPARK NOORD', 'Halfpipes · Monsterschans · Gigaschans', 'Crossmotoren gaan nooit kapot', 'en hebben altijd benzine'], '#ff7a1f', '#ffffff');
+    addSign(px, gy, pz - 5.2, 0, 7.4, ['MOTORPARK NOORD', 'Halfpipes · Bowls · Rails · Gigaschans', 'Rails: rij over het schansje de rail op', 'Spatie = van de rail af springen'], '#ff7a1f', '#ffffff');
     MOTO.pits2 = { x: px, z: pz + 6 }; PLACES.desert = MOTO.pits2; ESC_SPAWNS.push({ x: px, z: pz + 8, yaw: -Math.PI / 2, n: 'Motorpark Desierto' });
   }
   mxDecor(K);
@@ -6468,6 +6480,22 @@ function twoSided(g, a, b, c, d, col) {
 function mxDecor(K) {
   const rng = mulberry32(9917), occ = MOTO.gen.occ, key = (x, z) => Math.floor(x / 6) * 100000 + Math.floor(z / 6), _p = {};
   const open = (x, z, r = 4) => desertD(x, z) > 60 && !roadNearest(x, z, 10) && !GAS.some(g => Math.hypot(g.cx - x, g.cz - z) < 40) && !occ.has(key(x, z)) && !occ.has(key(x + r, z)) && !occ.has(key(x - r, z)) && !occ.has(key(x, z + r)) && !occ.has(key(x, z - r));
+  // the rails and their kickers
+  { const rg = new GB(), cs = colHex(0x8f8780);
+    for (const R of MOTO.rails) {
+      const fc = colHex(R.col), at = (q, v, h) => { const x = R.x0 + R.dx * q - R.dz * v, z = R.z0 + R.dz * q + R.dx * v; return [x, heightAt(x, z) + h, z]; }, kh = u => R.H * Math.pow(clamp(u / R.Lk, 0, 1), 1.3) + 0.06, W = 1.7;
+      for (let u = 0; u < R.Lk - 0.01; u += 0.5) { const q0 = u - R.Lk - 0.6, q1 = q0 + 0.5, lip = u > R.Lk - 0.8;
+        rg.quad(at(q0, -W, kh(u)), at(q0, W, kh(u)), at(q1, W, kh(u + 0.5)), at(q1, -W, kh(u + 0.5)), [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], lip ? WHITE : cs);
+        for (const v of [-W, W]) twoSided(rg, at(q0, v, -0.3), at(q1, v, -0.3), at(q1, v, kh(u + 0.5)), at(q0, v, kh(u)), fc); }
+      twoSided(rg, at(-0.6, -W, -0.3), at(-0.6, W, -0.3), at(-0.6, W, kh(R.Lk)), at(-0.6, -W, kh(R.Lk)), fc);
+      const top = q => lerp(R.h0, R.h1, q / R.L), a = at(0, 0, top(0)), b = at(R.L, 0, top(R.L));
+      if (R.box) { for (let q = 0; q < R.L - 0.01; q += 1) { const q1 = Math.min(R.L, q + 1); rg.quad(at(q, -0.35, top(q)), at(q, 0.35, top(q)), at(q1, 0.35, top(q1)), at(q1, -0.35, top(q1)), [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], colHex(0xc9ccd0)); for (const v of [-0.35, 0.35]) twoSided(rg, at(q, v, 0), at(q1, v, 0), at(q1, v, top(q1)), at(q, v, top(q)), fc); } }
+      else { K.bar(a[0], a[1] - 0.06, a[2], b[0], b[1] - 0.06, b[2], 0.07, 0xd8dade); for (let q = 0.4; q <= R.L; q += Math.max(2, R.L / Math.ceil(R.L / 4))) { const p = at(Math.min(q, R.L - 0.4), 0, top(Math.min(q, R.L - 0.4))); K.bar(p[0], p[1] - 0.06, p[2], p[0], p[1] - top(Math.min(q, R.L - 0.4)) - 0.05, p[2], 0.05, R.col); } }
+      for (const q of [0.3, R.L - 0.3]) { const p = at(q, 0, 0); addCircCol(p[0], p[2], R.box ? 0.4 : 0.12, p[1] - 1, p[1] + top(q) - 0.25); }
+      const sp = at(-R.Lk - 4, 3.5, 0); K.bar(sp[0], sp[1], sp[2], sp[0], sp[1] + 1.6, sp[2], 0.04, 0x3a3d42); K.B(sp[0] - 0.4, sp[1] + 1.3, sp[2] - 0.4, sp[0] + 0.4, sp[1] + 1.9, sp[2] + 0.4, R.col);
+    }
+    rg.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.detail, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  }
   // tyre stacks next to every jump, a little outside the flags
   for (const P of MOTO.paths) for (const f of P.feats) { mxAt(P, f.s - 3, _p); for (const sd of [-1, 1]) { const v = sd * (MOTO.hw + 6.5), x = _p.x - _p.dz * v, z = _p.z + _p.dx * v, g = heightAt(x, z); for (let k = 0; k < 3; k++) K.cyl(0.55, 0.55, 0.3, k === 2 ? 0x2a2b2e : 0x17181a, x, g + k * 0.3, z, 10); K.cyl(0.3, 0.3, 0.02, 0x3a3d42, x, g + 0.91, z, 8); addCircCol(x, z, 0.6, g - 1, g + 0.9); } }
   // light masts on a loose grid
@@ -6498,6 +6526,30 @@ function mxDecor(K) {
   }
   const skm = sk.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), false); skm.receiveShadow = false;
   MOTO.gen.masts = nm; MOTO.gen.groups = nc;
+}
+// ---------- grinding: jump onto a rail from its kicker and slide along it ----------
+const railY = (R, q) => { const x = R.x0 + R.dx * q, z = R.z0 + R.dz * q; return heightAt(x, z) + lerp(R.h0, R.h1, q / R.L); };
+function railTry(c) { // in the air: land on a rail if you are right above it and riding along it
+  for (const R of MOTO.rails) {
+    const ox = c.x - R.x0, oz = c.z - R.z0, q = ox * R.dx + oz * R.dz, lat = -ox * R.dz + oz * R.dx; if (q < -0.3 || q > R.L - 1 || Math.abs(lat) > 1.3) continue;
+    const dy = c.y - railY(R, Math.max(0, q)); if (dy < -0.6 || dy > 3) continue; // a magnet: anywhere just above the rail pulls you onto it
+    const al = Math.sin(c.yaw) * R.dx + Math.cos(c.yaw) * R.dz; if (Math.abs(al) < 0.75 || Math.abs(wrapA(c.flip || 0)) > 1.2) continue;
+    const dir = Math.sign(al), v = clamp(Math.abs(c.vx * R.dx + c.vz * R.dz), 6, 22);
+    c.grind = { R, q: Math.max(0, q), dir, v, t: 0, off: dy }; c.flip = 0; if (!MOTO.railHint) { MOTO.railHint = true; UI.feed('Grind! Spatie = van de rail af springen', 'm'); } if (c.trick) { c.trick.spin = 0; c.trick.air = 0; } AUDIO.tone(220, 0.08, 'sawtooth', 0.05); return true;
+  }
+  return false;
+}
+function grindTick(c, dt, t) { // returns false (you never fall off a rail)
+  const g = c.grind, R = g.R; g.t += dt; g.v = Math.max(4, g.v - dt * 1.2); g.q += g.dir * g.v * dt;
+  const yaw = Math.atan2(R.dx * g.dir, R.dz * g.dir), off = g.q < 0 || g.q > R.L, hop = INPUT.pressed.Space;
+  const q = clamp(g.q, 0, R.L); c.x = R.x0 + R.dx * q; c.z = R.z0 + R.dz * q; g.off *= Math.exp(-dt * 12); c.y = railY(R, q) + g.off; c.yaw = yaw; c.yawRate = 0; c.vx = Math.sin(yaw) * g.v; c.vz = Math.cos(yaw) * g.v; c.vF = g.v; c.vS = 0; c.vy = 0; c.air = true; c.roll = Math.sin(g.t * 9) * 0.05; c.pitch = -g.dir * Math.atan((R.h1 - R.h0) / R.L); t.air = 0;
+  if (Math.random() < dt * 30) FX.burst('spark', c.x, c.y + 0.05, c.z, -Math.sin(yaw), 0.4, -Math.cos(yaw), 2);
+  Object.assign(c.car.st, { x: c.x, y: c.y, z: c.z, yaw: c.yaw });
+  if (off || hop) { // off the end (or hop off with Space): back in the air, a little pop
+    c.grind = null; c.vy = hop ? 5 : 2; c.y += 0.1; c.jumped = true; t.air = 0.01;
+    const m = Math.round(g.t * g.v); if (g.t > 0.4) { const cash = Math.min(350, Math.round(15 + m * 7)); giveCash(cash, `Grind ${m} m (${R.name})`); if (m >= 15) UI.banner('Grind!', `${m} meter over de ${R.name.toLowerCase()} · +${fmtCash(cash)}`, 'win', 1600); AUDIO.tone(990, 0.1, 'triangle', 0.07); }
+  }
+  return false;
 }
 // ---------- lap times: ride a whole lap of the loop on a motorbike, through the start/finish gate ----------
 try { MOTO.best = parseFloat(localStorage.getItem('lbt_mx_best')) || 0; } catch (e) { }
@@ -7949,7 +8001,7 @@ Object.assign(CAR_TYPES, {
   rally: { L: 4.2, W: 1.9, r: 0.36, wb: 2.6, yb: 0.98, yr: 1.48, ws0: 0.8, ws1: 0.05, rw0: -1.15, rw1: -1.7, nose: 0.62, hood: 0.82, tail: 1.05, max: 64, acc: 16, grip: 10.8, rally: true, name: 'Rallyauto' },
   electric: { L: 4.7, W: 1.92, r: 0.35, wb: 2.9, yb: 0.9, yr: 1.42, ws0: 1.05, ws1: 0.1, rw0: -1.1, rw1: -1.9, nose: 0.6, hood: 0.72, tail: 0.92, max: 66, acc: 17, grip: 10, name: 'Elektrische auto' },
   truck: { L: 7.4, W: 2.4, r: 0.5, wb: 4.5, yb: 1.5, yr: 2.9, ws0: 2.75, ws1: 2.35, rw0: 1.35, rw1: 1.3, nose: 1.3, hood: 1.45, tail: 1.45, bed: true, cargo: true, max: 34, acc: 6, grip: 7.5, name: 'Vrachtwagen' },
-  dirtbike: { L: 2.15, W: 0.8, r: 0.36, wb: 1.45, yb: 0.98, yr: 1.3, nose: 1.0, max: 50, acc: 15, grip: 10, bike: true, seat: 0.98, stunt: true, invuln: true, infFuel: true, name: 'Crossmotor' },
+  dirtbike: { L: 2.15, W: 0.8, r: 0.36, wb: 1.45, yb: 0.98, yr: 1.3, nose: 1.0, max: 62, acc: 24, grip: 10, bike: true, seat: 0.98, stunt: true, invuln: true, infFuel: true, name: 'Crossmotor' },
   moped: { L: 1.8, W: 0.7, r: 0.24, wb: 1.25, yb: 0.7, yr: 1.2, nose: 0.85, max: 25, acc: 7, grip: 10, bike: true, seat: 0.78, name: 'Scooter' },
   touring: { L: 2.5, W: 0.95, r: 0.34, wb: 1.65, yb: 0.92, yr: 1.3, nose: 1.0, max: 58, acc: 11.5, grip: 10.5, bike: true, seat: 0.82, name: 'Toermotor' },
   superbike: { L: 2.1, W: 0.78, r: 0.31, wb: 1.42, yb: 0.92, yr: 1.25, nose: 0.9, max: 82, acc: 22, grip: 12, bike: true, seat: 0.9, name: 'Superbike' },
@@ -9750,6 +9802,7 @@ function wheelieEnd(c) {
 function motoTick(c, dt, st) {
   const t = c.trick || (c.trick = { spin: 0, air: 0 }), k = INPUT.k; if (c.flip == null) c.flip = 0;
   if (!MOTO.hint) { MOTO.hint = true; UI.feed('Crossmotor: spring en doe in de lucht W = frontflip, S = backflip, A/D = draaien', 'm'); }
+  if (c.grind || (c.air && MOTO.rails.length && railTry(c))) return grindTick(c, dt, t); // on a rail
   if (c.air) {
     if (c.hpT) { const p = c.hpT; p.t += dt; c.yaw = wrapA(p.y0 + p.d * smooth(0.1, 0.85, p.t / p.T)); } // halfpipe: turn round at the top
     t.air += dt; if (t.air > 0.15) {

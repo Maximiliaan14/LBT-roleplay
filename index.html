@@ -6200,7 +6200,7 @@ function mxPath(pts, closed, feats) {
   if (closed) P.pts.push({ x: pts[0].x, z: pts[0].z });
   for (let i = 1; i < P.pts.length; i++) P.S.push(P.S[i - 1] + Math.hypot(P.pts[i].x - P.pts[i - 1].x, P.pts[i].z - P.pts[i - 1].z));
   P.len = P.S[P.S.length - 1];
-  for (const f of P.feats) { if (f.s < 1) f.s = Math.round(P.len * f.s); f.e = f.s + (f.k === 'table' ? f.Lk + f.top + f.Ll : f.k === 'double' ? f.Lk + f.gap + f.Ll : f.n * f.P); }
+  for (const f of P.feats) { if (f.s < 1) f.s = Math.round(P.len * f.s); f.e = f.s + (f.k === 'table' ? f.Lk + f.top + f.Ll : f.k === 'double' ? f.Lk + f.gap + f.Ll : f.k === 'kick' ? f.Lk : f.n * f.P); }
   MOTO.paths.push(P); return P;
 }
 (() => {
@@ -6261,6 +6261,7 @@ function mxProfile(P, s) {
   for (const f of P.feats) {
     if (s < f.s || s > f.e) continue; const u = s - f.s;
     if (f.k === 'whoops') return f.H * Math.sin(Math.PI * u / f.P) ** 2;
+    if (f.k === 'kick') return f.H * Math.pow(u / f.Lk, 1.35); // a lone kicker: land on the flat stone behind it
     if (u <= f.Lk) return f.H * Math.pow(u / f.Lk, 1.35); // the kicker: steeper towards the lip
     if (f.k === 'table') { if (u <= f.Lk + f.top) return f.H; return f.H * (1 - smooth(0, 1, (u - f.Lk - f.top) / f.Ll)); }
     if (u <= f.Lk + f.gap) return 0; // the gap
@@ -6305,7 +6306,51 @@ function crossE(x, z) {
   if (!MOTO.tiles.has((ix >> 6) * 4096 + (iz >> 6)) && !MOTO.tiles.has(((ix + 1) >> 6) * 4096 + ((iz + 1) >> 6))) return 0;
   return lerp(lerp(mxGet(ix, iz), mxGet(ix + 1, iz), tx), lerp(mxGet(ix, iz + 1), mxGet(ix + 1, iz + 1), tx), tz);
 }
+// ---------- fill the whole park: many more jump lines and halfpipes wherever there is room (the same for every player: fixed seed) ----------
+const MX_COLS = [0xff7a1f, 0x1d6fd0, 0xd81f2a, 0xffd23a, 0x2fbf5a, 0x8e44ad, 0x16b5c9, 0xff4ae0];
+const MX_NAMES = ['Kameel', 'Raket', 'Vulkaan', 'De Muur', 'Kanon', 'Schorpioen', 'Cactus', 'Dakpan', 'Zandstorm', 'Adelaar', 'Tornado', 'De Beul', 'Lanceerbaan', 'Bliksem', 'Pyramide', 'Coyote'];
+function mxGenerate() {
+  const rng = mulberry32(7731), occ = new Set(), C = 6, key = (x, z) => Math.floor(x / C) * 100000 + Math.floor(z / C), _q = {};
+  const mark = (x, z, r) => { for (let a = -r; a <= r; a += C / 2) for (let b = -r; b <= r; b += C / 2) if (a * a + b * b <= r * r + C) occ.add(key(x + a, z + b)); };
+  const free = (x, z, m = 0) => !occ.has(key(x, z)) && desertD(x, z) > 75 + m && !roadNearest(x, z, 14) && !GAS.some(g => Math.hypot(g.cx - x, g.cz - z) < 50);
+  for (const P of MOTO.paths) for (let s = 0; s <= P.len; s += 2) { mxAt(P, s, _q); mark(_q.x, _q.z, MOTO.hw + 8); }
+  for (const P of MOTO.pipes) for (let z = P.z0 - 8; z <= P.z1 + 8; z += 3) for (let x = P.x - P.span - 8; x <= P.x + P.span + 8; x += 3) occ.add(key(x, z));
+  { const g = mxAt(MOTO_LOOP, 120, {}); mark(g.x, g.z - 25, 34); const q = mxAt(MOTO_LOOP, MOTO_LOOP.len - 40, {}); mark(q.x + 10, q.z - 28, 30); mark(1200, -1724, 30); }
+  // more halfpipes (along z, like the others)
+  const kinds = [{ F: 4, R: 7, th: 1.0, deck: 2.5, out: 11, name: 'Mini halfpipe' }, { F: 5, R: 9, th: 1.05, deck: 3, out: 14, name: 'Halfpipe' }, { F: 6, R: 12, th: 1.13, deck: 3.5, out: 18, name: 'Mega halfpipe' }, { F: 5, R: 10, th: 1.2, deck: 3, out: 16, name: 'Steile halfpipe' }];
+  let np = 0;
+  for (let t = 0; t < 900 && np < 7; t++) {
+    const k = kinds[np % kinds.length], P = Object.assign({}, k), len = 55 + Math.floor(rng() * 40);
+    P.x = DES.x + (rng() * 2 - 1) * 620; P.z0 = DES.z + (rng() * 2 - 1) * 620; P.z1 = P.z0 + len;
+    P.e = P.R * Math.sin(P.th); P.H = P.R * (1 - Math.cos(P.th)); P.span = P.F + P.e + P.deck + P.out;
+    let ok = true; for (let z = P.z0 - 10; z <= P.z1 + 10 && ok; z += 4) for (let x = P.x - P.span - 4; x <= P.x + P.span + 4 && ok; x += 4) if (!free(x, z, 10)) ok = false;
+    if (!ok) continue; MOTO.pipes.push(P); np++;
+    for (let z = P.z0 - 10; z <= P.z1 + 10; z += 3) for (let x = P.x - P.span - 10; x <= P.x + P.span + 10; x += 3) occ.add(key(x, z));
+  }
+  // jump lines everywhere else: long lines first, then short ones and single jumps in the gaps
+  let nl = 0, ni = 0;
+  for (let t = 0; t < 20000 && nl < 150; t++) {
+    const L = t < 5000 ? 150 + Math.floor(rng() * 150) : t < 11000 ? 80 + Math.floor(rng() * 120) : 50 + Math.floor(rng() * 40), a = rng() * TAU, cx = DES.x + (rng() * 2 - 1) * 640, cz = DES.z + (rng() * 2 - 1) * 640, dx = Math.sin(a), dz = Math.cos(a), x0 = cx - dx * L / 2, z0 = cz - dz * L / 2;
+    let ok = true; for (let s = -12; s <= L + 12 && ok; s += 3) for (const v of [-(MOTO.hw + 4), 0, MOTO.hw + 4]) if (!free(x0 + dx * s - dz * v, z0 + dz * s + dx * v)) { ok = false; break; }
+    if (!ok) continue;
+    const feats = []; let s = 25 + rng() * 15;
+    while (true) {
+      const r = rng(), big = rng() < 0.3, H = big ? 4 + rng() * 4 : 1.6 + rng() * 2.6, f = r < 0.3 ? { k: 'double', H, Lk: Math.round(H * 2.8 + 3), gap: Math.round(H * 3 + 4), Ll: Math.round(H * 5 + 8) } : r < 0.55 ? { k: 'table', H, Lk: Math.round(H * 2.8 + 3), top: Math.round(6 + rng() * 10), Ll: Math.round(H * 3.5 + 6) } : r < 0.8 ? { k: 'kick', H: Math.min(H, 4.5), Lk: Math.round(Math.min(H, 4.5) * 2.6 + 3) } : { k: 'whoops', H: 0.5 + rng() * 0.4, n: 5 + Math.floor(rng() * 5), P: 4.5 + rng() };
+      f.H = Math.round(f.H * 10) / 10; f.s = Math.round(s);
+      const e = f.s + (f.k === 'table' ? f.Lk + f.top + f.Ll : f.k === 'double' ? f.Lk + f.gap + f.Ll : f.k === 'kick' ? f.Lk : f.n * f.P);
+      if (e > L - 15) break;
+      if (f.H >= 4) f.name = MX_NAMES[ni++ % MX_NAMES.length];
+      feats.push(f); s = e + (f.k === 'kick' ? 30 : 18) + rng() * 22;
+    }
+    if (!feats.length) continue;
+    const pts = []; for (let q = 0; q <= L; q += 1) pts.push({ x: x0 + dx * q, z: z0 + dz * q });
+    const P = mxPath(pts, false, feats); P.bare = true; nl++;
+    for (let q = -8; q <= L + 8; q += 2) mark(x0 + dx * q, z0 + dz * q, MOTO.hw + 9);
+  }
+  MOTO.gen = { pipes: np, lines: nl, occ };
+}
 function buildCross() {
+  mxGenerate();
   const hw = MOTO.hw, _p = {};
   // ---------- the height grid for the jumps, and the platform that makes them solid ----------
   MOTO.gx0 = DES.x - 820; MOTO.gz0 = DES.z - 820; MOTO.gw = MOTO.gh = Math.ceil(1640 / MOTO.cell); MOTO.grid = true;
@@ -6317,23 +6362,28 @@ function buildCross() {
   PLATFORMS.push({ minx: MOTO.gx0, maxx: MOTO.gx0 + MOTO.gw * MOTO.cell, minz: MOTO.gz0, maxz: MOTO.gz0 + MOTO.gh * MOTO.cell, zr: -1e9, h0: 0, h1: 0, hf: (x, z) => { const e = crossE(x, z); return e > 0.02 ? heightAt(x, z) + e : -1e9; } });
   // ---------- the stone lanes with the jumps in them, white lines along the edges ----------
   const lane = new GB(), side = new GB(), paint = new GB(), K = airKit(0); K.list = [];
-  const cS = [colHex(0x8f8780), colHex(0x7a736d), colHex(0xa39b92)], V = [-hw, -hw * 0.35, hw * 0.35, hw];
+  const cS = [colHex(0x8f8780), colHex(0x7a736d), colHex(0xa39b92)], V = [-hw, -hw * 0.35, hw * 0.35, hw], c3m = new Map(), C3 = h => { let c = c3m.get(h); if (!c) c3m.set(h, c = colHex(h)); return c; };
   for (const P of MOTO.paths) {
     const row = s => { mxAt(P, s, _p); const e = mxProfile(P, s); return V.map(v => { const x = _p.x - _p.dz * v, z = _p.z + _p.dx * v; return [x, heightAt(x, z) + e + 0.08, z]; }); };
-    const wall = (p, q) => { const a2 = [p[0], heightAt(p[0], p[2]) - 0.3, p[2]], b2 = [q[0], heightAt(q[0], q[2]) - 0.3, q[2]]; side.quad(a2, b2, q, p, [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1], cS[1]); };
-    let a = row(0), aE = mxProfile(P, 0);
-    for (let s = 0.5; s <= P.len + 0.01; s += (mxProfile(P, s) > 0 || mxProfile(P, s + 1) > 0) ? 0.25 : 1) {
-      const b = row(s), bE = mxProfile(P, s);
-      for (let k = 0; k < V.length - 1; k++) lane.quad(a[k], a[k + 1], b[k + 1], b[k], [0, 1, 0], [V[k] * 0.25, s * 0.25, V[k + 1] * 0.25, s * 0.25, V[k + 1] * 0.25, s * 0.25 + 0.25, V[k] * 0.25, s * 0.25 + 0.25], k === 1 ? cS[2] : cS[0]);
+    const featAt = s => { for (const f of P.feats) if (s >= f.s - 0.3 && s <= f.e + 0.3) return f; return null; };
+    const wall = (p, q, col) => { const a2 = [p[0], heightAt(p[0], p[2]) - 0.3, p[2]], b2 = [q[0], heightAt(q[0], q[2]) - 0.3, q[2]]; twoSided(side, a2, b2, q, p, col); };
+    const ranges = P.bare ? P.feats.map(f => [Math.max(0, f.s - 6), Math.min(P.len, f.e + 6)]) : [[0, P.len]];
+    for (const [r0, r1] of ranges) {
+    let a = row(r0), aE = mxProfile(P, r0);
+    for (let s = r0 + 0.5; s <= r1 + 0.01; s += (mxProfile(P, s) > 0 || mxProfile(P, s + 1) > 0) ? (P.bare ? 0.5 : 0.25) : 1) {
+      const b = row(s), bE = mxProfile(P, s), f = featAt(s), fc = f ? C3(MX_COLS[(P.feats.indexOf(f) + MOTO.paths.indexOf(P)) % MX_COLS.length]) : cS[1];
+      const lip = f && f.k !== 'whoops' && s - f.s > f.Lk - 1.3 && s - f.s <= f.Lk + 0.01; // a striped edge on the lip of every kicker
+      for (let k = 0; k < V.length - 1; k++) lane.quad(a[k], a[k + 1], b[k + 1], b[k], [0, 1, 0], [V[k] * 0.25, s * 0.25, V[k + 1] * 0.25, s * 0.25, V[k + 1] * 0.25, s * 0.25 + 0.25, V[k] * 0.25, s * 0.25 + 0.25], lip ? (k === 1 ? WHITE : fc) : k === 1 ? cS[2] : cS[0]);
       for (const [k, d] of [[0, 0.4], [V.length - 1, -0.4]]) { mxAt(P, s, _p); const nx = -_p.dz * d, nz = _p.dx * d; paint.quad([a[k][0], a[k][1] + 0.01, a[k][2]], [a[k][0] + nx, a[k][1] + 0.01, a[k][2] + nz], [b[k][0] + nx, b[k][1] + 0.01, b[k][2] + nz], [b[k][0], b[k][1] + 0.01, b[k][2]], [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], WHITE); }
-      if (aE > 0.02 || bE > 0.02) { wall(a[0], b[0]); wall(a[V.length - 1], b[V.length - 1]); } // the sides of a jump
-      if (aE - bE > 0.4) wall(a[0], a[V.length - 1]); // the lip of a kicker
-      if (bE - aE > 0.4) wall(b[0], b[V.length - 1]); // the face of a landing
+      if (aE > 0.02 || bE > 0.02) { wall(a[0], b[0], fc); wall(a[V.length - 1], b[V.length - 1], fc); } // the sides of a jump, in the colour of the jump
+      if (aE - bE > 0.4) wall(a[0], a[V.length - 1], fc); // the lip of a kicker
+      if (bE - aE > 0.4) wall(b[0], b[V.length - 1], fc); // the face of a landing
       a = b; aE = bE;
+    }
     }
   }
   const sm = { vertexColors: true, map: TEX.detail, roughness: 0.9, side: THREE.DoubleSide };
-  lane.mesh(new THREE.MeshStandardMaterial(Object.assign({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, sm))).receiveShadow = true; side.mesh(new THREE.MeshStandardMaterial(sm));
+  lane.mesh(new THREE.MeshStandardMaterial(Object.assign({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, sm))).receiveShadow = true; side.mesh(new THREE.MeshStandardMaterial(Object.assign({}, sm, { side: THREE.FrontSide })));
   paint.mesh(new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide }), false);
   // ---------- flags at every jump (thin, a little away from the edge) ----------
   for (const P of MOTO.paths) for (const f of P.feats) for (const s of [f.s, f.e]) { mxAt(P, s, _p); for (const sd of [-1, 1]) {
@@ -6383,7 +6433,48 @@ function buildCross() {
     addSign(px, gy, pz - 5.2, 0, 7.4, ['MOTORPARK NOORD', 'Halfpipes · Monsterschans · Gigaschans', 'Crossmotoren gaan nooit kapot', 'en hebben altijd benzine'], '#ff7a1f', '#ffffff');
     MOTO.pits2 = { x: px, z: pz + 6 }; PLACES.desert = MOTO.pits2; ESC_SPAWNS.push({ x: px, z: pz + 8, yaw: -Math.PI / 2, n: 'Motorpark Desierto' });
   }
+  mxDecor(K);
   K.finish(SKI.mat, SKI.lit, SKI.glass, K.list);
+}
+// a quad seen from both sides, each side with its own real normal (so no side gets the dark light from below)
+function twoSided(g, a, b, c, d, col) {
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]; let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; n = n.map(q => q / l);
+  const uv = [0, 0, 1, 0, 1, 1, 0, 1]; g.quad(a, b, c, d, n, uv, col); g.quad(a, d, c, b, n.map(q => -q), uv, col);
+}
+// ---------- details all over the park: light masts, tyre stacks, containers, pit tents, banners and skid marks ----------
+function mxDecor(K) {
+  const rng = mulberry32(9917), occ = MOTO.gen.occ, key = (x, z) => Math.floor(x / 6) * 100000 + Math.floor(z / 6), _p = {};
+  const open = (x, z, r = 4) => desertD(x, z) > 60 && !roadNearest(x, z, 10) && !GAS.some(g => Math.hypot(g.cx - x, g.cz - z) < 40) && !occ.has(key(x, z)) && !occ.has(key(x + r, z)) && !occ.has(key(x - r, z)) && !occ.has(key(x, z + r)) && !occ.has(key(x, z - r));
+  // tyre stacks next to every jump, a little outside the flags
+  for (const P of MOTO.paths) for (const f of P.feats) { mxAt(P, f.s - 3, _p); for (const sd of [-1, 1]) { const v = sd * (MOTO.hw + 6.5), x = _p.x - _p.dz * v, z = _p.z + _p.dx * v, g = heightAt(x, z); for (let k = 0; k < 3; k++) K.cyl(0.55, 0.55, 0.3, k === 2 ? 0x2a2b2e : 0x17181a, x, g + k * 0.3, z, 10); K.cyl(0.3, 0.3, 0.02, 0x3a3d42, x, g + 0.91, z, 8); addCircCol(x, z, 0.6, g - 1, g + 0.9); } }
+  // light masts on a loose grid
+  let nm = 0; for (let x = DES.x - 660; x <= DES.x + 660; x += 115) for (let z = DES.z - 660; z <= DES.z + 660; z += 115) {
+    const mx = x + (rng() - 0.5) * 40, mz = z + (rng() - 0.5) * 40; if (!open(mx, mz, 6)) continue; const g = heightAt(mx, mz);
+    K.cyl(0.3, 0.18, 16, 0x8a8f98, mx, g, mz, 8); K.B(mx - 1.8, g + 15.6, mz - 0.4, mx + 1.8, g + 16.6, mz + 0.4, 0x3a3d42); K.L(mx - 1.6, g + 15.5, mz - 0.3, mx + 1.6, g + 15.62, mz + 0.3, 0xfff4d0); K.B(mx - 0.6, g, mz - 0.6, mx + 0.6, g + 0.5, mz + 0.6, 0x9aa0a8); addCircCol(mx, mz, 0.45, g - 1, g + 16); nm++;
+  }
+  // containers and pit tents in little groups
+  let nc = 0; for (let t = 0; t < 600 && nc < 26; t++) {
+    const x = DES.x + (rng() * 2 - 1) * 640, z = DES.z + (rng() * 2 - 1) * 640; if (!open(x, z, 12) || !open(x + 8, z + 8, 6) || !open(x - 8, z - 8, 6)) continue; const g = heightAt(x, z), c = MX_COLS[Math.floor(rng() * MX_COLS.length)];
+    if (rng() < 0.55) { const L = 6, W = 1.25, H = 2.6, alongX = rng() < 0.5; const x0 = alongX ? x - L : x - W, x1 = alongX ? x + L : x + W, z0 = alongX ? z - W : z - L, z1 = alongX ? z + W : z + L; K.B(x0, g, z0, x1, g + H, z1, c, true); for (let k = -5; k <= 5; k++) { const o = k * 1.0; if (alongX) K.B(x + o - 0.06, g + 0.1, z0 - 0.04, x + o + 0.06, g + H - 0.1, z1 + 0.04, 0x3a3d42); else K.B(x0 - 0.04, g + 0.1, z + o - 0.06, x1 + 0.04, g + H - 0.1, z + o + 0.06, 0x3a3d42); } if (rng() < 0.5) K.B(x0, g + H, z0, x1, g + H * 2, z1, MX_COLS[Math.floor(rng() * MX_COLS.length)], true); }
+    else { for (const [a, b] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) K.bar(x + a, g, z + b, x + a, g + 2.6, z + b, 0.06, 0xd8dade); K.G(new THREE.ConeGeometry(4.6, 1.6, 4).rotateY(Math.PI / 4), c, x, g + 3.4, z); K.B(x - 2.2, g, z - 1.2, x + 2.2, g + 0.9, z + 0.4, 0xe9e2d0, true); K.cyl(0.3, 0.3, 0.9, 0x2a62c9, x + 2.6, g, z + 1.5, 10); K.cyl(0.3, 0.3, 0.9, 0xd81f2a, x + 2.6, g, z + 2.3, 10); }
+    nc++;
+  }
+  // sponsor banners along the jump lines
+  const texts = [['MX', '#ff7a1f'], ['SEND IT', '#ffd23a'], ['FLIP!', '#5fc8ff'], ['GAS GAS', '#4dff8a'], ['DESIERTO', '#ff4ae0'], ['360°', '#ffffff'], ['FULL THROTTLE', '#ff7a1f'], ['BIG AIR', '#ffd23a']], mats = texts.map(([t, c]) => new THREE.MeshBasicMaterial({ map: signTex(t, c), toneMapped: false, color: 0xdddddd, side: THREE.DoubleSide }));
+  MOTO.paths.forEach((P, i) => { if (i === 0) return; mxAt(P, 12, _p); const v = MOTO.hw + 4, x = _p.x - _p.dz * v, z = _p.z + _p.dx * v, g = heightAt(x, z), yaw = Math.atan2(_p.dx, _p.dz) + Math.PI / 2;
+    for (const sd of [-1, 1]) K.bar(x + Math.sin(yaw) * sd * 2.6, g, z + Math.cos(yaw) * sd * 2.6, x + Math.sin(yaw) * sd * 2.6, g + 2.4, z + Math.cos(yaw) * sd * 2.6, 0.06, 0x3a3d42);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 1.1), mats[i % mats.length]); m.position.set(x, g + 1.8, z); m.rotation.y = yaw + Math.PI / 2; scene.add(m); });
+  // skid marks and dark patches on the stone
+  const sk = new GB(), dk = colHex(0x1a1a1c);
+  for (let t = 0, n = 0; t < 3000 && n < 520; t++) {
+    const x = DES.x + (rng() * 2 - 1) * 660, z = DES.z + (rng() * 2 - 1) * 660; if (desertD(x, z) < 80 || roadNearest(x, z, 8)) continue; n++;
+    let a = rng() * TAU; const bend = (rng() - 0.5) * 0.25, w = 0.18 + rng() * 0.12, segs = 4 + Math.floor(rng() * 8); let px = x, pz = z;
+    for (let k = 0; k < segs; k++) { const nx = px + Math.sin(a) * 2.2, nz = pz + Math.cos(a) * 2.2, ox = Math.cos(a) * w, oz = -Math.sin(a) * w;
+      for (const off of [-0.45, 0.45]) { const ex = Math.cos(a) * off, ez = -Math.sin(a) * off; sk.quad([px + ex - ox, heightAt(px, pz) + 0.05, pz + ez - oz], [nx + ex - ox, heightAt(nx, nz) + 0.05, nz + ez - oz], [nx + ex + ox, heightAt(nx, nz) + 0.05, nz + ez + oz], [px + ex + ox, heightAt(px, pz) + 0.05, pz + ez + oz], [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], dk); }
+      px = nx; pz = nz; a += bend; }
+  }
+  const skm = sk.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), false); skm.receiveShadow = false;
+  MOTO.gen.masts = nm; MOTO.gen.groups = nc;
 }
 // ---------- lap times: ride a whole lap of the loop on a motorbike, through the start/finish gate ----------
 try { MOTO.best = parseFloat(localStorage.getItem('lbt_mx_best')) || 0; } catch (e) { }

@@ -399,6 +399,8 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const TAU = Math.PI * 2;
+// Christmas decorations: true = trees, lights, wreaths, Santa and the Christmas market; false = an ordinary city (the market becomes the Winterplein)
+const XMAS_ON = false;
 const wrapA = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 const lerpA = (a, b, t) => a + wrapA(b - a) * t;
 const num = (v, d = 0) => (typeof v === 'number' && isFinite(v)) ? v : d;
@@ -1058,7 +1060,7 @@ function placeName(x, z) {
   if (inTown(x, z, 25)) return TOWN.name;
   if (inBase(x, z, 25)) return BASE.name;
   for (const v of VILLAS) if (Math.abs(x - v.cx) < 22 && z > v.cz - 16 && z < v.cz + 36) return v.name;
-  if (Math.hypot(x - MEGA.x, z - MEGA.z) < 130) return 'Megakerstboom';
+  if (XMAS_ON && Math.hypot(x - MEGA.x, z - MEGA.z) < 130) return 'Megakerstboom';
   if (PLACES.king && Math.hypot(x - PLACES.king.x, z - PLACES.king.z + 12) < 20) return 'The King';
   if (inVerde(x, z, 30)) { const p = VV.plaza; return p && Math.abs(x - p.cx) < 50 && Math.abs(z - p.cz) < 50 ? 'Plaza Verde' : VV.name; }
   const D = inland(x, z);
@@ -3649,13 +3651,19 @@ function xmasTreeGeo() {
   return mergeV(parts);
 }
 function treeBulbs(x, y, z, s, n, out) {
+  if (!XMAS_ON) return;
   for (let i = 0; i < n; i++) { const h = 0.7 + Math.random() * 2.1, r = Math.max(0.12, 0.95 * (1 - (h - 0.5) / 2.7)) * 0.95, a = Math.random() * TAU; out.push([x + Math.cos(a) * r * s, y + h * s, z + Math.sin(a) * r * s]); }
 }
 function presents(gb, x, y, z, s = 1) {
+  if (!XMAS_ON) return;
   const cols = [0xd8322a, 0x2f6fd0, 0xffd23a, 0x3a8f6a, 0x9b59b6];
   for (let k = 0; k < 4; k++) { const a = k * 1.7 + x, px = x + Math.cos(a) * 1.0 * s, pz = z + Math.sin(a) * 1.0 * s, w = (0.25 + (k % 2) * 0.12) * s; gb.box(px - w, y, pz - w, px + w, y + w * 1.4, pz + w, 2, colHex(cols[k % 5])); gb.box(px - w - 0.01, y + w * 1.4 - 0.04, pz - 0.04, px + w + 0.01, y + w * 1.4 + 0.01, pz + 0.04, 2, colHex(0xffffff)); }
 }
 function buildChristmas() {
+  if (XMAS_ON) decorateCity();
+  buildSnowfall();
+}
+function decorateCity() {
   const y = CH + SLAB, trees = [], bulbs = [], gb = new GB();
   const tree = (x, ty, z, s, nb = 26, collide = true) => { trees.push({ x, y: ty, z, s, ry: x }); treeBulbs(x, ty, z, s, Math.round(nb * s), bulbs); presents(gb, x, ty, z, Math.min(2, s)); if (collide) addCircCol(x, z, 0.9 * s, ty, ty + 3 * s); };
   // a small tree on every street corner of every block, plus light strings between the street lamps
@@ -3704,7 +3712,9 @@ function buildChristmas() {
   }
   // Santa strolls through the market
   if (MARKET.cx != null) { const w = addWalker(4242, y, [{ x: MARKET.cx - 30, z: MARKET.cz + 1 }, { x: MARKET.cx + 30, z: MARKET.cz - 1 }], 0.8); scene.remove(w.hum.root); w.hum = makeSanta(); scene.add(w.hum.root); XMAS.santa = w; }
-  // falling snow around the camera
+}
+// falling snow around the camera (weather, all year round)
+function buildSnowfall() {
   const N = 2600, pos = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 120; pos[i * 3 + 1] = Math.random() * 60; pos[i * 3 + 2] = (Math.random() - 0.5) * 120; }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -3762,17 +3772,18 @@ function makeElf(seed) {
 
 // ======================= KERSTMARKT: detailed wooden chalets, a 70 m ice rink with skate rental, carousel, Santa's grotto =======================
 const XMKT = { cx: null, cz: null, rink: null, carousel: null, horses: [], vendors: [], santa: null, fires: [], smokes: [], steams: [], drinkers: [], elves: [], musicT: 0, step: 0, iceT: 0, rent: null };
+const XMKT_NAME = XMAS_ON ? 'Kerstmarkt' : 'Winterplein', XMKT_TAG = XMAS_ON ? { t: 'Km', c: '#c0392b' } : { t: 'Wi', c: '#2f8fd0' };
 const CHALETS = [
-  { name: 'Kerstlekkers', col: 0xd8322a, style: 'stol', goods: [0xd8322a, 0x1f6b35, 0xffd23a, 0xffffff], items: [{ name: 'Warme chocomel', price: 4, drink: 30, energy: 5 }, { name: 'Kerststol', price: 6, food: 35 }, { name: 'Kerstkransjes', price: 3, food: 12, energy: 6 }] },
+  { name: XMAS_ON ? 'Kerstlekkers' : 'Zoete lekkers', col: 0xd8322a, style: 'stol', goods: [0xd8322a, 0x1f6b35, 0xffd23a, 0xffffff], items: [{ name: 'Warme chocomel', price: 4, drink: 30, energy: 5 }, { name: XMAS_ON ? 'Kerststol' : 'Krentenbol', price: 6, food: 35 }, { name: XMAS_ON ? 'Kerstkransjes' : 'Koekjes', price: 3, food: 12, energy: 6 }] },
   { name: 'Poffertjes', col: 0xffb13a, style: 'plates', goods: [0xe0b070, 0xffffff, 0xc98a4a, 0xffd23a], items: [{ name: 'Poffertjes met poedersuiker', price: 5, food: 28 }, { name: 'Pannenkoek', price: 6, food: 35 }] },
   { name: 'Oliebollen', col: 0x8e5a3a, style: 'balls', goods: [0xa86a3a, 0xc98a4a, 0xffffff, 0x7a4a2a], items: [{ name: 'Oliebollen (3)', price: 5, food: 30 }, { name: 'Appelflap', price: 3, food: 18 }] },
   { name: 'Warme drankjes', col: 0x8e2f3a, style: 'mugs', goods: [0x8e2f3a, 0xd98c3a, 0xffffff, 0x5a3c22], items: [{ name: 'Kinderpunch', price: 4, drink: 35, energy: 4 }, { name: 'Warme appelsap', price: 3, drink: 35 }, { name: 'Glühwein', price: 5, drink: 28 }] },
   { name: 'Gebrande nootjes', col: 0xc9a24a, style: 'cones', goods: [0xc98a4a, 0xa86a3a, 0xffd23a, 0x7a4a2a], items: [{ name: 'Gebrande amandelen', price: 4, food: 16, energy: 8 }, { name: 'Warme kastanjes', price: 4, food: 18 }] },
   { name: 'Wafels', col: 0xf5c542, style: 'wafels', goods: [0xe9b23a, 0xffffff, 0xd8322a, 0x5a3c22], items: [{ name: 'Wafel met slagroom', price: 6, food: 30, energy: 4 }, { name: 'Wafel met chocolade', price: 6, food: 32 }] },
   { name: 'Braadworst', col: 0x6e4a34, style: 'grill', goods: [0xa8502a, 0xffd23a, 0xc98a4a, 0xd8322a], items: [{ name: 'Braadworst op brood', price: 6, food: 40 }, { name: 'Erwtensoep', price: 7, food: 40, drink: 15 }] },
-  { name: 'Snoep & kerstballen', col: 0x1f6b35, style: 'canes', goods: [0xd8322a, 0xffffff, 0x2f6fd0, 0xffd23a], items: [{ name: 'Zuurstok', price: 2, food: 6, energy: 8 }, { name: 'Chocolade kerstman', price: 4, food: 14, energy: 6 }, { name: 'Kerstbal (souvenir)', price: 8 }] },
+  { name: XMAS_ON ? 'Snoep & kerstballen' : 'Snoep', col: 0x1f6b35, style: 'canes', goods: [0xd8322a, 0xffffff, 0x2f6fd0, 0xffd23a], items: [{ name: 'Zuurstok', price: 2, food: 6, energy: 8 }, { name: XMAS_ON ? 'Chocolade kerstman' : 'Chocoladereep', price: 4, food: 14, energy: 6 }, { name: XMAS_ON ? 'Kerstbal (souvenir)' : 'Sneeuwbol (souvenir)', price: 8 }] },
   { name: 'Kaas & worst', col: 0xe0a82a, style: 'cheese', goods: [0xf2c14e, 0xe0a82a, 0x8a3a1a, 0xfff2c0], items: [{ name: 'Kaasplankje', price: 7, food: 30 }, { name: 'Rookworst', price: 5, food: 28 }] },
-  { name: 'Kaarsen & houtsnijwerk', col: 0x7a3a8e, style: 'candles', goods: [0xd8322a, 0xf4ecd8, 0x1f6b35, 0xc9a24a], items: [{ name: 'Kerstkaars (souvenir)', price: 6 }, { name: 'Houten rendier (souvenir)', price: 10 }] },
+  { name: 'Kaarsen & houtsnijwerk', col: 0x7a3a8e, style: 'candles', goods: [0xd8322a, 0xf4ecd8, 0x1f6b35, 0xc9a24a], items: [{ name: XMAS_ON ? 'Kerstkaars (souvenir)' : 'Kaars (souvenir)', price: 6 }, { name: XMAS_ON ? 'Houten rendier (souvenir)' : 'Houten beer (souvenir)', price: 10 }] },
   { name: 'Crêpes', col: 0xd86a9a, style: 'plates', goods: [0xf0d8a8, 0x5a3c22, 0xd8322a, 0xffffff], items: [{ name: 'Crêpe met suiker', price: 5, food: 26 }, { name: 'Crêpe met chocolade', price: 6, food: 30, energy: 4 }] },
   { name: 'Soep & stamppot', col: 0x3a7a8e, style: 'pot', goods: [0xd8502a, 0x4e7a2a, 0xffffff, 0x8a5a3a], items: [{ name: 'Tomatensoep', price: 5, food: 22, drink: 10 }, { name: 'Boerenkool met worst', price: 8, food: 50 }] },
 ];
@@ -3789,6 +3800,7 @@ function chaletRoof(x, y, z, w, d) {
 }
 // a Santa hat on any humanoid
 function santaHat(h, s = 1) {
+  if (!XMAS_ON) return;
   const R = new THREE.MeshStandardMaterial({ color: 0xc8202a, roughness: 0.7 }), W = new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.95 });
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.12 * s, 0.035, 8, 16).rotateX(Math.PI / 2), W); rim.position.y = 0.93; h.hips.add(rim);
   const c = new THREE.Mesh(new THREE.ConeGeometry(0.115 * s, 0.3, 12), R); c.position.set(0.03, 1.07, -0.03); c.rotation.z = -0.5; h.hips.add(c);
@@ -3828,7 +3840,7 @@ function twinkleBulbs(list, r = 0.1) {
     const l = list.filter((_, i) => i % 3 === g); if (!l.length) continue;
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     instChunks(geo, mat, l.map((p, i) => { const c = p[3] || BULB_COLS[(i * 7 + g) % BULB_COLS.length]; return { x: p[0], y: p[1], z: p[2], color: new THREE.Color(c[0], c[1], c[2]) }; }), { shadow: false, detail: true });
-    XMAS.bulbs.push(mat);
+    if (XMAS_ON) XMAS.bulbs.push(mat); else mat.color.setScalar(0.8);
   }
 }
 function iceTexture() {
@@ -3850,8 +3862,8 @@ function buildXmasMarket() {
   const cone = (x, yy, z, r, h, c, down = false) => P.cone.push({ x, y: y + yy + (down ? -h / 2 : h / 2), z, sx: r, sy: h, sz: r, color: c, rx: down ? Math.PI : 0 });
   const box = (x, yy, z, w, h, d, c, rx = 0, ry = 0, rz = 0) => P.box.push({ x, y: y + yy + h / 2, z, sx: w, sy: h, sz: d, color: c, rx, ry, rz });
   const fir = (x, z, s, col = true) => { P.fir.push({ x, y, z, s, ry: x * 3.1 }); if (col) addCircCol(x, z, 0.55 * s, y, y + 3 * s); };
-  const bigTree = (x, z, s, nb) => { P.tree.push({ x, y, z, s, ry: x }); treeBulbs(x, y, z, s, nb, XB); addCircCol(x, z, 0.9 * s, y, y + 3 * s); };
-  const garland = (x0, z0, x1, z1, yy, sag, nb = 3) => { const n = Math.max(6, Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.16)); for (let i = 0; i <= n; i++) { const f = i / n, x = lerp(x0, x1, f), z = lerp(z0, z1, f), yv = yy - Math.sin(((f * nb) % 1) * Math.PI) * sag; sph(x, yv, z, 0.075, 0x1f5a2e); if (i % 3 === 1) XB.push([x, y + yv - 0.06, z]); } };
+  const bigTree = (x, z, s, nb) => { if (!XMAS_ON) return; P.tree.push({ x, y, z, s, ry: x }); treeBulbs(x, y, z, s, nb, XB); addCircCol(x, z, 0.9 * s, y, y + 3 * s); };
+  const garland = (x0, z0, x1, z1, yy, sag, nb = 3) => { if (!XMAS_ON) return; const n = Math.max(6, Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.16)); for (let i = 0; i <= n; i++) { const f = i / n, x = lerp(x0, x1, f), z = lerp(z0, z1, f), yv = yy - Math.sin(((f * nb) % 1) * Math.PI) * sag; sph(x, yv, z, 0.075, 0x1f5a2e); if (i % 3 === 1) XB.push([x, y + yv - 0.06, z]); } };
   const keep = []; // spots where loose decoration must not land
   const free = (x, z, r = 1) => keep.every(k => Math.hypot(k[0] - x, k[1] - z) > k[2] + r);
 
@@ -3914,7 +3926,7 @@ function buildXmasMarket() {
     } else if (st === 'canes') {
       for (const t of [0.15, 0.55]) { const u = U(t); cyl(X(u), top, Z(0.3), 0.12, 0.16, 0xcfe8f8); for (let j = 0; j < 7; j++) { const a = j * 0.9; cyl(X(u + Math.cos(a) * 0.06), top + 0.05, Z(0.3 + Math.sin(a) * 0.06), 0.018, 0.4, j % 2 ? 0xffffff : 0xd8322a); sph(X(u + Math.cos(a) * 0.06), top + 0.45, Z(0.3 + Math.sin(a) * 0.06), 0.03, j % 2 ? 0xd8322a : 0xffffff); } }
       for (let i = 0; i < 12; i++) sph(X(lerp(0.6, W / 2 - 0.4, (i % 6) / 5)), top + 0.06 + (i > 5 ? 0.09 : 0), Z(0.15 + (i > 5 ? 0.1 : 0.25)), 0.065, [0xd8322a, 0x2f6fd0, 0xffd23a, 0x1f6b35, 0xc0c0c8, 0x9b59b6][i % 6]);
-      for (let i = 0; i < 4; i++) { const u = -W / 2 + 0.6 + i * 0.4; cyl(X(u), 2.0, Z(0.2), 0.004, 0.3, 0xdddddd); sph(X(u), 1.95, Z(0.2), 0.07, [0xd8322a, 0xffd23a, 0x2f6fd0, 0xc0c0c8][i]); } // baubles hanging from the header
+      if (XMAS_ON) for (let i = 0; i < 4; i++) { const u = -W / 2 + 0.6 + i * 0.4; cyl(X(u), 2.0, Z(0.2), 0.004, 0.3, 0xdddddd); sph(X(u), 1.95, Z(0.2), 0.07, [0xd8322a, 0xffd23a, 0x2f6fd0, 0xc0c0c8][i]); } // baubles hanging from the header
     } else if (st === 'cheese') {
       for (let i = 0; i < 5; i++) { const u = U(i / 4); cyl(X(u), top + (i === 2 ? 0.12 : 0), Z(0.25), 0.19, 0.12, i % 2 ? 0xf2c14e : 0xe0a82a); if (i === 2) cyl(X(u), top, Z(0.25), 0.19, 0.12, 0xd8322a); }
       for (let i = 0; i < 5; i++) cyl(X(-W / 2 + 0.6 + i * 0.3), 1.75, Z(0.25), 0.04, 0.35, 0x8a3a1a); // sausages hanging from the header
@@ -3954,7 +3966,7 @@ function buildXmasMarket() {
   for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
     const T = CHALETS[k], sx = b.x0 + 10 + i * 12, fz = cz + side * 27;
     chalet(T, sx, fz, side);
-    MARKET.stalls.push({ name: T.name, x: sx, z: fz - side * 1.2, y, shop: { name: 'Kerstkraam: ' + T.name, sell: 'xm' + k, dead: false } });
+    MARKET.stalls.push({ name: T.name, x: sx, z: fz - side * 1.2, y, shop: { name: (XMAS_ON ? 'Kerstkraam: ' : 'Winterkraam: ') + T.name, sell: 'xm' + k, dead: false } });
     SHOP_ITEMS_EXTRA['xm' + k] = T.items;
     k++;
   }
@@ -3994,7 +4006,7 @@ function buildXmasMarket() {
   const canes = [];
   for (let x = cx - 31.5; x <= cx + 32; x += 7) if (gaps.every(g => Math.abs(g - x) > 3)) canes.push({ x, y, z: rz1 + 0.55, ry: 0 });
   for (const g of gaps) for (const s of [-1, 1]) canes.push({ x: g + s * 2.1, y, z: rz1 + 0.55, ry: s > 0 ? Math.PI : 0, s: 1.25 });
-  instChunks(caneGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), canes);
+  if (XMAS_ON) instChunks(caneGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), canes);
   // skaters going round (only while there's no race)
   for (let n = 0; n < 7; n++) {
     const o = (n % 3) * 1.2, w = addWalker(7800 + n, y + 0.11, [{ x: rx0 + 3 + o, z: rz0 + 1.8 + o * 0.5 }, { x: rx1 - 3 - o, z: rz0 + 1.8 + o * 0.5 }, { x: rx1 - 3 - o, z: rz1 - 1.8 - o * 0.5 }, { x: rx0 + 3 + o, z: rz1 - 1.8 - o * 0.5 }], 3.0 + (n % 3) * 0.5);
@@ -4040,6 +4052,7 @@ function buildXmasMarket() {
   K.B(ccx + 6.2, 0, ccz - 2.4, ccx + 7.4, 2.1, ccz - 1.2, 0xd8322a, true); K.B(ccx + 6.1, 2.1, ccz - 2.5, ccx + 7.5, 2.3, ccz - 1.1, 0xc9a24a); K.G(ccx + 6.15, 1.0, ccz - 2.2, ccx + 6.2, 1.6, ccz - 1.4);
   keep.push([ccx + 6.8, ccz - 1.8, 1]);
 
+  if (XMAS_ON) {
   // ---------- Santa's grotto: a little workshop with a throne, presents and elves ----------
   const gx = cx - 2, gz = cz + 18;
   K.B(gx - 3.5, 0, gz - 2, gx + 3.5, 0.3, gz + 2.5, 0x8e2f3a, true);
@@ -4105,14 +4118,22 @@ function buildXmasMarket() {
   };
   deer(b.x0 + 5, cz + 9, Math.PI * 0.75); deer(b.x0 + 6.5, cz + 11, Math.PI * 0.6); deer(b.x1 - 5, cz + 9, -Math.PI * 0.75);
 
+  } else {
+    // outside the season: a sitting area with picnic tables, benches and planters on the spots of the grotto, the big tree and the gingerbread house
+    for (const [qx, qz] of [[cx - 20, cz + 11], [cx - 14, cz + 15.5], [cx - 3, cz + 13], [cx + 1, cz + 18], [cx + 27, cz + 12], [cx + 32, cz + 15.5]]) {
+      K.table(qx - 1.1, qz - 0.45, qx + 1.1, qz + 0.45, 0.78, 0x8a5a3a); for (const s of [-1, 1]) K.bench(qx - 1.1, qz + s * 0.95 - 0.2, qx + 1.1, qz + s * 0.95 + 0.2, s < 0 ? 0 : Math.PI, 0x8a5a3a);
+      cyl(qx - 0.4, 0.78, qz, 0.05, 0.11, 0xd8322a); cyl(qx + 0.5, 0.78, qz + 0.15, 0.05, 0.11, 0xf4f4f2); keep.push([qx, qz, 2]);
+    }
+    for (const [qx, qz] of [[cx - 17, cz + 19], [cx - 8, cz + 19.5], [cx + 23, cz + 13], [cx + 6, cz + 13]]) { K.plant(qx, qz, 1.2); keep.push([qx, qz, 1]); }
+  }
   // ---------- entrance arches "KERSTMARKT" on the west and east side ----------
   for (const ex of [b.x0 + 1.2, b.x1 - 1.2]) {
     const za = cz - 1.5, zb = cz + 2.5 + 3.5;
-    for (const pz of [za, zb]) { K.B(ex - 0.22, 0, pz - 0.22, ex + 0.22, 5.2, pz + 0.22, 0x5a3c22, true); for (let i = 0; i < 34; i++) { const a = i * 0.8; sph(ex + Math.cos(a) * 0.25, 0.2 + i * 0.15, pz + Math.sin(a) * 0.25, 0.09, 0x1f5a2e); if (i % 2) XB.push([ex + Math.cos(a + 0.4) * 0.3, y + 0.25 + i * 0.15, pz + Math.sin(a + 0.4) * 0.3]); } P.wreath.push({ x: ex, y: y + 2.8, z: pz, ry: Math.PI / 2, s: 1.0 }); }
+    for (const pz of [za, zb]) { K.B(ex - 0.22, 0, pz - 0.22, ex + 0.22, 5.2, pz + 0.22, 0x5a3c22, true); if (XMAS_ON) for (let i = 0; i < 34; i++) { const a = i * 0.8; sph(ex + Math.cos(a) * 0.25, 0.2 + i * 0.15, pz + Math.sin(a) * 0.25, 0.09, 0x1f5a2e); if (i % 2) XB.push([ex + Math.cos(a + 0.4) * 0.3, y + 0.25 + i * 0.15, pz + Math.sin(a + 0.4) * 0.3]); } P.wreath.push({ x: ex, y: y + 2.8, z: pz, ry: Math.PI / 2, s: 1.0 }); }
     K.B(ex - 0.25, 5.2, za - 0.4, ex + 0.25, 5.6, zb + 0.4, 0x5a3c22); K.B(ex - 0.27, 5.6, za - 0.4, ex + 0.27, 5.7, zb + 0.4, 0xf4f8ff);
     garland(ex, za, ex, zb, 5.15, 0.4, 2);
     for (let i = 0; i <= 30; i++) XB.push([ex, y + 5.75, lerp(za - 0.3, zb + 0.3, i / 30)]);
-    for (const s of [-1, 1]) { const sg = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4 * 112 / 512), new THREE.MeshBasicMaterial({ map: signTex('KERSTMARKT', '#c8202a'), toneMapped: false, color: 0xe0e0e0 })); sg.position.set(ex + s * 0.27, y + 4.5, (za + zb) / 2); sg.rotation.y = s * Math.PI / 2; scene.add(sg); }
+    for (const s of [-1, 1]) { const sg = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4 * 112 / 512), new THREE.MeshBasicMaterial({ map: XMAS_ON ? signTex('KERSTMARKT', '#c8202a') : signTex('WINTERPLEIN', '#2f6fd0'), toneMapped: false, color: 0xe0e0e0 })); sg.position.set(ex + s * 0.27, y + 4.5, (za + zb) / 2); sg.rotation.y = s * Math.PI / 2; scene.add(sg); }
     P.star.push({ x: ex, y: y + 6.4, z: (za + zb) / 2, s: 0.6, ry: 0 });
     keep.push([ex, za, 1], [ex, zb, 1]);
   }
@@ -4122,7 +4143,7 @@ function buildXmasMarket() {
   for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
     const tx = b.x0 + 16 + i * 12, tz = cz + side * 22;
     cyl(tx, 0, tz, 0.4, 1.0, 0x7a4a2a); for (const h of [0.15, 0.82]) cyl(tx, h, tz, 0.415, 0.06, 0x2b2d33); cyl(tx, 1.0, tz, 0.55, 0.06, 0x8a5a3a);
-    cyl(tx + 0.12, 1.06, tz, 0.045, 0.13, 0xf4ecd8); K.G(tx + 0.105, 1.19, tz - 0.015, tx + 0.135, 1.24, tz + 0.015); sph(tx + 0.12, 1.06, tz, 0.11, 0x1f5a2e, 0.25);
+    cyl(tx + 0.12, 1.06, tz, 0.045, 0.13, 0xf4ecd8); K.G(tx + 0.105, 1.19, tz - 0.015, tx + 0.135, 1.24, tz + 0.015); if (XMAS_ON) sph(tx + 0.12, 1.06, tz, 0.11, 0x1f5a2e, 0.25);
     for (const s of [-1, 1]) cyl(tx - 0.15 + s * 0.15, 1.06, tz + s * 0.2, 0.05, 0.1, s > 0 ? 0xd8322a : 0x1f6b35);
     addCircCol(tx, tz, 0.5, y, y + 1.06); keep.push([tx, tz, 1.6]);
     const n = (i + (side > 0 ? 1 : 0)) % 2 ? 1 : 2;
@@ -4164,7 +4185,7 @@ function buildXmasMarket() {
   }
   // the central pole with light strings to every chalet and a star hanging halfway each string
   const px = cx + 2, pz = cz + 7; K.B(px - 0.12, 0, pz - 0.12, px + 0.12, 8, pz + 0.12, 0x2b2d33, true); K.G(px - 0.3, 8, pz - 0.3, px + 0.3, 8.6, pz + 0.3); P.star.push({ x: px, y: y + 9.2, z: pz, s: 0.8, ry: 0 }); keep.push([px, pz, 1]);
-  for (let i = 0; i < 16; i++) { const a = i * 0.7; sph(px + Math.cos(a) * 0.16, 0.5 + i * 0.45, pz + Math.sin(a) * 0.16, 0.07, i % 2 ? 0xd8322a : 0xffffff); }
+  if (XMAS_ON) for (let i = 0; i < 16; i++) { const a = i * 0.7; sph(px + Math.cos(a) * 0.16, 0.5 + i * 0.45, pz + Math.sin(a) * 0.16, 0.07, i % 2 ? 0xd8322a : 0xffffff); }
   for (const st of MARKET.stalls.filter(s => s.shop.sell.startsWith('xm'))) {
     const tz = st.z + (st.z > cz ? 1.0 : -1.0), sag = f => 7.9 - (7.9 - 2.7) * f - Math.sin(f * Math.PI) * 0.8;
     for (let i = 1; i < 26; i++) { const f = i / 26; XB.push([lerp(px, st.x, f), y + sag(f), lerp(pz, tz, f)]); }
@@ -4207,11 +4228,11 @@ function buildXmasMarket() {
   instChunks(G.cone, pm, P.cone, dt); instChunks(G.box, pm, P.box, dt);
   const firGeo = mergeV([vcol(new THREE.CylinderGeometry(0.1, 0.14, 0.5, 6).translate(0, 0.25, 0), 0x5a3c22), ...[[0.95, 1.2, 0.85], [0.75, 1.05, 1.5], [0.52, 0.95, 2.1], [0.3, 0.7, 2.6]].flatMap(([r, h, yy]) => [vcol(new THREE.ConeGeometry(r, h, 9).translate(0, yy, 0), 0x24553a), vcol(new THREE.ConeGeometry(r * 0.55, h * 0.4, 9).translate(0, yy + h * 0.32, 0), 0xf4f8ff)])]);
   instChunks(firGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }), P.fir);
-  instChunks(xmasTreeGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true }), P.tree);
+  if (XMAS_ON) instChunks(xmasTreeGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true }), P.tree);
   const wreath = mergeV([vcol(new THREE.TorusGeometry(0.32, 0.09, 6, 14), 0x1f6b35), vcol(new THREE.BoxGeometry(0.22, 0.12, 0.06).translate(0, -0.3, 0.05), 0xd8322a)]);
-  instChunks(wreath, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), P.wreath, dt);
-  instChunks(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.5, 1.1) }), P.star, { shadow: false });
-  twinkleBulbs(XB);
+  if (XMAS_ON) instChunks(wreath, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), P.wreath, dt);
+  if (XMAS_ON) instChunks(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.5, 1.1) }), P.star, { shadow: false });
+  twinkleBulbs(XMAS_ON ? XB : XB.map(p => [p[0], p[1], p[2], [2.8, 2.1, 1.1]])); // plain warm white lamps outside the Christmas season
   gb.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false);
   gl.mesh(new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.9, 0.9) }), false);
   XMKT.cx = cx; XMKT.cz = cz;
@@ -4240,7 +4261,7 @@ function updateXmasMarket(dt) {
   // skating: count time on the ice for the mission
   if (!CARSIM && onIce(ME.x, ME.z) && ME.speed > 1) { XMKT.iceT += dt; if (XMKT.iceT > 10 && !XMKT.iceDone) { XMKT.iceDone = true; questEvent('skate_ice'); } } else if (!onIce(ME.x, ME.z)) { XMKT.iceT = 0; XMKT.iceDone = false; }
   // "We Wish You a Merry Christmas" softly while you're at the market
-  if (d < 45 && AUDIO.ctx && !PUB.inside) {
+  if (XMAS_ON && d < 45 && AUDIO.ctx && !PUB.inside) {
     XMKT.musicT -= dt;
     if (XMKT.musicT <= 0) {
       XMKT.musicT = 0.26;
@@ -4327,9 +4348,9 @@ function makePrims(y) {
   P.c = (x, yy, z, r, h, c, rx = 0, rz = 0) => P.cyl.push({ x, y: y + yy + (rx || rz ? 0 : h / 2), z, sx: r, sy: h, sz: r, color: c, rx, rz });
   P.k = (x, yy, z, r, h, c, down = false) => P.cone.push({ x, y: y + yy + (down ? -h / 2 : h / 2), z, sx: r, sy: h, sz: r, color: c, rx: down ? Math.PI : 0 });
   P.b = (x, yy, z, w, h, d, c, rx = 0, ry = 0, rz = 0) => P.box.push({ x, y: y + yy + h / 2, z, sx: w, sy: h, sz: d, color: c, rx, ry, rz });
-  P.garland = (x0, z0, x1, z1, yy, sag, nb = 3, bulbs = true) => { const n = Math.max(6, Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.16)); for (let i = 0; i <= n; i++) { const f = i / n, x = lerp(x0, x1, f), z = lerp(z0, z1, f), yv = yy - Math.sin(((f * nb) % 1) * Math.PI) * sag; P.s(x, yv, z, 0.075, 0x1f5a2e); if (bulbs && i % 3 === 1) P.XB.push([x, y + yv - 0.06, z]); } };
+  P.garland = (x0, z0, x1, z1, yy, sag, nb = 3, bulbs = true) => { if (!XMAS_ON) return; const n = Math.max(6, Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.16)); for (let i = 0; i <= n; i++) { const f = i / n, x = lerp(x0, x1, f), z = lerp(z0, z1, f), yv = yy - Math.sin(((f * nb) % 1) * Math.PI) * sag; P.s(x, yv, z, 0.075, 0x1f5a2e); if (bulbs && i % 3 === 1) P.XB.push([x, y + yv - 0.06, z]); } };
   P.bulbLine = (x0, y0, z0, x1, y1, z1, step = 0.4, sag = 0) => { const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / step)); for (let i = 0; i <= n; i++) { const f = i / n; P.XB.push([lerp(x0, x1, f), lerp(y0, y1, f) - Math.sin(f * Math.PI) * sag, lerp(z0, z1, f)]); } };
-  P.tree = (x, yy, z, s, nb) => { P.tree_.push({ x, y: y + yy, z, s, ry: x }); treeBulbs(x, y + yy, z, s, nb, P.XB); };
+  P.tree = (x, yy, z, s, nb) => { if (!XMAS_ON) return; P.tree_.push({ x, y: y + yy, z, s, ry: x }); treeBulbs(x, y + yy, z, s, nb, P.XB); };
   P.tree_ = [];
   P.flush = () => {
     const pm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
@@ -4337,9 +4358,9 @@ function makePrims(y) {
     instChunks(G.sph, pm, P.sph, dt); instChunks(G.cyl, pm, P.cyl, dt);
     instChunks(G.cone, pm, P.cone, dt); instChunks(G.box, pm, P.box, dt);
     if (P.fir.length) instChunks(firGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }), P.fir);
-    if (P.tree_.length) instChunks(xmasTreeGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true }), P.tree_);
-    if (P.wreath.length) instChunks(mergeV([vcol(new THREE.TorusGeometry(0.32, 0.09, 6, 14), 0x1f6b35), vcol(new THREE.BoxGeometry(0.22, 0.12, 0.06).translate(0, -0.3, 0.05), 0xd8322a)]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), P.wreath, dt);
-    if (P.XB.length) twinkleBulbs(P.XB, 0.07);
+    if (XMAS_ON && P.tree_.length) instChunks(xmasTreeGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true }), P.tree_);
+    if (XMAS_ON && P.wreath.length) instChunks(mergeV([vcol(new THREE.TorusGeometry(0.32, 0.09, 6, 14), 0x1f6b35), vcol(new THREE.BoxGeometry(0.22, 0.12, 0.06).translate(0, -0.3, 0.05), 0xd8322a)]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), P.wreath, dt);
+    if (XMAS_ON && P.XB.length) twinkleBulbs(P.XB, 0.07);
   };
   return P;
 }
@@ -4407,7 +4428,8 @@ function dressMarket() {
       if (i === 0 && dx < 0) detPerson(8310, px + 0.85, tz, y, 0, { sit: true, drink: 0x8e2f3a, at: [tx, tz] });
     }
   }
-  { const tx = gapX(1), tz = zc - 6.8; P.tree(tx, 0, tz, 1.4, 40); presents(gb, tx, y, tz, 1.4); addCircCol(tx, tz, 1.3, y, y + 4); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; K.B(tx + Math.cos(a) * 2.2 - 0.04, 0, tz + Math.sin(a) * 2.2 - 0.04, tx + Math.cos(a) * 2.2 + 0.04, 0.5, tz + Math.sin(a) * 2.2 + 0.04, 0xc9a24a); } }
+  if (!XMAS_ON) { const tx = gapX(1), tz = zc - 6.8; K.plant(tx, tz, 1.5); K.bench(tx - 2.4, tz - 0.3, tx - 1.0, tz + 0.3, Math.PI, 0x7a5236); K.bench(tx + 1.0, tz - 0.3, tx + 2.4, tz + 0.3, Math.PI, 0x7a5236); }
+  else { const tx = gapX(1), tz = zc - 6.8; P.tree(tx, 0, tz, 1.4, 40); presents(gb, tx, y, tz, 1.4); addCircCol(tx, tz, 1.3, y, y + 4); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; K.B(tx + Math.cos(a) * 2.2 - 0.04, 0, tz + Math.sin(a) * 2.2 - 0.04, tx + Math.cos(a) * 2.2 + 0.04, 0.5, tz + Math.sin(a) * 2.2 + 0.04, 0xc9a24a); } }
   // south: a hot chestnut cart, the barrel organ, a bench with two people
   { const tx = gapX(0), tz = zc + 6.8;
     K.B(tx - 0.9, 0.45, tz - 0.5, tx + 0.9, 1.0, tz + 0.5, 0x2f5d8a, true); K.B(tx - 0.95, 1.0, tz - 0.55, tx + 0.95, 1.05, tz + 0.55, 0x8a6a4e);
@@ -4436,7 +4458,7 @@ function dressMarket() {
   { const tx = gapX(2), tz = zc + 6.8; K.bench(tx - 1.6, tz - 0.3, tx + 1.6, tz + 0.3, Math.PI, 0x7a5236); detPerson(8340, tx - 0.8, tz, y, Math.PI, { sit: true, drink: 0xd98c3a, at: [tx, tz] }); detPerson(8341, tx + 0.8, tz, y, Math.PI, { sit: true, hat: true, bag: 0xd8322a, at: [tx, tz] });
     K.B(tx + 2.4, 0, tz - 0.06, tx + 2.52, 3.6, tz + 0.06, 0x2b2d33, true); K.G(tx + 2.3, 3.6, tz - 0.12, tx + 2.62, 3.95, tz + 0.12); P.wreath.push({ x: tx + 2.46, y: y + 2.4, z: tz - 0.1, ry: Math.PI, s: 0.7 }); }
   // colourful twinkling bulbs along the zig-zag strings, stars on the four tall poles
-  for (const px of [x0 - 0.5, x1 + 0.5]) for (const pz of [zc - 5.2, zc + 5.2]) { P.b(px, 4.6, pz, 0.35, 0.35, 0.35, 0xffd23a, 0.6, 0.6); P.wreath.push({ x: px, y: y + 2.6, z: pz + (pz < zc ? 0.1 : -0.1), ry: pz < zc ? 0 : Math.PI, s: 0.8 }); }
+  for (const px of [x0 - 0.5, x1 + 0.5]) for (const pz of [zc - 5.2, zc + 5.2]) { if (XMAS_ON) P.b(px, 4.6, pz, 0.35, 0.35, 0.35, 0xffd23a, 0.6, 0.6); P.wreath.push({ x: px, y: y + 2.6, z: pz + (pz < zc ? 0.1 : -0.1), ry: pz < zc ? 0 : Math.PI, s: 0.8 }); }
   for (let n = 0; n <= 80; n++) { const f = n / 80, lx = lerp(x0 - 0.5, x1 + 0.5, f); for (const s of [-1, 1]) { const lz = zc + s * 5.2 * (1 - Math.abs(Math.sin(f * Math.PI * 6))) * 0.9, ly = 4.5 - Math.sin(f * Math.PI * 6) ** 2 * 0.6; if (n % 2) P.XB.push([lx, y + ly - 0.12, lz]); } }
   // shoppers with bags
   for (let n = 0; n < 5; n++) { const o = (n % 2 ? 1.4 : -1.4); const w = addWalker(8350 + n, y, [{ x: x0 + 1 + n * 5, z: zc + o }, { x: x1 - 1 - n * 3, z: zc + o * 0.6 }], 0.95); giveBag(w.hum, [0xc98a4a, 0xd8322a, 0x2f6fd0, 0xffffff, 0x3a8f6a][n]); if (n % 2) santaHat(w.hum); }
@@ -4493,7 +4515,7 @@ function dressPub() {
   wheel.position.set(R - 0.12, fy + 2.7, Z0 + 7); wheel.rotation.y = Math.PI / 2; scene.add(wheel);
   { const ax = L + 2.9, az = B + 0.06; K.B(ax - 0.05, 1.6, az, ax + 0.05, 2.9, az + 0.06, 0x3a3d44); K.B(ax - 0.3, 2.7, az, ax + 0.3, 2.78, az + 0.06, 0x3a3d44); P.c(ax, 2.95, az + 0.03, 0.1, 0.04, 0x3a3d44, Math.PI / 2, 0); K.B(ax - 0.45, 1.55, az, ax + 0.45, 1.65, az + 0.06, 0x3a3d44); for (const s of [-1, 1]) K.B(ax + s * 0.45 - 0.05, 1.55, az, ax + s * 0.45 + 0.05, 1.85, az + 0.06, 0x3a3d44); }
   // Christmas: stockings on the mantelpiece, garlands with lights on every beam, a wreath over the door, candles in the booths
-  for (let i = 0; i < 4; i++) { const sz = Z0 + 12.6 + i * 0.7; K.B(L + 1.1, 1.65, sz - 0.12, L + 1.18, 2.1, sz + 0.12, i % 2 ? 0x1f6b35 : 0xd8322a); K.B(L + 1.1, 1.55, sz - 0.12, L + 1.18, 1.7, sz + 0.25, i % 2 ? 0x1f6b35 : 0xd8322a); K.B(L + 1.1, 2.05, sz - 0.14, L + 1.2, 2.2, sz + 0.14, 0xffffff); }
+  if (XMAS_ON) { for (let i = 0; i < 4; i++) { const sz = Z0 + 12.6 + i * 0.7; K.B(L + 1.1, 1.65, sz - 0.12, L + 1.18, 2.1, sz + 0.12, i % 2 ? 0x1f6b35 : 0xd8322a); K.B(L + 1.1, 1.55, sz - 0.12, L + 1.18, 1.7, sz + 0.25, i % 2 ? 0x1f6b35 : 0xd8322a); K.B(L + 1.1, 2.05, sz - 0.14, L + 1.2, 2.2, sz + 0.14, 0xffffff); } }
   P.garland(L + 1.1, Z0 + 12.1, L + 1.1, Z0 + 15.3, 2.42, 0.2, 3);
   for (let x = X0 + 3; x < X1 - 1; x += 4) P.garland(x, B + 0.2, x, F - 0.2, H - 0.5, 0.28, 6);
   P.wreath.push({ x: cx, y: fy + 3.1, z: F - 0.06, ry: Math.PI, s: 1.1 });
@@ -4530,7 +4552,7 @@ function dressHotel() {
   const gb = new GB(), gl = new GB(), K = decorKit(gb, gl, fy), P = makePrims(fy), O = makePrims(y0), KO = decorKit(gb, gl, y0);
   const lobby = [cx, HOTEL.cz];
   // the lobby Christmas tree with presents
-  P.tree(cx + 13, 0, Z0 + 20, 1.05, 34); presents(gb, cx + 13, fy, Z0 + 20, 1.1); addCircCol(cx + 13, Z0 + 20, 1.0, fy, fy + 3.2);
+  P.tree(cx + 13, 0, Z0 + 20, 1.05, 34); presents(gb, cx + 13, fy, Z0 + 20, 1.1); if (XMAS_ON) addCircCol(cx + 13, Z0 + 20, 1.0, fy, fy + 3.2);
   // a grand piano with a pianist
   { const px = cx + 14.5, pz = Z0 + 9;
     K.B(px - 0.8, 0.62, pz - 0.9, px + 0.8, 0.98, pz + 0.9, 0x111214, true);
@@ -4545,7 +4567,7 @@ function dressHotel() {
   }
   // reception: garland with lights, poinsettias, a bell, a computer
   P.garland(cx - 4.1, Z0 + 4.15, cx + 4.1, Z0 + 4.15, 1.08, 0.2, 4);
-  for (const s of [-1, 1]) { P.c(cx + s * 3.6, 1.18, Z0 + 3.5, 0.15, 0.2, 0xc9a24a); for (let i = 0; i < 6; i++) P.s(cx + s * 3.6 + Math.cos(i) * 0.14, 1.42, Z0 + 3.5 + Math.sin(i) * 0.14, 0.11, 0xd8322a, 0.35); P.s(cx + s * 3.6, 1.44, Z0 + 3.5, 0.04, 0xffd23a); }
+  for (const s of [-1, 1]) { P.c(cx + s * 3.6, 1.18, Z0 + 3.5, 0.15, 0.2, 0xc9a24a); for (let i = 0; i < 6; i++) P.s(cx + s * 3.6 + Math.cos(i) * 0.14, 1.42, Z0 + 3.5 + Math.sin(i) * 0.14, 0.11, XMAS_ON ? 0xd8322a : 0xf4f4f2, 0.35); P.s(cx + s * 3.6, 1.44, Z0 + 3.5, 0.04, 0xffd23a); }
   P.s(cx + 1.5, 1.18, Z0 + 3.7, 0.07, 0xc9a24a, 0.7); P.c(cx + 1.5, 1.18, Z0 + 3.7, 0.09, 0.015, 0x2b2d33);
   K.B(cx - 1.4, 1.18, Z0 + 3.2, cx - 0.6, 1.2, Z0 + 3.5, 0x2b2d33); K.B(cx - 1.05, 1.2, Z0 + 3.3, cx - 0.95, 1.4, Z0 + 3.36, 0x2b2d33); K.B(cx - 1.35, 1.4, Z0 + 3.3, cx - 0.65, 1.85, Z0 + 3.36, 0x2b2d33); K.G(cx - 1.3, 1.44, Z0 + 3.28, cx - 0.7, 1.81, Z0 + 3.3);
   K.B(cx + 2.4, 1.18, Z0 + 3.2, cx + 3.0, 1.55, Z0 + 3.6, 0x5a3c22); for (let i = 0; i < 3; i++) K.B(cx + 2.45, 1.22 + i * 0.11, Z0 + 3.55, cx + 2.95, 1.31 + i * 0.11, Z0 + 3.62, [0x2f6fd0, 0xffd23a, 0x3a8f6a][i]);
@@ -4558,7 +4580,7 @@ function dressHotel() {
   detPerson(8511, cx - 3.6, Z0 + 20, fy, 0, { sit: true, drink: 0x5a3c22, hat: true, at: lobby });
   // luggage waiting by the door, big poinsettias
   K.B(cx + 3.2, 0, Z1 - 2.6, cx + 3.8, 0.7, Z1 - 2.2, 0x8e2f3a, true); K.B(cx + 3.9, 0, Z1 - 2.6, cx + 4.3, 0.5, Z1 - 2.25, 0x2f5d8a, true); K.B(cx + 3.45, 0.7, Z1 - 2.42, cx + 3.55, 0.85, Z1 - 2.38, 0x2b2d33);
-  for (const s of [-1, 1]) { const qx = cx + s * 2.8, qz = Z1 - 1.0; P.c(qx, 0, qz, 0.25, 0.4, 0xc9a24a); for (let i = 0; i < 9; i++) P.s(qx + Math.cos(i * 0.7) * 0.2, 0.55 + (i % 3) * 0.06, qz + Math.sin(i * 0.7) * 0.2, 0.14, i % 4 ? 0xd8322a : 0x1f6b35, 0.4); addCircCol(qx, qz, 0.3, fy, fy + 0.8); }
+  for (const s of [-1, 1]) { const qx = cx + s * 2.8, qz = Z1 - 1.0; P.c(qx, 0, qz, 0.25, 0.4, 0xc9a24a); for (let i = 0; i < 9; i++) P.s(qx + Math.cos(i * 0.7) * 0.2, 0.55 + (i % 3) * 0.06, qz + Math.sin(i * 0.7) * 0.2, 0.14, i % 4 ? (XMAS_ON ? 0xd8322a : 0x3f8a2c) : 0x1f6b35, 0.4); addCircCol(qx, qz, 0.3, fy, fy + 0.8); }
   // a wreath on every room door and a string of lights along each corridor
   const RX0 = X0 + 7, RW = (X1 - t - RX0) / 4, RZ1 = Z0 + 12.3;
   for (let k = 1; k < NF; k++) {
@@ -4588,7 +4610,7 @@ function dressHome() {
   const L = x0 + t, R = x1 - t, B = z0 + t, F = z1 - t;
   const gb = new GB(), gl = new GB(), K = decorKit(gb, gl, fy), P = makePrims(fy), O = makePrims(y), KO = decorKit(gb, gl, y), at = [cx, HOME.cz];
   // a Christmas tree with presents in the front corner
-  P.tree(cx - 4.2, 0, F - 1.3, 0.85, 30); presents(gb, cx - 4.2, fy, F - 1.3, 0.8); addCircCol(cx - 4.2, F - 1.3, 0.75, fy, fy + 2.6);
+  P.tree(cx - 4.2, 0, F - 1.3, 0.85, 30); presents(gb, cx - 4.2, fy, F - 1.3, 0.8); if (XMAS_ON) addCircCol(cx - 4.2, F - 1.3, 0.75, fy, fy + 2.6);
   // kitchen along the back wall: cupboards, worktop, stove, sink, wall cabinets, a kettle and fruit bowl
   const kx0 = R - 5.2, kx1 = R - 1.15;
   K.B(kx0, 0, B, kx1, 0.86, B + 0.65, 0xf4f1ea, true); K.B(kx0 - 0.02, 0.86, B, kx1 + 0.02, 0.92, B + 0.7, 0x3a3d44);
@@ -4605,7 +4627,7 @@ function dressHome() {
   gl.box(fx0 + 0.55, fy + 0.15, B + 0.3, fx1 - 0.55, fy + 0.55, B + 0.32, 2, WHITE, { top: false });
   for (let i = 0; i < 3; i++) P.c(fx0 + 0.7 + i * 0.35, 0.18, B + 0.35, 0.06, 0.6, 0x5a3c22, 0, Math.PI / 2);
   DET.homeFire = { x: (fx0 + fx1) / 2, y: fy + 0.3, z: B + 0.3 };
-  for (let i = 0; i < 3; i++) { const sx = fx0 + 0.45 + i * 0.7; K.B(sx - 0.12, 0.8, B + 0.7, sx + 0.12, 1.22, B + 0.76, [0xd8322a, 0x1f6b35, 0xd8322a][i]); K.B(sx - 0.12, 0.72, B + 0.7, sx + 0.25, 0.86, B + 0.76, [0xd8322a, 0x1f6b35, 0xd8322a][i]); K.B(sx - 0.14, 1.15, B + 0.69, sx + 0.14, 1.27, B + 0.77, 0xffffff); }
+  if (XMAS_ON) { for (let i = 0; i < 3; i++) { const sx = fx0 + 0.45 + i * 0.7; K.B(sx - 0.12, 0.8, B + 0.7, sx + 0.12, 1.22, B + 0.76, [0xd8322a, 0x1f6b35, 0xd8322a][i]); K.B(sx - 0.12, 0.72, B + 0.7, sx + 0.25, 0.86, B + 0.76, [0xd8322a, 0x1f6b35, 0xd8322a][i]); K.B(sx - 0.14, 1.15, B + 0.69, sx + 0.14, 1.27, B + 0.77, 0xffffff); } }
   P.garland(fx0 - 0.1, B + 0.62, fx1 + 0.1, B + 0.62, 1.42, 0.15, 3);
   for (const s of [-1, 1]) { P.c((fx0 + fx1) / 2 + s * 0.8, 1.35, B + 0.35, 0.05, 0.22, 0xf4efe2); K.G((fx0 + fx1) / 2 + s * 0.8 - 0.02, 1.57, B + 0.33, (fx0 + fx1) / 2 + s * 0.8 + 0.02, 1.63, B + 0.37); }
   // a bookcase, a bedside table with lamp, a sideboard with photos
@@ -4620,7 +4642,7 @@ function dressHome() {
   for (const z of [F - 4.1, F - 2.1]) K.B(R - 0.95, 0.45, z - 0.25, R - 0.75, 0.95, z + 0.25, [0xffd23a, 0xd8322a][z > F - 3 ? 1 : 0]);
   K.B(R - 2.6, 0.46, F - 3.4, R - 0.98, 0.5, F - 2.6, 0xd8b45a);
   for (const s of [-1, 1]) { P.c(cx + s * 0.35, 0.8, B + 4.7, 0.04, 0.2, 0xf4efe2); K.G(cx + s * 0.35 - 0.02, 1.0, B + 4.68, cx + s * 0.35 + 0.02, 1.06, B + 4.72); }
-  P.c(cx, 0.8, B + 4.7, 0.25, 0.04, 0x1f5a2e); for (let i = 0; i < 6; i++) P.s(cx + Math.cos(i) * 0.2, 0.86, B + 4.7 + Math.sin(i) * 0.2, 0.04, 0xd8322a);
+  if (XMAS_ON) { P.c(cx, 0.8, B + 4.7, 0.25, 0.04, 0x1f5a2e); for (let i = 0; i < 6; i++) P.s(cx + Math.cos(i) * 0.2, 0.86, B + 4.7 + Math.sin(i) * 0.2, 0.04, 0xd8322a); }
   // garlands with lights across the ceiling and a wreath on the inside of the door
   for (let i = 0; i < 4; i++) P.garland(L + 0.2, B + 1 + i * 3.2, R - 0.2, B + 1 + i * 3.2, Hh - 0.25, 0.35, 5);
   P.wreath.push({ x: cx, y: fy + 3.0, z: F - 0.04, ry: Math.PI, s: 1 });
@@ -4871,10 +4893,12 @@ function dressShops() {
     // on the counter: a till, a card reader, a little bowl of sweets; a bin and a welcome mat
     bx(0.9, -D + 2.85, 1.06, 0.3, 0.05, 0.22, 0x2b2d33); bx(0.9, -D + 2.95, 1.11, 0.08, 0.14, 0.03, 0x111214); cy(1.5, -D + 2.9, 1.06, 0.1, 0.05, 0xf4f4f2); for (let i = 0; i < 5; i++) sp(1.5 + Math.cos(i) * 0.05, -D + 2.9 + Math.sin(i) * 0.05, 1.12, 0.025, pick(BRIGHT));
     cy(-W / 2 + t + 1.25, -1.2, 0, 0.18, 0.45, 0x5a5e66); bx(0, -0.5, 0, 2.6, 0.02, 0.9, 0x5a3c22);
+    if (XMAS_ON) {
     // ---- Christmas: garland with lights along the counter, a small tree inside, a wreath on the door, lights along the awning ----
     for (let i = 0; i <= 44; i++) { const f = i / 44, u = lerp(-3.7, 3.7, f), yy = 1.0 - Math.sin(((f * 4) % 1) * Math.PI) * 0.18; sp(u, -D + 3.42, yy, 0.06, 0x1f5a2e); if (i % 3 === 1) P.XB.push([X(u, -D + 3.45), y0 + yy - 0.05, Z(u, -D + 3.45)]); }
     { const tu = -W / 2 + t + 1.3, tv = -0.75; P.tree_.push({ x: X(tu, tv), y: y0, z: Z(tu, tv), s: 0.5, ry: s.id }); treeBulbs(X(tu, tv), y0, Z(tu, tv), 0.5, 12, P.XB); presents(gl === null ? null : P.giftsGB || (P.giftsGB = new GB()), X(tu, tv), y0, Z(tu, tv), 0.35); }
     for (let i = 0; i <= 40; i++) { const f = i / 40; P.XB.push([X(lerp(-W / 2, W / 2, f), 1.62), y0 + 3.28 - Math.sin(((f * 5) % 1) * Math.PI) * 0.15, Z(lerp(-W / 2, W / 2, f), 1.62)]); }
+    }
   }
   P.flush();
   if (P.giftsGB) P.giftsGB.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), false);
@@ -6061,7 +6085,7 @@ function buildHut(h, K) {
     fire(W * 0.5, -D + T); B(W * 0.5 - 1, 0, 0.2, W * 0.5 + 1, 0.42, 1.1, west ? 0x7a5a38 : 0x2f5f8f, true); B(W * 0.5 - 1, 0.42, 0.95, W * 0.5 + 1, 1, 1.15, west ? 0x7a5a38 : 0x2f5f8f); for (const a of [-0.5, 0.5]) seat(W * 0.5 + a, 0.5, Math.PI);
     B(-W + T, 0, -D + T, -W + T + 2.1, 0.45, -D + T + 1.5, 0x5a3a22, true); B(-W + T + 0.05, 0.45, -D + T + 0.05, -W + T + 2.1, 0.62, -D + T + 1.45, 0xf2f2f2); B(-W + T + 0.7, 0.5, -D + T, -W + T + 2.15, 0.68, -D + T + 1.5, west ? 0xb5562e : RED); B(-W + T + 0.1, 0.62, -D + T + 0.3, -W + T + 0.5, 0.76, -D + T + 1.2, 0xffffff);
     table(-W + 2, D - 1.7, 0x7a5230, west ? 0 : 0x2f6b3a); B(-0.9, 0, -D + T, 1.1, 0.9, -D + T + 0.6, 0x8a6a42, true); B(-0.95, 0.9, -D + T, 1.15, 0.96, -D + T + 0.65, 0xd8d8d2); B(-0.7, 0.96, -D + T + 0.1, -0.2, 1.2, -D + T + 0.5, 0x3a3d42); B(0.3, 0.97, -D + T + 0.1, 0.8, 0.99, -D + T + 0.5, 0x9aa3ad);
-    if (!west) { const u = W - 1.2, v = D - 1.2; cyl(0.12, 0.12, 0.3, 0x4a2f1c, u, 0, v, 7); for (const [r, y, q] of [[0.75, 0.3, 0.9], [0.58, 0.85, 0.8], [0.38, 1.35, 0.7]]) G(new THREE.ConeGeometry(r, q, 10).translate(0, q / 2, 0), 0x24553a, u, y, v); for (let k = 0; k < 12; k++) { const a = k * 2.4, r = 0.62 - k * 0.04, y = 0.45 + k * 0.12; L(u + Math.cos(a) * r - 0.04, y, v + Math.sin(a) * r - 0.04, u + Math.cos(a) * r + 0.04, y + 0.08, v + Math.sin(a) * r + 0.04, [0xff4a3a, 0xffd23a, 0x4ab0ff][k % 3]); } L(u - 0.08, 2.02, v - 0.08, u + 0.08, 2.18, v + 0.08, 0xffe060); for (let k = 0; k < 3; k++) B(u - 1 + k * 0.35, 0, v + 0.3, u - 0.75 + k * 0.35, 0.22, v + 0.55, [RED, 0x2f6fd0, 0x2fbf5a][k]); addCircCol(X(u, v), Z(u, v), 0.6, F, F + 2); }
+    if (!west && XMAS_ON) { const u = W - 1.2, v = D - 1.2; cyl(0.12, 0.12, 0.3, 0x4a2f1c, u, 0, v, 7); for (const [r, y, q] of [[0.75, 0.3, 0.9], [0.58, 0.85, 0.8], [0.38, 1.35, 0.7]]) G(new THREE.ConeGeometry(r, q, 10).translate(0, q / 2, 0), 0x24553a, u, y, v); for (let k = 0; k < 12; k++) { const a = k * 2.4, r = 0.62 - k * 0.04, y = 0.45 + k * 0.12; L(u + Math.cos(a) * r - 0.04, y, v + Math.sin(a) * r - 0.04, u + Math.cos(a) * r + 0.04, y + 0.08, v + Math.sin(a) * r + 0.04, [0xff4a3a, 0xffd23a, 0x4ab0ff][k % 3]); } L(u - 0.08, 2.02, v - 0.08, u + 0.08, 2.18, v + 0.08, 0xffe060); for (let k = 0; k < 3; k++) B(u - 1 + k * 0.35, 0, v + 0.3, u - 0.75 + k * 0.35, 0.22, v + 0.55, [RED, 0x2f6fd0, 0x2fbf5a][k]); addCircCol(X(u, v), Z(u, v), 0.6, F, F + 2); }
     if ((SEED & 1) === 0) person(SEED, W * 0.5 - 0.5, 0.5, 0, { sit: true, drink: 0x5a3c22 });
   }
   // terrace with tables and deck chairs
@@ -6120,7 +6144,7 @@ function buildSki() {
   const c = Math.cos(SM.a0), s = Math.sin(SM.a0), y = SM.base, at = (a, b) => ({ x: SKV.x + c * a - s * b, z: SKV.z + s * a + c * b }), yawUp = Math.atan2(-c, -s), yawDn = Math.atan2(c, s);
   // ---------- the village square: big Christmas tree, lamps, benches, snowmen, piste map, groomer ----------
   const snowman = (K, x, z, yy, a = yawDn) => { const f = (r, h, u) => [x + Math.sin(a) * r + Math.cos(a) * u, h, z + Math.cos(a) * r - Math.sin(a) * u]; K.ball(0.6, 0xf8fbff, x, yy + 0.5, z); K.ball(0.43, 0xf8fbff, x, yy + 1.3, z); K.ball(0.3, 0xf8fbff, x, yy + 1.9, z); K.cyl(0.3, 0.3, 0.05, 0x15161a, x, yy + 2.1, z, 12); K.cyl(0.19, 0.19, 0.34, 0x15161a, x, yy + 2.12, z, 12); K.bar(x, yy + 1.9, z, ...f(0.6, yy + 1.86, 0), 0.04, 0xff7a1f); for (const u of [-0.1, 0.1]) K.ball(0.035, 0x111214, ...f(0.28, yy + 1.98, u)); for (const h of [1.1, 1.3, 1.5]) K.ball(0.04, 0x111214, ...f(0.43, yy + h, 0)); K.cyl(0.31, 0.31, 0.12, 0xb8262b, x, yy + 1.62, z, 12); for (const u of [-1, 1]) K.bar(x + Math.cos(a) * u * 0.35, yy + 1.35, z - Math.sin(a) * u * 0.35, x + Math.cos(a) * u * 0.95, yy + 1.75, z - Math.sin(a) * u * 0.95, 0.03, 0x4a2f1c); addCircCol(x, z, 0.55, yy - 1, yy + 2); };
-  { const p = at(22, -17); V.cyl(0.4, 0.3, 1.6, 0x4a2f1c, p.x, y, p.z, 9); for (let k = 0; k < 6; k++) V.G(new THREE.ConeGeometry(3.6 - k * 0.55, 2.8, 12).translate(0, 1.4, 0), k % 2 ? 0x24553a : 0x2d6645, p.x, y + 1.2 + k * 1.55, p.z); for (let k = 0; k < 70; k++) { const a = k * 2.399, r = 3.35 * (1 - k / 76), h = 1.7 + k * 0.135; V.L(p.x + Math.cos(a) * r - 0.11, y + h, p.z + Math.sin(a) * r - 0.11, p.x + Math.cos(a) * r + 0.11, y + h + 0.22, p.z + Math.sin(a) * r + 0.11, [0xff4a3a, 0xffd23a, 0x4ab0ff, 0x4aff7a][k % 4]); } V.L(p.x - 0.3, y + 11.6, p.z - 0.3, p.x + 0.3, y + 12.2, p.z + 0.3, 0xffe060); addCircCol(p.x, p.z, 2.4, y - 1, y + 9); }
+  { const p = at(22, -17); V.cyl(0.4, 0.3, 1.6, 0x4a2f1c, p.x, y, p.z, 9); for (let k = 0; k < 6; k++) V.G(new THREE.ConeGeometry(3.6 - k * 0.55, 2.8, 12).translate(0, 1.4, 0), k % 2 ? 0x24553a : 0x2d6645, p.x, y + 1.2 + k * 1.55, p.z); if (XMAS_ON) for (let k = 0; k < 70; k++) { const a = k * 2.399, r = 3.35 * (1 - k / 76), h = 1.7 + k * 0.135; V.L(p.x + Math.cos(a) * r - 0.11, y + h, p.z + Math.sin(a) * r - 0.11, p.x + Math.cos(a) * r + 0.11, y + h + 0.22, p.z + Math.sin(a) * r + 0.11, [0xff4a3a, 0xffd23a, 0x4ab0ff, 0x4aff7a][k % 4]); } if (XMAS_ON) V.L(p.x - 0.3, y + 11.6, p.z - 0.3, p.x + 0.3, y + 12.2, p.z + 0.3, 0xffe060); addCircCol(p.x, p.z, 2.4, y - 1, y + 9); }
   for (const [a, b] of [[10, -9], [10, 9], [45, -11], [45, 11], [80, -11], [80, 11], [30, 62], [30, -62]]) { const p = at(a, b); V.post(p.x, p.z, 0, 0x2b2d33); V.cyl(0.09, 0.07, 4.2, 0x2b2d33, p.x, y, p.z, 8); V.L(p.x - 0.22, y + 4.2, p.z - 0.22, p.x + 0.22, y + 4.7, p.z + 0.22, 0xffd8a0); V.B(p.x - 0.3, y + 4.7, p.z - 0.3, p.x + 0.3, y + 4.85, p.z + 0.3, 0xf4f8ff); addCircCol(p.x, p.z, 0.15, y - 1, y + 4.5); }
   for (const [a, b] of [[30, -26], [70, 22], [0, 30], [60, -62]]) { const p = at(a, b); snowman(V, p.x, p.z, y); }
   const pm = new THREE.MeshBasicMaterial({ color: 0xe6e6e6, map: canvasTex(512, 512, g => { // map of the pistes
@@ -7139,12 +7163,13 @@ function buildVerde() {
       addCircCol(fx, fz, 7.8, y - 1, y + 1.2);
       // the Christmas tree on the square
       const ct = { x: cx + 24, z: hz1 + 14 }, pine = new THREE.MeshStandardMaterial({ color: 0x1f5a32, roughness: 0.9, flatShading: true });
-      stone.box(ct.x - 1.6, y, ct.z - 1.6, ct.x + 1.6, y + 0.8, ct.z + 1.6, 4, colHex(0x8a2b2b)); addCircCol(ct.x, ct.z, 2, y - 1, y + 16);
-      for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry(5.2 - k * 1.15, 4.6, 10), pine); c.position.set(ct.x, y + 3 + k * 3.1, ct.z); c.castShadow = true; scene.add(c); }
-      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.75), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2, 0.6) })); star.position.set(ct.x, y + 15.6, ct.z); scene.add(star);
+      stone.box(ct.x - 1.6, y, ct.z - 1.6, ct.x + 1.6, y + 0.8, ct.z + 1.6, 4, colHex(XMAS_ON ? 0x8a2b2b : 0xb8ac98)); addCircCol(ct.x, ct.z, XMAS_ON ? 2 : 2.2, y - 1, y + (XMAS_ON ? 16 : 3));
+      if (!XMAS_ON) { const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), pine); bush.scale.y = 0.8; bush.position.set(ct.x, y + 1.7, ct.z); bush.castShadow = true; scene.add(bush); } // a planter with a bush instead
+      if (XMAS_ON) for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry(5.2 - k * 1.15, 4.6, 10), pine); c.position.set(ct.x, y + 3 + k * 3.1, ct.z); c.castShadow = true; scene.add(c); }
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.75), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2, 0.6) })); star.position.set(ct.x, y + 15.6, ct.z); if (XMAS_ON) scene.add(star);
       const bulbs = new THREE.MeshBasicMaterial({ vertexColors: true }), bg = new GB(), bc = [0xff3b3b, 0xffd23a, 0x3ad0ff, 0xffffff];
       for (let k = 0; k < 70; k++) { const t = rng(), a = rng() * TAU, r = (1 - t) * 4.9 + 0.3, by = y + 1.6 + t * 12.6, bx = ct.x + Math.cos(a) * r, bz = ct.z + Math.sin(a) * r; bg.box(bx - 0.13, by - 0.13, bz - 0.13, bx + 0.13, by + 0.13, bz + 0.13, 4, colHex(bc[k % 4]).multiplyScalar(2)); }
-      bg.mesh(bulbs, false);
+      if (XMAS_ON) bg.mesh(bulbs, false);
       // benches and palms around the square
       for (const [bx, bz, along] of [[x0 + 12, fz, 0], [x1 - 12, fz, 0], [cx - 24, z1 - 10, 1], [cx + 24, z1 - 10, 1]]) {
         const hx = along ? 1.2 : 0.3, hz = along ? 0.3 : 1.2; trim.box(bx - hx, y + 0.45, bz - hz, bx + hx, y + 0.55, bz + hz, 4, colHex(0x8a6a42)); trim.box(bx - hx * 0.8, y, bz - hz * 0.8, bx + hx * 0.8, y + 0.45, bz + hz * 0.8, 4, colHex(0x3a3d42)); addBoxCol(bx - hx, bz - hz, bx + hx, bz + hz, y - 1, y + 0.55);
@@ -7247,6 +7272,7 @@ function verdeCars(add, rng) {
 // You can walk under its lowest branches; its trunk is solid. The statue stands on Plaza Verde (see 03zc_verde.js).
 const MEGA = { x: 1260, z: -240, h: 420, y: 0 };
 function buildMegaTree() {
+  if (!XMAS_ON) return;
   const { x, z, h } = MEGA, g = heightAt(x, z) - 1; MEGA.y = g;
   const rng = mulberry32(2512);
   // trunk
@@ -11329,12 +11355,12 @@ const QUEST_POOL = [
   { id: 'furn', make() { const s = SHOPS.find(s => s.sell === 'furniture'); return s ? { title: 'Koop een meubel voor je huis', desc: 'Bij Meubelzaak Casa (M op de kaart).', reward: 180, target: s.door, on: t => t === 'furniture' } : null; } },
   // ---- christmas ----
   { id: 'santa', make() { return XMAS.santa ? { title: 'Zoek de kerstman op de markt', desc: 'Hij loopt in zijn rode pak tussen de kramen.', reward: 150, target: { x: MARKET.cx, z: MARKET.cz }, check: () => !CARSIM && Math.hypot(ME.x - XMAS.santa.x, ME.z - XMAS.santa.z) < 2.5 } : null; } },
-  { id: 'bigtree', make() { const p = BLOCKS.find(b => b.type === 'park'); return p ? { title: 'Bewonder de grote kerstboom', desc: 'In Parque Flamingo staat een reuzenboom met lichtjes.', reward: 120, target: { x: p.cx + 18, z: p.cz + 18 }, radius: 9 } : null; } },
-  { id: 'xmasfood', make() { return { title: 'Koop iets lekkers op de kerstmarkt', desc: 'Poffertjes, chocomel, oliebollen… (Km op de kaart).', reward: 140, target: XMKT.cx != null ? { x: XMKT.cx, z: XMKT.cz } : null, on: (t, d) => t === 'buy' && d.name && d.name.startsWith('Kerstkraam') }; } },
-  { id: 'xmkt', make() { return XMKT.cx != null ? { title: 'Bezoek de kerstmarkt', desc: 'Naast Parque Flamingo (Km op de kaart).', reward: 120, target: { x: XMKT.cx, z: XMKT.cz }, radius: 20 } : null; } },
-  { id: 'iceskate', make() { return XMKT.rink ? { title: 'Schaats 10 seconden op de ijsbaan', desc: 'Op de kerstmarkt. Pas op, het is glad!', reward: 200, target: { x: (XMKT.rink[0] + XMKT.rink[2]) / 2, z: (XMKT.rink[1] + XMKT.rink[3]) / 2 }, on: t => t === 'skate_ice' } : null; } },
+  { id: 'bigtree', make() { const p = XMAS_ON && BLOCKS.find(b => b.type === 'park'); return p ? { title: 'Bewonder de grote kerstboom', desc: 'In Parque Flamingo staat een reuzenboom met lichtjes.', reward: 120, target: { x: p.cx + 18, z: p.cz + 18 }, radius: 9 } : null; } },
+  { id: 'xmasfood', make() { return { title: XMAS_ON ? 'Koop iets lekkers op de kerstmarkt' : 'Koop iets lekkers op het Winterplein', desc: `Poffertjes, chocomel, oliebollen… (${XMKT_TAG.t} op de kaart).`, reward: 140, target: XMKT.cx != null ? { x: XMKT.cx, z: XMKT.cz } : null, on: (t, d) => t === 'buy' && d.name && /^(Kerst|Winter)kraam/.test(d.name) }; } },
+  { id: 'xmkt', make() { return XMKT.cx != null ? { title: XMAS_ON ? 'Bezoek de kerstmarkt' : 'Bezoek het Winterplein', desc: `Naast Parque Flamingo (${XMKT_TAG.t} op de kaart).`, reward: 120, target: { x: XMKT.cx, z: XMKT.cz }, radius: 20 } : null; } },
+  { id: 'iceskate', make() { return XMKT.rink ? { title: 'Schaats 10 seconden op de ijsbaan', desc: `Op ${XMAS_ON ? 'de kerstmarkt' : 'het Winterplein'}. Pas op, het is glad!`, reward: 200, target: { x: (XMKT.rink[0] + XMKT.rink[2]) / 2, z: (XMKT.rink[1] + XMKT.rink[3]) / 2 }, on: t => t === 'skate_ice' } : null; } },
   { id: 'throne', make() { return XMKT.santa ? { title: 'Zwaai naar de kerstman op zijn troon', desc: 'Op de kerstmarkt, tussen de cadeautjes.', reward: 130, target: XMKT.santa.root.position, radius: 3.5 } : null; } },
-  { id: 'icerace', make() { return XMKT.rink ? { title: 'Eindig in de top 3 van de schaatsrace', desc: 'Op de ijsbaan van de kerstmarkt: ga op het ijs staan en druk op E.', reward: 220, target: { x: (XMKT.rink[0] + XMKT.rink[2]) / 2, z: (XMKT.rink[1] + XMKT.rink[3]) / 2 }, on: (t, d) => t === 'ice_race' && d <= 3 } : null; } },
+  { id: 'icerace', make() { return XMKT.rink ? { title: 'Eindig in de top 3 van de schaatsrace', desc: 'Op de ijsbaan naast Parque Flamingo: ga op het ijs staan en druk op E.', reward: 220, target: { x: (XMKT.rink[0] + XMKT.rink[2]) / 2, z: (XMKT.rink[1] + XMKT.rink[3]) / 2 }, on: (t, d) => t === 'ice_race' && d <= 3 } : null; } },
   { id: 'phone', make() { return { title: 'Laat de monteur je auto repareren', desc: 'Druk op P en bel Garage Rápido bij een kapotte auto.', reward: 160, on: t => t === 'phone_repair' }; } },
   // ---- fireworks ----
   { id: 'buyfw', make() { const s = SHOPS.find(s => s.sell === 'fireworks'); return s ? { title: 'Koop vuurwerk bij Vuurwerk Knallebal', desc: 'Vergeet de aansteker niet! (V op de kaart)', reward: 150, target: s.door, on: t => t === 'buy_fw' } : null; } },
@@ -11703,7 +11729,7 @@ function taxiDests() {
   if (MOTO.pits2) out.push({ n: 'Motorpark Noord (halfpipes en megaschansen)', x: MOTO.pits2.x, z: MOTO.pits2.z });
   if (BIZP.cx != null) out.push({ n: 'Het Zakenplein (je bedrijven)', x: BIZP.cx, z: BIZP.cz + 12 });
   if (MARKET.cx != null) out.push({ n: 'De markt', x: MARKET.cx - 34, z: MARKET.cz });
-  if (XMKT.cx != null) out.push({ n: 'De kerstmarkt', x: XMKT.cx + 34, z: XMKT.cz });
+  if (XMKT.cx != null) out.push({ n: XMAS_ON ? 'De kerstmarkt' : 'Het Winterplein (ijsbaan)', x: XMKT.cx + 34, z: XMKT.cz });
   if (PUB.door) out.push({ n: "Kroeg 't Anker", x: PUB.door.x, z: PUB.door.z + 3 });
   if (HOTEL.door) out.push({ n: 'Hotel Solara', x: HOTEL.door.x + 4, z: HOTEL.door.z + 3 });
   if (SCHOOL.door) out.push({ n: 'School', x: SCHOOL.door.x + 3, z: SCHOOL.door.z + 2 });
@@ -11724,7 +11750,7 @@ function taxiDests() {
   { const p = VV.blocks.find(q => q.type === 'park' && q.i === 5); if (p) out.push({ n: 'Parque Verde (de vijver)', x: p.cx + 2, z: p.cz + 14 }); }
   for (const v of VILLAS) if (villaMine(v)) out.push({ n: `Mijn villa: ${v.name}`, x: v.front.x, z: v.front.z });
   { const fs = VILLAS.filter(v => !villaMine(v)).sort((a, b) => Math.hypot(a.cx - ME.x, a.cz - ME.z) - Math.hypot(b.cx - ME.x, b.cz - ME.z))[0]; if (fs) out.push({ n: `Villa te koop: ${fs.name} (${fmtCash(fs.price)})`, x: fs.sign.x + 2, z: fs.sign.z + 1 }); }
-  out.push({ n: 'De megakerstboom', x: MEGA.x - 8, z: MEGA.z + 70 });
+  if (XMAS_ON) out.push({ n: 'De megakerstboom', x: MEGA.x - 8, z: MEGA.z + 70 });
   return out;
 }
 function startJob(type, car, cost) {
@@ -13963,12 +13989,12 @@ const UI = {
     if (MOTO.pits2) out.push({ x: MOTO.pits2.x, z: MOTO.pits2.z, kind: 'tag', a: { t: 'Hp', c: '#1d6fd0' } });
     for (const p of BIZP.spots) out.push({ x: p.door.x, z: p.door.z, kind: 'tag', a: { t: 'Bz', c: BIZ.own[p.id] ? '#1d8f4a' : '#c9a227' } });
     for (const v of VILLAS) out.push(villaMine(v) ? { x: v.cx, z: v.cz, kind: 'myvilla' } : { x: v.cx, z: v.cz, kind: 'tag', a: { t: 'Vi', c: '#2a9d8f' } });
-    out.push({ x: MEGA.x, z: MEGA.z, kind: 'tag', a: { t: 'XL', c: '#1d7a3a' } });
+    if (XMAS_ON) out.push({ x: MEGA.x, z: MEGA.z, kind: 'tag', a: { t: 'XL', c: '#1d7a3a' } });
     if (PLACES.king) out.push({ x: PLACES.king.x, z: PLACES.king.z - 12, kind: 'king' });
     out.push({ x: MTB.camp.x, z: MTB.camp.z, kind: 'tag', a: { t: 'Mb', c: '#3f7a2c' } }, { x: DV.desk.x, z: DV.desk.z, kind: 'tag', a: { t: 'Du', c: '#0b8fa8' } });
     const jb = jobBlip(); if (jb) out.push(jb);
     if (SCHOOL.door) out.push({ x: SCHOOL.door.x, z: SCHOOL.door.z, kind: 'tag', a: { t: 'Sc', c: '#2f6fd0' } });
-    if (XMKT.cx != null) out.push({ x: XMKT.cx, z: XMKT.cz, kind: 'tag', a: { t: 'Km', c: '#c0392b' } });
+    if (XMKT.cx != null) out.push({ x: XMKT.cx, z: XMKT.cz, kind: 'tag', a: XMKT_TAG });
     if (SKATE.cx != null) out.push({ x: SKATE.cx, z: SKATE.cz, kind: 'tag', a: { t: 'Sk', c: '#8e44ad' } });
     if (HOTEL.door) out.push({ x: HOTEL.door.x, z: HOTEL.door.z, kind: 'hotel' });
     if (MARKET.cx != null) out.push({ x: MARKET.cx, z: MARKET.cz, kind: 'buy', a: { sell: 'market', dead: false } });
@@ -14124,11 +14150,11 @@ const UI = {
     ['wanted', null, 'Gezocht / overvaller'], ['pol', null, 'Politieauto'], ['cop', null, 'Agent'], ['hq', null, 'Politiebureau'],
     ['shop', null, 'Winkel overvallen'], ['shopx', null, 'Net overvallen'], ['hotel', null, 'Hotel (overvallen)'], ['search', null, 'Politie zoekt hier'],
     ['buy', { sell: 'super' }, 'Supermarkt'], ['buy', { sell: 'food' }, 'Eten'], ['buy', { sell: 'drink' }, 'Drinken'], ['buy', { sell: 'cafe' }, 'Café'],
-    ['buy', { sell: 'pub' }, 'Kroeg'], ['buy', { sell: 'market' }, 'Markt'], ['buy', { sell: 'fireworks' }, 'Vuurwerk'], ['buy', { sell: 'clothes' }, 'Kleding'], ['buy', { sell: 'pets' }, 'Dierenwinkel'], ['tag', { t: 'Km', c: '#c0392b' }, 'Kerstmarkt'],
-    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['light', null, 'Vuurtoren'], ['tag', { t: 'Vi', c: '#2a9d8f' }, 'Villa te koop / te huur'], ['myvilla', null, 'Jouw villa'], ['tag', { t: 'XL', c: '#1d7a3a' }, 'Megakerstboom'], ['king', null, 'Standbeeld The King'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
+    ['buy', { sell: 'pub' }, 'Kroeg'], ['buy', { sell: 'market' }, 'Markt'], ['buy', { sell: 'fireworks' }, 'Vuurwerk'], ['buy', { sell: 'clothes' }, 'Kleding'], ['buy', { sell: 'pets' }, 'Dierenwinkel'], ['tag', XMKT_TAG, XMKT_NAME],
+    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['light', null, 'Vuurtoren'], ['tag', { t: 'Vi', c: '#2a9d8f' }, 'Villa te koop / te huur'], ['myvilla', null, 'Jouw villa'], ...(XMAS_ON ? [['tag', { t: 'XL', c: '#1d7a3a' }, 'Megakerstboom']] : []), ['king', null, 'Standbeeld The King'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
     ['sgarage', null, 'Garage'], ['gas', null, 'Tankstation'], ['sair', null, 'Vliegveld'], ['race', null, 'F1-race'], ['brace', null, 'Bootrace'],
   ],
-  MINI_LEGEND: ['Thuis', 'Opdracht', 'Jouw auto', 'Politieauto', 'Winkel overvallen', 'Supermarkt', 'Eten', 'Drinken', 'Garage', 'Tankstation', 'Kerstmarkt', 'Markt'],
+  MINI_LEGEND: ['Thuis', 'Opdracht', 'Jouw auto', 'Politieauto', 'Winkel overvallen', 'Supermarkt', 'Eten', 'Drinken', 'Garage', 'Tankstation', XMKT_NAME, 'Markt'],
   legendRow(kind, a, label, px) {
     const d = document.createElement('div'); d.className = 'lg';
     const c = document.createElement('canvas'), r = window.devicePixelRatio || 1; c.width = c.height = Math.round(px * r); const g = c.getContext('2d');

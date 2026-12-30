@@ -399,8 +399,10 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const TAU = Math.PI * 2;
-// Christmas decorations: true = trees, lights, wreaths, Santa and the Christmas market; false = an ordinary city (the market becomes the Winterplein)
-const XMAS_ON = false;
+// Christmas decorations (trees, lights, wreaths, Santa, the Christmas market) switch on by themselves every year from 1 to 26 December.
+// The rest of the year it is an ordinary city and the market is the Winterplein. Checked when the game loads.
+const isXmas = d => d.getMonth() === 11 && d.getDate() <= 26;
+const XMAS_ON = isXmas(new Date());
 const wrapA = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 const lerpA = (a, b, t) => a + wrapA(b - a) * t;
 const num = (v, d = 0) => (typeof v === 'number' && isFinite(v)) ? v : d;

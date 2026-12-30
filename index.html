@@ -231,6 +231,18 @@ button.sw.on{border-color:#fff;box-shadow:0 0 0 2px var(--orange)}
 #crosshair.tank::before{left:26px;top:-9px;width:2px;height:72px;background:#7dff6a}#crosshair.tank::after{top:26px;left:-9px;height:2px;width:72px;background:#7dff6a}#crosshair.tank i{left:25px;top:25px;background:#7dff6a}
 #crosshair.tank.lock{border-style:dashed;border-color:#ffb02e;transform:translate(-50%,-50%) scale(1.15);opacity:1}#crosshair.tank.lock::before,#crosshair.tank.lock::after,#crosshair.tank.lock i{background:#ffb02e}
 #crosshair.tank.load{border-color:#ff5a4a;opacity:.75}#crosshair.tank.load::before,#crosshair.tank.load::after,#crosshair.tank.load i{background:#ff5a4a}
+#store.side{justify-content:flex-end;background:linear-gradient(90deg,transparent 35%,rgba(6,7,14,.7));backdrop-filter:none}
+body:has(#store.side:not(.hidden)) :is(#prompt,#minilegend,#crosshair,#keyhints){display:none!important}
+#store.side .card{width:min(430px,48%)}
+.mhead{margin:8px 0 0;font-family:var(--cond);font-weight:700;font-size:17px;letter-spacing:.04em;color:var(--orange)}
+.swrow{display:flex;gap:7px;flex-wrap:wrap}
+#emotes{display:none;position:fixed;left:62%;bottom:120px;transform:translateX(-50%);z-index:15;background:rgba(10,12,20,.86);border:1px solid var(--line);border-radius:14px;padding:12px 16px;font-family:var(--cond);font-size:17px;pointer-events:none}
+#emotes.on{display:grid;grid-template-columns:repeat(4,auto);gap:8px 20px}
+#emotes h5{grid-column:1/-1;margin:0;font-size:18px;color:var(--orange)}#emotes h5 span{color:var(--muted);font-size:14px;font-weight:400}
+#emotes div{display:flex;align-items:center;gap:7px;white-space:nowrap}#emotes i{font-style:normal;font-size:21px}
+#emotes kbd,#offer kbd{font-family:var(--cond);font-weight:700;background:rgba(255,255,255,.14);border-radius:5px;padding:1px 8px}
+#offer{display:none;position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:16;background:rgba(10,12,20,.9);border:2px solid var(--orange);border-radius:14px;padding:14px 22px;text-align:center;font-family:var(--cond);max-width:min(560px,90vw);pointer-events:none}
+#offer.on{display:block}#offer b{display:block;font-size:24px;margin-bottom:6px}#offer span{font-size:18px}
 #clickplay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;cursor:pointer}
 #clickplay div{background:rgba(0,0,0,.7);border:1px solid var(--line);padding:14px 26px;border-radius:12px;font-family:var(--cond);font-size:24px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 #touchwarn{display:none}
@@ -295,6 +307,8 @@ button.sw.on{border-color:#fff;box-shadow:0 0 0 2px var(--orange)}
         <kbd>M</kbd><span>Grote kaart</span>
         <kbd>Tab</kbd><span>Spelers & geld</span>
         <kbd>P</kbd><span>Telefoon: baantjes, garage, pechhulp, taxi</span>
+        <kbd>Q</kbd><span>Emotes: zwaaien, dansen, zitten en meer</span>
+        <kbd>U</kbd><span>Iets geven of verkopen aan een speler naast je</span>
         <kbd>J</kbd><span>Andere opdracht</span>
         <kbd>G</kbd><span>Ander wapen / wapen wegstoppen</span>
         <kbd>B</kbd><span>Slee, ski's of snowboard op je rug / aandoen</span>
@@ -2008,7 +2022,7 @@ const SHOP_DEFS = [
   { name: 'Drankhandel', sign: 'DRANK', col: '#ffb13a', wall: 0xe9d3b5, pay: [140, 360], dur: 5, stars: 2, sell: 'drink' },
   { name: 'Elektro Solara', sign: 'ELEKTRO', col: '#5fa8ff', wall: 0xdfe6ee, pay: [450, 950], dur: 7, stars: 2 },
   { name: 'Apotheek', sign: 'APOTHEEK', col: '#56ff6a', wall: 0xf4f4f4, pay: [220, 520], dur: 6, stars: 2 },
-  { name: 'Moda Bella', sign: 'MODA', col: '#ff5fc8', wall: 0xf6c9d8, pay: [260, 640], dur: 6, stars: 2 },
+  { name: 'Moda Bella', sign: 'MODA', col: '#ff5fc8', wall: 0xf6c9d8, pay: [260, 640], dur: 6, stars: 2, sell: 'clothes' },
   { name: 'Banco Solara', sign: 'BANCO', col: '#ffe27a', wall: 0xd8d2c4, pay: [2400, 5200], dur: 13, stars: 4 },
   { name: 'Burger Shack', sign: 'BURGERS', col: '#ff6a3a', wall: 0xffe0a8, pay: [110, 300], dur: 5, stars: 1, sell: 'food' },
   { name: 'Café Solara', sign: 'CAFÉ', col: '#c99bff', wall: 0xe7dccb, pay: [120, 320], dur: 5, stars: 1, sell: 'cafe' },
@@ -2027,6 +2041,8 @@ const MALL_DEFS = [
   { name: 'Snackbar Frita', sign: 'SNACKBAR', col: '#ffd23a', wall: 0xfff0c8, pay: [120, 320], dur: 5, stars: 1, sell: 'food' },
   { name: 'Bar Solara', sign: 'BAR', col: '#5fa8ff', wall: 0x2a2f3a, pay: [150, 380], dur: 5, stars: 1, sell: 'drink' },
 ];
+const PET_DEF = { name: 'Dierenwinkel Patas', sign: 'DIEREN', col: '#5fe0a0', wall: 0xdff0e2, pay: [200, 520], dur: 6, stars: 2, sell: 'pets' };
+const PET_SHOP_IDS = [3, 40]; // two of the electronics shops became pet shops
 const SHOPS = [];
 const SHOP_COOLDOWN = 180000;
 function signTex(text, col) {
@@ -2054,6 +2070,7 @@ function buildShops() {
     if (b.type === 'service') edges = [edges[2]];
     if (b.type === 'mall') { edges.forEach((e, k) => jobs.push({ def: MALL_DEFS[k], N: e.N, F: e.F, y0: CH + SLAB })); continue; }
     edges.forEach((e, k) => jobs.push({ def: (b.type === 'shops' && b.i - CITY.ox === 2 && b.j === 4 && k === 0) ? FW_DEF : SHOP_DEFS[di++ % SHOP_DEFS.length], N: e.N, F: e.F, y0: CH + SLAB }));
+    for (const i of PET_SHOP_IDS) if (jobs[i] && jobs[i].def.sign === 'ELEKTRO') jobs[i].def = PET_DEF;
   }
   buildGasStations(jobs);
   verdeShopJobs(jobs);
@@ -4696,7 +4713,7 @@ function updateDetails(dt) {
 const SHOP_THEME = {
   '24/7': 'food', SUPERMARKT: 'food', TANKSTATION: 'food', DRANK: 'drink', BAR: 'drink', DIAMANTE: 'jewel', HORLOGES: 'watch',
   ELEKTRO: 'electro', GAMES: 'games', APOTHEEK: 'pharma', MODA: 'clothes', BANCO: 'bank', BURGERS: 'burger', SNACKBAR: 'snack',
-  'CAFÉ': 'cafe', BAKKERIJ: 'bakery', SURF: 'surf', SPORT: 'sport', PIZZA: 'pizza', TATTOO: 'tattoo', MEUBELS: 'furniture', VUURWERK: 'fireworks',
+  'CAFÉ': 'cafe', BAKKERIJ: 'bakery', SURF: 'surf', SPORT: 'sport', PIZZA: 'pizza', TATTOO: 'tattoo', MEUBELS: 'furniture', VUURWERK: 'fireworks', DIEREN: 'pets',
 };
 const BRIGHT = [0xe6393b, 0x3fa7e6, 0xf6c445, 0x5fcf6a, 0xf1f1f1, 0xb05fe6, 0xff8a3a, 0x2f6fd0, 0xd8322a, 0x1f6b35];
 function dressShops() {
@@ -4768,6 +4785,17 @@ function dressShops() {
       pharma() {
         fill((sl, a, k) => { if (k % 3 === 2) { for (let i = 0; i < 3; i++) sc(sl, a + 0.05 + i * 0.1, 0.05, sl.h, 0.04, 0.14, pick([0xf4f4f2, 0x8a5a2a])); return 0.32; } const c = pick([0x3fa7e6, 0xd8322a, 0x5fcf6a, 0xb05fe6]); for (let i = 0; i < 3; i++) { sb(sl, a + 0.08, 0.06 - i * 0.09, sl.h, 0.14, 0.18, 0.06, 0xf4f4f2); sb(sl, a + 0.08, 0.06 - i * 0.09, sl.h + 0.1, 0.145, 0.03, 0.065, c); } return 0.2; });
         bx(0, -D + t + 0.06, 2.55, 0.5, 0.15, 0.04, 0x2fbf5a); bx(0, -D + t + 0.06, 2.4, 0.15, 0.45, 0.04, 0x2fbf5a);
+      },
+      pets() { // food bags, bowls and balls, and a low table for the animals (the animals themselves: 08w_social.js)
+        fill((sl, a, k) => {
+          const c = pick([0xd8322a, 0x2f6fd0, 0x5fcf6a, 0xff8a3a, 0x8e44ad]);
+          if (sl.side && sl.lv === 0) { sb(sl, a + 0.24, 0, sl.h, 0.4, 0.44, 0.24, c); sb(sl, a + 0.24, -0.125, sl.h + 0.12, 0.24, 0.2, 0.01, 0xf4f1ea); return 0.5; }
+          if (k % 3 === 0) { for (let i = 0; i < 3; i++) sc(sl, a + 0.08 + i * 0.13, 0, sl.h, 0.055, 0.1, c); return 0.44; }
+          if (k % 3 === 1) { sc(sl, a + 0.15, 0, sl.h, 0.13, 0.07, c); return 0.36; }
+          ss(sl, a + 0.09, 0, sl.h + 0.07, 0.07, c); return 0.24;
+        });
+        for (const s of [-1, 1]) { bx(s * 3.2, -5.2, 0, 4.6, 0.34, 0.9, 0x8a6a4e); bx(s * 3.2, -5.2, 0.3, 4.7, 0.04, 1.0, 0xdff0e2); col(s * 3.2 - 2.35, -5.7, s * 3.2 + 2.35, -4.7, 0.34); }
+        for (const s of [-1, 1]) { cy(s * 4.2, -2.6, 0, 0.45, 0.34, 0x5fa07a); col(s * 4.2 - 0.45, -3.05, s * 4.2 + 0.45, -2.15, 0.34); }
       },
       clothes() {
         fill((sl, a, k) => { if (sl.lv === 0) { for (const f of [-0.06, 0.08]) sb(sl, a + 0.12, f, sl.h, 0.1, 0.08, 0.26, pick([0x2b2d33, 0xf4f4f2, 0x8a5a3a, 0xd8322a])); return 0.3; } const c = pick(BRIGHT.concat([0x2b2d33, 0xe9d8b8, 0x1f3f8f])); for (let i = 0; i < 4; i++) sb(sl, a + 0.18, 0, sl.h + i * 0.05, 0.32, 0.045, 0.28, c); return 0.4; });
@@ -7759,7 +7787,7 @@ class Humanoid {
     this.gun = null; this.muzzle = null;
     if (opts.gun) this.setGun(true);
     this.phase = Math.random() * 6; this.t = Math.random() * 10;
-    this.j = { hy: 0.92, hx: 0, tL: 0, tR: 0, kL: 0, kR: 0, aL: 0, aR: 0, aLz: 0.08, aRz: -0.08, aLy: 0 };
+    this.j = { hy: 0.92, hx: 0, tL: 0, tR: 0, kL: 0, kR: 0, aL: 0, aR: 0, aLz: 0.08, aRz: -0.08, aLy: 0, hr: 0, hz: 0 };
     this.tag = null;
   }
   setGun(on) {
@@ -7782,7 +7810,7 @@ class Humanoid {
   update(dt, st) {
     const s = st.speed || 0, anim = st.anim || 'idle', j = this.j;
     this.t += dt;
-    let T = { hy: 0.92, hx: 0, tL: 0, tR: 0, kL: 0, kR: 0, aL: 0, aR: 0, aLz: 0.08, aRz: -0.08, aLy: 0 };
+    let T = { hy: 0.92, hx: 0, tL: 0, tR: 0, kL: 0, kR: 0, aL: 0, aR: 0, aLz: 0.08, aRz: -0.08, aLy: 0, hr: 0, hz: 0 };
     let k = Math.min(1, dt * 14);
     if (anim === 'walk' || anim === 'run' || anim === 'idle') {
       const moving = s > 0.35;
@@ -7814,12 +7842,13 @@ class Humanoid {
       if (st.aim) { const pt = clamp(st.pitch || 0, -1.1, 1.1); T.aR = -Math.PI / 2 - pt; T.aRz = 0; T.aL = -Math.PI / 2 - pt + 0.12; T.aLz = -0.62; T.aLy = 0; }
       else if (this.gun) { T.aR = -0.45 + T.aR * 0.3; T.aRz = -0.05; }
       if (st.hands) { T.aL = -2.75; T.aR = -2.75; T.aLz = 0.42; T.aRz = -0.42; T.aLy = 0; }
+      if (st.emote && !st.aim && !st.hands && (anim === 'idle' || anim === 'walk' || anim === 'run') && emotePose(st.emote, T, this.t, s > 0.35)) k = Math.min(1, dt * 14);
     }
     for (const key in T) {
       if ((key === 'aL' || key === 'aR') && anim === 'swim') j[key] = T[key];
       else j[key] += (T[key] - j[key]) * k;
     }
-    this.hips.position.y = j.hy; this.hips.rotation.x = j.hx;
+    this.hips.position.y = j.hy; this.hips.rotation.set(j.hx, j.hr, j.hz);
     this.legL.rotation.set(j.tL, 0, 0); this.legR.rotation.set(j.tR, 0, 0); this.kneeL.rotation.x = j.kL; this.kneeR.rotation.x = j.kR;
     this.armL.rotation.set(j.aL, j.aLy, j.aLz); this.armR.rotation.set(j.aR, 0, j.aRz);
   }
@@ -7968,7 +7997,7 @@ class CarModel {
     if (this.prop) this.prop.rotation.z += this.rpm * dt * 45;
   }
   setVisible(v) { this.group.visible = v; }
-  setColor(hex) { this.color = hex; this.paintMesh.material = paintMat(hex); }
+  setColor(hex) { this.color = hex; this.paintMesh.material = paintMat(hex); if (this.tunePaint) this.tunePaint.material = paintMat(hex); }
   setSiren(on) {
     if (!this.barR || this.siren === on) return; this.siren = on;
     this.barR.material = on ? BAR_MATS.r : BAR_MATS.rOff; this.barB.material = on ? BAR_MATS.b : BAR_MATS.bOff;
@@ -9089,7 +9118,7 @@ class Remote {
     } else {
       hum.root.visible = true;
       hum.root.position.set(d.x, d.y, d.z); hum.root.rotation.set(0, d.yaw, 0);
-      hum.update(dt, { speed: d.anim === 'idle' || riding ? 0 : d.speed, anim: this.dead ? 'dead' : riding ? 'ride' : (d.anim === 'run' ? 'walk' : d.anim), aim: d.aim, hands: d.hands, pitch: d.pitch });
+      hum.update(dt, { speed: d.anim === 'idle' || riding ? 0 : d.speed, anim: this.dead ? 'dead' : riding ? 'ride' : (d.anim === 'run' ? 'walk' : d.anim), aim: d.aim, hands: d.hands, pitch: d.pitch, emote: this.dead || riding ? 0 : emoteOf(this.pres.em) });
     }
     const cdx = tx - camera.position.x, cdz = tz - camera.position.z, cd = Math.hypot(cdx, cdz);
     this.tag.visible = cd < 220 && !this.dead; this.tag.position.set(tx, ty, tz);
@@ -9104,6 +9133,7 @@ class Remote {
     for (const c of this.pol.cars) scene.remove(c.model.group);
     for (const c of this.pol.cops) scene.remove(c.hum.root);
     if (this.pcar) scene.remove(this.pcar.model.group);
+    if (this.pet) { this.pet.dispose(); this.pet = null; }
   }
 }
 function onRemotePres(peer, p) { let r = REMOTE.get(peer); if (!r) { r = new Remote(peer); REMOTE.set(peer, r); } r.ingest(p); }
@@ -9221,6 +9251,7 @@ function buildPresence() {
     wp: WPN[ME.wp].idx, pc: personalPresence(), m: Math.round(ME.cash), w: WANT.stars, ro: ME.robs, rb: ME.rb, rg: ME.rg, gf: ME.gf, rs: ME.rs, pu: policePresence(), mf: mafiaPresence(), mm: GANG.on ? 1 : 0, mk: gangPresence(), ma: mafiaPresenceCrew(), rd: ridePresence(), xw: (MTB.helmet ? 1 : 0) | (DV.gear && !CARSIM ? 2 : 0), ge: gearPresence(), ar: armyPresence(), rt: ROB.kind === 'player' ? ROB.ref.peer : null, now: null };
   if (CARSIM) { const c = CARSIM; p.cs = [r2(c.x), r2(c.y + flipY(c)), r2(c.z), r3(c.yaw + ((c.T.trail || c.T.stunt) && c.trick ? c.trick.spin : 0)), r3(wrapA(c.pitch + (c.flip || 0) + (c.wh || 0))), r3(c.roll), r2(c.vF), r2(c.steer), Math.round(c.hp)]; if (c.T.tank && c.car.model.turret) p.cs.push(r3(c.car.model.turret.rotation.y)); }
   if (GAME.isHost) p.now = Math.round(gameNow());
+  socialPresence(p);
   if (JSON.stringify(p).length > 3600) { p.mv = p.mv.slice(-5); p.kp = p.kp.slice(-4); p.sh = p.sh.slice(-3); p.pu = p.pu.slice(0, 8); p.rs = p.rs.slice(-3); if (p.ar) p.ar = p.ar.slice(0, 6); }
   return p;
 }
@@ -9255,7 +9286,7 @@ function nearestCar() {
 function enterCar(c) {
   if (mafiaBlocksCars()) { UI.feed('De maffia laat je niet instappen!', 'k'); return; }
   if (c.villa != null && VILLAS[c.villa] && !villaMine(VILLAS[c.villa])) { UI.feed(`Deze helikopter is van ${VILLAS[c.villa].name}. Koop of huur de villa om ermee te vliegen!`, 'k'); AUDIO.tone(160, 0.2, 'sawtooth', 0.05); return; }
-  const st = c.st, T = c.model.T;
+  const st = c.st, T = tunedT(c.model.T, c.tune);
   if (c.army) stealFromArmy(T.name.toLowerCase());
   if (c.kind === 'traffic' && !c.stolen && !c.mv) {
     c.stolen = true; spawnFleer(st.x + Math.cos(st.yaw) * (T.W / 2 + 0.6), st.z - Math.sin(st.yaw) * (T.W / 2 + 0.6), st.yaw + Math.PI / 2);
@@ -10368,7 +10399,7 @@ function loadOwned() {
     const fw = JSON.parse(localStorage.getItem('lbt_fw') || '{}'); for (const it of FW_ITEMS) if (it.kind && num(fw[it.id]) > 0) OWN.fw[it.id] = Math.min(99, num(fw[it.id]) | 0); OWN.lighter = !!fw.lighter;
     for (const id of JSON.parse(localStorage.getItem('lbt_furn') || '[]')) if (FURNITURE.some(f => f.id === id)) OWN.furn.add(id);
     for (const id of JSON.parse(localStorage.getItem('lbt_guns') || '[]')) if (WPN[id]) OWN.guns.add(id);
-    for (const e of JSON.parse(localStorage.getItem('lbt_cars') || '[]')) if (e && CAR_TYPES[e.type] && !CAR_TYPES[e.type].police) OWN.cars.push({ type: e.type, color: num(e.color, 0xffffff) & 0xffffff, hp: clamp(num(e.hp, 100), 0, 100), fuel: clamp(num(e.fuel, 100), 0, 100) });
+    for (const e of JSON.parse(localStorage.getItem('lbt_cars') || '[]')) if (e && CAR_TYPES[e.type] && !CAR_TYPES[e.type].police) OWN.cars.push({ type: e.type, color: num(e.color, 0xffffff) & 0xffffff, hp: clamp(num(e.hp, 100), 0, 100), fuel: clamp(num(e.fuel, 100), 0, 100), tune: cleanTune(e.tune) });
     OWN.cars = OWN.cars.slice(0, MAX_CARS);
   } catch (e) { }
   if (!OWN.guns.has(ME.wp)) ME.wp = 'pistol';
@@ -10398,7 +10429,7 @@ function spawnPersonal(idx) {
   for (let k = 0; k < 6; k++) pushCircle(p, T.W / 2 + 0.3, groundAt(p.x, p.z) + 0.3, groundAt(p.x, p.z) + 1.5);
   const model = new CarModel(e.type, e.color, false);
   PCAR = { id: -1, kind: 'personal', idx, type: e.type, color: e.color, model, hp: e.hp, fuel: e.fuel == null ? 100 : e.fuel, claim: null, mine: false, mv: null, stolen: true, st: { x: p.x, y: 0, z: p.z, yaw: sp.yaw, pitch: 0, roll: 0, speed: 0 } };
-  posePersonal();
+  PCAR.tune = e.tune; setTune(model, e.tune); posePersonal();
   return true;
 }
 function posePersonal() {
@@ -10413,7 +10444,7 @@ function despawnPersonal() {
 function syncPersonal() { if (!PCAR || !OWN.cars[PCAR.idx]) return; OWN.cars[PCAR.idx].hp = Math.round(PCAR.hp); OWN.cars[PCAR.idx].fuel = Math.round(PCAR.fuel == null ? 100 : PCAR.fuel); OWN.cars[PCAR.idx].color = PCAR.color; saveOwned(); }
 function personalPresence() {
   if (!PCAR) return null; const s = PCAR.mine && CARSIM ? CARSIM : PCAR.st;
-  return [CAR_KEYS.indexOf(PCAR.type), PCAR.color, r2(s.x), r2(s.y), r2(s.z), r3(s.yaw), r3(s.pitch), r3(s.roll), Math.round(PCAR.mine && CARSIM ? CARSIM.hp : PCAR.hp)];
+  return [CAR_KEYS.indexOf(PCAR.type), PCAR.color, r2(s.x), r2(s.y), r2(s.z), r3(s.yaw), r3(s.pitch), r3(s.roll), Math.round(PCAR.mine && CARSIM ? CARSIM.hp : PCAR.hp), cleanTune(PCAR.tune)];
 }
 // a remote player's personal car (render only; it's locked for everyone else)
 function remotePcar(r) {
@@ -10425,7 +10456,7 @@ function remotePcar(r) {
     if (r.pcar) scene.remove(r.pcar.model.group);
     r.pcar = { type, color, model: new CarModel(type, color, false), st: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0 }, hp: 100, init: false };
   }
-  r.pcar.hp = clamp(num(pc[8], 100), 0, 100);
+  setTune(r.pcar.model, pc[9]); r.pcar.hp = clamp(num(pc[8], 100), 0, 100);
   return r.pcar;
 }
 function renderRemotePcar(r, dt) {
@@ -10476,11 +10507,11 @@ function carDamageFX(dt) {
 const MENU = { open: false, kind: null, color: DEALER_COLORS[0] };
 function openMenu(kind) {
   MENU.open = true; MENU.kind = kind; UI.menu = true; UI.menuT = performance.now(); INPUT.k = {}; INPUT.lmb = INPUT.rmb = false; ME.aim = false;
-  renderMenu(); $('store').classList.remove('hidden');
+  if (kind !== 'phone') PHONE.page = 'home'; menuView(kind); renderMenu(); $('store').classList.remove('hidden');
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function closeMenu() {
-  if (!MENU.open) return; MENU.open = false; UI.menu = false; $('store').classList.add('hidden'); requestLock();
+  if (!MENU.open) return; menuView(''); MENU.wardrobe = false; MENU.open = false; UI.menu = false; $('store').classList.add('hidden'); requestLock();
 }
 function menuRow(list, title, info, btn, enabled, onClick, swatch) {
   const row = document.createElement('div'); row.className = 'srow';
@@ -10499,6 +10530,10 @@ function renderMenu() {
   if (MENU.kind === 'villa') { renderVillaMenu(list, T); return; }
   if (MENU.kind === 'casino') { renderCasino(list, T); return; }
   if (MENU.kind === 'jobs') { renderJobs(list, T); return; }
+  if (MENU.kind === 'give') { renderGive(list, T); return; }
+  if (MENU.kind === 'tune') { renderTune(list, T); return; }
+  if (MENU.kind === 'clothes') { renderClothes(list, T); return; }
+  if (MENU.kind === 'pets') { renderPets(list, T); return; }
   if (MENU.kind === 'gangtp') { renderGangTp(list, T); return; }
   if (MENU.kind === 'mafia') { renderMafia(list, T); return; }
   if (MENU.kind === 'guns') {
@@ -10530,6 +10565,7 @@ function renderMenu() {
         giveCash(-cost, 'Reparatie'); questEvent('repair'); c.hp = 100; c.car.hp = 100; if (c.car === PCAR) { PCAR.hp = 100; syncPersonal(); }
         [520, 660, 880].forEach((f, i) => setTimeout(() => AUDIO.tone(f, 0.12, 'triangle', 0.12), i * 120)); renderMenu();
       });
+      { const mine = c.car === PCAR, ok = mine && (canTune(c.car.model.T) || canStyle(c.car.model.T)); menuRow(list, '🔧 Tunen', !mine ? 'Alleen je eigen auto. Koop er een bij de Autohandel (A op de kaart)' : ok ? tuneText(PCAR.tune) || 'Motor, banden, spoiler, velgen, neon en kleur' : 'Dit voertuig kun je niet tunen', 'Openen', ok, () => openMenu('tune')); }
       const searching = WANT.stars > 0 && gameNow() - WANT.lastSeen > 1500;
       menuRow(list, 'Overspuiten', searching ? 'Nieuwe kleur: de politie herkent je niet meer!' : (WANT.stars > 0 ? 'Werkt pas als de politie je niet ziet' : 'Geef je auto een nieuwe kleur'), `Overspuiten ${fmtCash(250)}`, ME.cash >= 250 && (WANT.stars === 0 || searching), () => {
         giveCash(-250, 'Overgespoten'); questEvent('respray');
@@ -10542,7 +10578,7 @@ function renderMenu() {
       T("Garage · Mijn auto's", OWN.cars.length ? 'Haal een van je auto\'s op. Rij een kapotte auto naar binnen om hem te repareren.' : 'Je hebt nog geen auto. Koop er een bij de Autohandel (A op de kaart).');
       OWN.cars.forEach((e, i) => {
         const out = PCAR && PCAR.idx === i, ty = CAR_TYPES[e.type];
-        menuRow(list, ty.name, `Staat: ${Math.round(e.hp)}%${out ? ' · staat buiten' : ''}`, out ? 'Terugzetten' : 'Ophalen', !(PCAR && PCAR.mine), () => {
+        menuRow(list, ty.name, `Staat: ${Math.round(e.hp)}%${out ? ' · staat buiten' : ''}${tuneText(e.tune) ? ' · ' + tuneText(e.tune) : ''}`, out ? 'Terugzetten' : 'Ophalen', !(PCAR && PCAR.mine), () => {
           if (out) despawnPersonal(); else if (spawnPersonal(i)) { UI.feed(`Je ${ty.name} staat voor de garage`, 'm'); closeMenu(); return; }
           renderMenu();
         }, e.color);
@@ -10553,7 +10589,7 @@ function renderMenu() {
 function storePrompt() {
   if (CARSIM) { const s = storeAt(CARSIM.x, CARSIM.z); if (s && s.kind === 'garage') return Math.abs(CARSIM.vF) < 2 ? `E · Garage (schade ${Math.round(100 - CARSIM.hp)}%)` : 'Rem af om de garage te gebruiken'; return ''; }
   if (ME.dead || ME.busted || ROB.cand || ROB.kind) return '';
-  const bs = buyShopAt(ME.x, ME.z); if (bs) return bs.dead ? 'De winkelier is er niet' : `E · ${bs.sell === 'furniture' ? 'Meubels kopen' : 'Iets kopen'} bij ${bs.name}`;
+  const bs = buyShopAt(ME.x, ME.z); if (bs) return bs.dead ? 'De winkelier is er niet' : `E · ${bs.sell === 'furniture' ? 'Meubels kopen' : bs.sell === 'clothes' ? 'Kleren passen' : bs.sell === 'pets' ? 'Huisdieren bekijken' : 'Iets kopen'} bij ${bs.name}`;
   const s = storeAt(ME.x, ME.z); if (!s) return '';
   return s.kind === 'guns' ? 'E · Wapens kopen' : s.kind === 'dealer' ? "E · Auto's kopen" : "E · Mijn auto's";
 }
@@ -10561,7 +10597,7 @@ function storeInput() {
   if (!INPUT.pressed.KeyE || MENU.open || ME.dead || ME.busted) return;
   if (CARSIM) { const s = storeAt(CARSIM.x, CARSIM.z); if (s && s.kind === 'garage' && Math.abs(CARSIM.vF) < 2) { MENU.store = s; openMenu('garage'); } return; }
   if (ROB.cand || ROB.kind) return;
-  const bs = buyShopAt(ME.x, ME.z); if (bs) { if (!bs.dead) { MENU.shop = bs; openMenu('buy'); } return; }
+  const bs = buyShopAt(ME.x, ME.z); if (bs) { if (!bs.dead) { MENU.shop = bs; MENU.wardrobe = false; openMenu(bs.sell === 'clothes' || bs.sell === 'pets' ? bs.sell : 'buy'); } return; }
   const s = storeAt(ME.x, ME.z); if (s) { MENU.store = s; openMenu(s.kind); }
 }
 
@@ -11330,6 +11366,9 @@ const QUEST_POOL = [
     if (!spots.length) return null; const s = pick(spots), d = Math.hypot(s.x - ME.x, s.z - ME.z), limit = Math.round(d / 16 + 35);
     return { title: `Bezorg een pakketje bij ${s.n}`, desc: 'Met een auto, motor of boot (niet vliegend). Haast je!', reward: Math.min(460, 180 + Math.round(d / 6)), target: s, radius: 18, vehicle: 'ground', timeLimit: limit };
   } },
+  { id: 'clothes', make() { const s = SHOPS.find(s => s.sell === 'clothes'); return s ? { title: 'Koop iets nieuws om aan te trekken', desc: 'Bij Moda Bella (Kl op de kaart).', reward: 160, target: s.door, on: t => t === 'clothes' } : null; } },
+  { id: 'tune', when: () => OWN.cars.some(e => canTune(CAR_TYPES[e.type])), make() { return STORES.garage ? { title: 'Tune je eigen auto', desc: 'Rij met je eigen auto de Garage in (G op de kaart) en kies Tunen.', reward: 300, target: STORES.garage.door, on: t => t === 'tune' } : null; } },
+  { id: 'dance', make() { return MARKET.cx != null ? { title: 'Dans op de markt', desc: 'Druk op de markt op Q en kies Dansen of Floss.', reward: 150, target: { x: MARKET.cx, z: MARKET.cz }, on: (t, d) => t === 'emote' && (d === 2 || d === 10) && Math.hypot(ME.x - MARKET.cx, ME.z - MARKET.cz) < 45 } : null; } },
   { id: 'casino', make() { return PLACES.casino ? { title: 'Waag een gokje in Casino Solara', desc: 'Naast het hotel (Ca op de kaart). Gokkast, roulette of blackjack.', reward: 150, target: CAS.door, on: t => t === 'casino' } : null; } },
   { id: 'sled', make() { return PISTE.top ? { title: 'Slee van Monte Blanco af', desc: 'Kies een piste en ga van de start tot de FINISH (Sl op de kaart).', reward: 300, target: PISTE.top, on: t => t === 'sled' } : null; } },
   { id: 'snowboard', make() { return PISTE.top ? { title: 'Snowboard van Monte Blanco af', desc: 'Pak een snowboard op de top (Sl op de kaart) en ga naar de FINISH.', reward: 320, target: PISTE.top, on: t => t === 'snowboard' } : null; } },
@@ -11584,6 +11623,8 @@ function renderPhone(list, T) {
     menuRow(list, '⛽ Pechhulp', 'Een jerrycan benzine voor je auto of vliegtuig', 'Bellen', true, () => { PHONE.page = 'fuel'; renderMenu(); });
     menuRow(list, '🚗 Autobezorging', 'Laat een van je eigen auto\'s naar je toe brengen', 'Openen', true, () => { PHONE.page = 'deliver'; renderMenu(); });
     menuRow(list, '🚕 Taxi', 'Snel naar een bekende plek', 'Openen', true, () => { PHONE.page = 'taxi'; renderMenu(); });
+    menuRow(list, '👕 Mijn kleding', 'Trek iets anders aan', 'Openen', !CARSIM && !ME.ride, () => { MENU.wardrobe = true; openMenu('clothes'); });
+    menuRow(list, '🐾 Mijn huisdieren', STYLE.pet ? `${STYLE.pets[STYLE.pet] || PETS[STYLE.pet].name} is bij je` : 'Neem een dier mee of geef het een naam', 'Openen', true, () => { MENU.wardrobe = true; openMenu('pets'); });
     menuRow(list, '🎁 Geld geven', 'Stuur geld naar een vriend in je server', 'Openen', true, () => { PHONE.page = 'gift'; renderMenu(); });
     menuRow(list, '🍕 Eten bestellen', PHONE.order ? 'Je eten is onderweg…' : 'Pizza, burgers, sushi en meer, bezorgd waar je bent', 'Openen', true, () => { PHONE.page = 'food'; renderMenu(); });
     return;
@@ -11672,6 +11713,7 @@ function taxiDests() {
   if (PLACES.stadium) out.push({ n: 'Het voetbalstadion', x: PLACES.stadium.x, z: PLACES.stadium.z });
   if (PISTE.top) out.push({ n: 'Sneeuwdorp (gondel en pistes)', x: SKV.x + 12, z: SKV.z + 10 }, { n: 'De top van Monte Blanco', x: PISTE.top.x, z: PISTE.top.z });
   out.push({ n: 'Wolvenbos (mountainbiken)', x: MTB.camp.x, z: MTB.camp.z }, { n: 'Koraalbaai (duiken)', x: DV.desk.x + 4, z: DV.desk.z });
+  { const near = k => SHOPS.filter(s => s.sell === k).sort((a, b) => Math.hypot(a.cx - ME.x, a.cz - ME.z) - Math.hypot(b.cx - ME.x, b.cz - ME.z))[0]; for (const [k, n] of [['clothes', 'Moda Bella (kleding)'], ['pets', 'Dierenwinkel Patas']]) { const s = near(k); if (s) out.push({ n, x: s.door.x, z: s.door.z }); } }
   if (STORES.garage) out.push({ n: 'Garage Rápido', x: STORES.garage.door.x + 3, z: STORES.garage.door.z });
   out.push({ n: 'Vliegveld', x: 12, z: -155 });
   if (TKS.f1) out.push({ n: 'F1-circuit', x: TRACK.pit.x, z: TRACK.pit.z });
@@ -13341,6 +13383,493 @@ function bizInput() {
   PHONE.biz = p.id; PHONE.page = 'biz1'; openMenu('phone'); return true;
 }
 
+// ======================= TOGETHER: emotes (Q), giving and trading (U), car tuning, clothes shop, pets =======================
+// Presence: em = emote number, cl = [hat, glasses, jacket, back], pt = [pet type, name], and for trading
+// of = [to, id, kind, key, extra, price] (my offer), oa = [to, id, code] (my answer), oc = [[to, id, ok], ...] (my confirmations).
+
+// ---------- emotes ----------
+// walk: you can keep walking while you do it. s: stops by itself after so many seconds. Each pose changes the target joints T.
+const EMOTES = [null,
+  { icon: '👋', name: 'Zwaaien', walk: true, s: 3, pose(T, t) { T.aR = 0; T.aRz = -2.55 + Math.sin(t * 9) * 0.38; } },
+  { icon: '💃', name: 'Dansen', pose(T, t) { const b = Math.sin(t * 6.5), k = 0.32 + 0.22 * b, q = 0.32 - 0.22 * b; T.hy = 0.88 - Math.abs(b) * 0.05; T.hr = Math.sin(t * 3.25) * 0.45; T.hz = b * 0.07; T.tL = -k * 0.6; T.kL = k * 1.2; T.tR = -q * 0.6; T.kR = q * 1.2; T.aL = -1.5 + b * 0.9; T.aR = -1.5 - b * 0.9; T.aLz = 0.3; T.aRz = -0.3; } },
+  { icon: '🙌', name: 'Handen omhoog', walk: true, pose(T) { T.aL = T.aR = -2.75; T.aLz = 0.42; T.aRz = -0.42; } },
+  { icon: '🧘', name: 'Zitten', pose(T) { T.hy = 0.16; T.hx = -0.16; T.tL = -1.36; T.tR = -1.3; T.kL = 0.12; T.kR = 0.06; T.aL = T.aR = 0.75; T.aLz = 0.25; T.aRz = -0.25; } },
+  { icon: '👏', name: 'Klappen', walk: true, s: 5, pose(T, t) { const c = 0.14 + Math.abs(Math.sin(t * 9)) * 0.3; T.aL = T.aR = -1.3; T.aLz = -c; T.aRz = c; } },
+  { icon: '🎉', name: 'Juichen', s: 5, pose(T, t) { const u = Math.abs(Math.sin(t * 6)); T.hy = 0.9 + u * 0.24; T.aL = T.aR = 0; T.aLz = 2.55 + u * 0.25; T.aRz = -T.aLz; T.kL = T.kR = 0.35 * (1 - u); T.tL = T.tR = -0.17 * (1 - u); } },
+  { icon: '👉', name: 'Wijzen', walk: true, s: 5, face: true, pose(T) { T.aR = -Math.PI / 2; T.aRz = 0; } },
+  { icon: '🙇', name: 'Buigen', s: 1.8, pose(T) { T.hx = 0.95; T.tL = T.tR = -0.95; T.aL = T.aR = 0.1; } },
+  { icon: '💪', name: 'Opdrukken', pose(T, t) { const u = 0.5 + 0.5 * Math.sin(t * 4), a = 1.36 - 0.22 * u; T.hx = a; T.hy = 0.24 + 0.17 * u; T.aL = T.aR = -a; T.aLz = 0.95 - 0.8 * u; T.aRz = -T.aLz; T.tL = T.tR = 0; T.kL = T.kR = 0; } },
+  { icon: '🕺', name: 'Floss', pose(T, t) { const s = Math.sin(t * 8), f = Math.sin(t * 4) > 0 ? 1 : -1; T.aLz = s * 0.85; T.aRz = s * 0.85; T.aL = T.aR = 0.4 * f; T.hz = -s * 0.16; T.kL = T.kR = 0.15; T.tL = T.tR = -0.07; } },
+  { icon: '🐾', name: 'Huisdier aaien', pet: true, pose(T, t) { T.hy = 0.54; T.hx = 0.3; T.tL = -1.6; T.kL = 1.35; T.tR = -0.2; T.kR = 1.5; T.aR = -1.15 + Math.sin(t * 6) * 0.16; T.aRz = 0.1; T.aL = -0.5; } },
+];
+const EMOTE_PET = 11, EM = { id: 0, t: 0, open: false, seen: new Map() };
+const emoteOf = v => Number.isInteger(v) && v > 0 && v < EMOTES.length ? v : 0;
+// called from Humanoid.update: change the target pose; legs only join in when standing still
+function emotePose(id, T, t, moving) {
+  const e = EMOTES[id]; if (!e || moving && !e.walk) return false;
+  if (!moving) { T.tL = T.tR = 0; T.kL = T.kR = 0; T.aL = T.aR = 0; T.aLz = 0.08; T.aRz = -0.08; }
+  e.pose(T, t); return true;
+}
+const canEmote = () => !CARSIM && !ME.ride && !ME.sit && !ME.swim && !ME.dead && !ME.busted && ME.onGround && !(ME.skates && onIce(ME.x, ME.z));
+function startEmote(id) {
+  const e = EMOTES[id]; if (!e) return;
+  if (!canEmote()) { UI.feed('Dat kan hier niet', ''); return; }
+  if (e.pet && !(MYPET.pet && MYPET.pet.g.visible)) { UI.feed('Je hebt geen huisdier bij je. Koop er een bij de dierenwinkel (Di op de kaart)', ''); return; }
+  EM.id = id; EM.t = performance.now(); ME.aim = false; if (e.face) ME.yaw = CAM.yaw; questEvent('emote', id);
+  if (e.pet) petSound(MYPET.pet.type);
+}
+function emotePanel(on) {
+  EM.open = on; let el = $('emotes');
+  if (!el) { el = document.createElement('div'); el.id = 'emotes'; document.body.appendChild(el); }
+  el.className = on ? 'on' : ''; if (!on) return;
+  el.innerHTML = '<h5>Emotes <span>· Q = sluiten · lopen = stoppen</span></h5>' + EMOTES.slice(1).map((e, i) => `<div><kbd>${e.pet ? 'C' : (i + 1) % 10}</kbd><i>${e.icon}</i><span>${e.name}</span></div>`).join('');
+}
+function updateEmotes() {
+  const P = INPUT.pressed, k = INPUT.k;
+  if (P.KeyQ && !blocked()) emotePanel(!EM.open);
+  if (EM.open && (CARSIM || ME.dead || ME.busted)) emotePanel(false);
+  if (EM.open && !blocked()) {
+    let id = P.KeyC ? EMOTE_PET : 0; for (let i = 0; i < 10; i++) if (P['Digit' + i] || P['Numpad' + i]) { id = i || 10; P['Digit' + i] = false; }
+    if (id) { emotePanel(false); startEmote(id); }
+  }
+  if (EM.id) {
+    const e = EMOTES[EM.id], move = k.KeyW || k.KeyS || k.KeyA || k.KeyD || k.ArrowUp || k.ArrowDown || k.ArrowLeft || k.ArrowRight;
+    if (!canEmote() || k.Space || INPUT.lmb || INPUT.rmb || move && !e.walk || e.s && performance.now() - EM.t > e.s * 1000 || e.pet && !(MYPET.pet && MYPET.pet.g.visible)) EM.id = 0;
+  }
+  if (PLAYER.gun) PLAYER.gun.visible = !EM.id;
+  for (const r of REMOTE.values()) {
+    const id = emoteOf(r.pres && r.pres.em); if (r.hum && r.hum.gun) r.hum.gun.visible = !id;
+    if (id && EM.seen.get(r.peer) !== id && r.d.ok && Math.hypot(r.d.x - ME.x, r.d.z - ME.z) < 15) { if (id === 1) UI.feed(`👋 ${r.name} zwaait`, 'm'); else if (id === 3) UI.feed(`🙌 ${r.name} doet de handen omhoog`, 'm'); }
+    EM.seen.set(r.peer, id);
+  }
+}
+
+// ---------- giving, selling and asking money ----------
+const DEAL = { to: null, price: 0, out: null, in: null, ans: null, conf: [], pend: null, seen: new Set() };
+const DEAL_MS = 28000, DEAL_REACH = 5;
+function giveNear(reach = DEAL_REACH) {
+  if (ME.dead || ME.busted) return null; let b = null, bd = reach;
+  for (const r of REMOTE.values()) { if (!r.pres || !r.d.ok || r.dead) continue; const p = r.pos(); if (Math.abs(p.y - ME.y) > 4) continue; const d = Math.hypot(p.x - ME.x, p.z - ME.z); if (d < bd) { bd = d; b = r; } }
+  return b;
+}
+function givePrompt() { const r = !DEAL.out && !CARSIM && !ME.sit && giveNear(3.2); return r ? `U · Iets geven of verkopen aan ${r.name}` : ''; }
+const cleanPrice = v => clamp(Math.floor(num(v)), 0, 1e7);
+function dealName(kind, key, ex) {
+  if (kind === 'g') return WPN[key] ? WPN[key].name : null;
+  if (kind === 'c') return Array.isArray(ex) && CAR_TYPES[key] && !CAR_TYPES[key].police ? CAR_TYPES[key].name : null;
+  if (kind === 'f') { const it = FW_ITEMS.find(q => q.id === key && q.kind); return it ? it.name : null; }
+  return null;
+}
+function menuField(list, ph, btn, val, fn, type = 'number') {
+  const f = document.createElement('div'); f.className = 'field';
+  const inp = document.createElement('input'); inp.type = type; if (type === 'number') { inp.min = '0'; inp.step = '1'; } else inp.maxLength = 16; inp.placeholder = ph; inp.setAttribute('aria-label', ph); if (val) inp.value = val;
+  inp.style.cssText = 'font-family:var(--cond);font-weight:700;font-size:18px;text-align:center';
+  const go = document.createElement('button'); go.className = 'btn pink'; go.textContent = btn; go.onclick = () => fn(inp.value); inp.addEventListener('keydown', e => { if (e.key === 'Enter') fn(inp.value); });
+  f.append(inp, go); list.appendChild(f); return inp;
+}
+function menuHead(list, t) { const h = document.createElement('p'); h.className = 'mhead'; h.textContent = t; list.appendChild(h); }
+function renderGive(list, T) {
+  const r = REMOTE.get(DEAL.to); if (!r || !r.pres) { T('Geven', 'Deze speler is weg.'); return; }
+  T(`Voor ${r.name}`, DEAL.out ? 'Je hebt al een aanbod gedaan. Wacht op antwoord.' : `${r.name} moet het aanbod eerst aannemen. Je hebt ${fmtCash(ME.cash)}.`);
+  menuRow(list, '💵 Geld geven', `${r.name} krijgt het meteen`, 'Kiezen', ME.cash > 0, () => { PHONE.giftTo = DEAL.to; openMenu('phone'); PHONE.page = 'gift2'; renderMenu(); });
+  menuHead(list, 'Prijs of losgeld');
+  const inp = menuField(list, 'Bedrag (leeg = gratis)', 'Vraag dit bedrag', DEAL.price || '', v => { const n = cleanPrice(+v); if (n > 0) sendOffer('m', '', null, n); else inp.focus(); });
+  inp.oninput = () => { DEAL.price = cleanPrice(+inp.value); for (const b of list.querySelectorAll('[data-deal]')) b.textContent = lbl(); };
+  const lbl = () => DEAL.price ? `Verkoop ${fmtCash(DEAL.price)}` : 'Geef gratis';
+  const row = (n, info, on, fn, sw) => { menuRow(list, n, info, lbl(), on && !DEAL.out, fn, sw); list.lastChild.querySelector('button').dataset.deal = '1'; };
+  const guns = WEAPONS.filter(w => w.id !== 'pistol' && OWN.guns.has(w.id)), fw = fwOwned();
+  if (guns.length) menuHead(list, 'Wapens'); for (const w of guns) row(w.name, `Nieuw ${fmtCash(w.price)}`, true, () => sendOffer('g', w.id, null, DEAL.price));
+  if (OWN.cars.length) menuHead(list, "Auto's"); OWN.cars.forEach((e, i) => { const drv = PCAR && PCAR.idx === i && PCAR.mine; row(CAR_TYPES[e.type].name + (tuneText(e.tune) ? ' (getuned)' : ''), drv ? 'Stap eerst uit' : `Staat: ${Math.round(e.hp)}%`, !drv, () => sendOffer('c', e.type, [e.color, Math.round(e.hp), Math.round(e.fuel), cleanTune(e.tune)], DEAL.price, e), e.color); });
+  if (fw.length) menuHead(list, 'Vuurwerk'); for (const it of fw) row(`${it.name} (${OWN.fw[it.id]}×)`, 'Je geeft er één', true, () => sendOffer('f', it.id, null, DEAL.price));
+  if (!guns.length && !OWN.cars.length && !fw.length) { const p = document.createElement('p'); p.className = 'small'; p.textContent = 'Je hebt nog geen wapens, auto\'s of vuurwerk om weg te geven. Je pistool houd je altijd zelf.'; list.appendChild(p); }
+}
+function sendOffer(kind, key, ex, price, ref) {
+  const r = REMOTE.get(DEAL.to); if (!r || DEAL.out) return;
+  DEAL.out = { to: DEAL.to, id: Math.floor(Math.random() * 1e9), kind, key, ex, price: cleanPrice(price), ref, t: performance.now() }; DEAL.price = 0; closeMenu();
+  UI.feed(kind === 'm' ? `Je vraagt ${fmtCash(DEAL.out.price)} aan ${r.name}…` : `Je biedt ${r.name} aan: ${dealName(kind, key, ex)} (${DEAL.out.price ? fmtCash(DEAL.out.price) : 'gratis'})…`, 'm');
+}
+const ownsDeal = o => o.kind === 'm' || (o.kind === 'g' ? OWN.guns.has(o.key) : o.kind === 'f' ? OWN.fw[o.key] > 0 : OWN.cars.includes(o.ref) && !(PCAR && PCAR.mine && OWN.cars[PCAR.idx] === o.ref));
+function takeAway(o) { // the thing leaves my pockets
+  if (o.kind === 'g') { if (ME.wp === o.key) equip('pistol'); OWN.guns.delete(o.key); }
+  else if (o.kind === 'f') { if (--OWN.fw[o.key] <= 0) delete OWN.fw[o.key]; }
+  else if (o.kind === 'c') { const i = OWN.cars.indexOf(o.ref); if (PCAR && PCAR.idx === i) despawnPersonal(); OWN.cars.splice(i, 1); if (PCAR && PCAR.idx > i) PCAR.idx--; }
+  saveOwned();
+}
+function receive(o) {
+  if (o.kind === 'g') OWN.guns.add(o.key); else if (o.kind === 'f') OWN.fw[o.key] = Math.min(99, (OWN.fw[o.key] || 0) + 1);
+  else if (o.kind === 'c') OWN.cars.push({ type: o.key, color: num(o.ex[0], 0xffffff) & 0xffffff, hp: clamp(num(o.ex[1], 100), 0, 100), fuel: clamp(num(o.ex[2], 100), 0, 100), tune: cleanTune(o.ex[3]) });
+  saveOwned();
+}
+// why I can't take it: 2 = already have it, 3 = no room
+const cantTake = o => o.kind === 'g' && OWN.guns.has(o.key) ? 2 : o.kind === 'c' && OWN.cars.length >= MAX_CARS ? 3 : 0;
+function answer(o, code) { DEAL.ans = { msg: [o.from, o.id, code], until: performance.now() + 40000 }; }
+function offerBox(o) {
+  let el = $('offer'); if (!el) { el = document.createElement('div'); el.id = 'offer'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.className = o ? 'on' : ''; if (!o) return; el.textContent = '';
+  const b = document.createElement('b'), s = document.createElement('span');
+  b.textContent = o.kind === 'm' ? `${o.name} vraagt ${fmtCash(o.price)} van je` : `${o.name} biedt aan: ${dealName(o.kind, o.key, o.ex)} · ${o.price ? fmtCash(o.price) : 'gratis!'}`;
+  s.innerHTML = `<kbd>Y</kbd> ${o.kind === 'm' ? 'Betalen' : 'Aannemen'} &nbsp; <kbd>O</kbd> Weigeren`; el.append(b, s);
+}
+function updateDeals() {
+  const now = performance.now(), P = INPUT.pressed;
+  if (P.KeyU && !blocked()) { const r = giveNear(); if (!r) UI.feed(NET.mode === 'solo' ? 'Speel met vrienden om spullen te geven' : 'Er staat niemand dichtbij om iets aan te geven', ''); else { DEAL.to = r.peer; DEAL.price = 0; openMenu('give'); } }
+  if (DEAL.ans && now > DEAL.ans.until) DEAL.ans = null;
+  DEAL.conf = DEAL.conf.filter(c => now < c.until);
+  // my offer: did they answer?
+  const o = DEAL.out;
+  if (o) {
+    const r = REMOTE.get(o.to), a = r && r.pres && r.pres.oa;
+    if (!r) { DEAL.out = null; UI.feed('De andere speler is weg', ''); }
+    else if (Array.isArray(a) && a[0] === NET.me && a[1] === o.id) {
+      DEAL.out = null; const what = dealName(o.kind, o.key, o.ex);
+      if (a[2] === 1) {
+        const ok = ownsDeal(o); DEAL.conf.push({ msg: [o.to, o.id, ok ? 1 : 0], until: now + 30000 }); if (DEAL.conf.length > 3) DEAL.conf.shift();
+        if (ok) { if (o.kind !== 'm') takeAway(o); if (o.price) { giveCash(o.price, o.kind === 'm' ? `Betaald door ${r.name}` : `${what} verkocht`); AUDIO.cash(); } UI.banner('🤝 Deal!', o.kind === 'm' ? `${r.name} betaalt je ${fmtCash(o.price)}` : `${r.name} heeft nu: ${what}`, 'win', 2600); }
+      } else UI.feed(a[2] === 2 ? `${r.name} heeft dat al` : a[2] === 3 ? `${r.name} heeft geen plek meer in de garage` : a[2] === 5 ? `${r.name} is met iets anders bezig` : `${r.name} zegt nee`, 'k');
+    } else if (now - o.t > DEAL_MS + 8000) { DEAL.out = null; UI.feed(`${r.name} heeft niet geantwoord`, ''); }
+  }
+  // offers for me
+  for (const [peer, r] of REMOTE) {
+    const f = r.pres && r.pres.of; if (!Array.isArray(f) || f[0] !== NET.me || !Number.isInteger(f[1]) || DEAL.seen.has(peer + f[1])) continue;
+    if (DEAL.in || DEAL.pend && !DEAL.pend.back) continue; // one at a time
+    DEAL.seen.add(peer + f[1]); const q = { from: peer, name: r.name, id: f[1], kind: f[2], key: f[3], ex: f[4], price: cleanPrice(f[5]), t: now };
+    if (q.kind === 'm' ? !q.price : !dealName(q.kind, q.key, q.ex)) continue;
+    const no = cantTake(q); if (no) { answer(q, no); UI.feed(no === 2 ? `${r.name} bood je iets aan dat je al hebt` : `${r.name} biedt je een auto aan, maar je garage is vol`, ''); continue; }
+    DEAL.in = q; offerBox(q); AUDIO.tone(660, 0.1, 'triangle', 0.1); setTimeout(() => AUDIO.tone(880, 0.12, 'triangle', 0.1), 120);
+  }
+  const q = DEAL.in;
+  if (q) {
+    const r = REMOTE.get(q.from), f = r && r.pres && r.pres.of, live = Array.isArray(f) && f[1] === q.id;
+    if (!live || now - q.t > DEAL_MS) { DEAL.in = null; offerBox(null); }
+    else if (P.KeyO && !UI.blocking()) { answer(q, 0); DEAL.in = null; offerBox(null); }
+    else if (P.KeyY && !UI.blocking()) {
+      if (ME.cash < q.price) UI.feed(`Je hebt niet genoeg geld (${fmtCash(ME.cash)})`, 'k');
+      else if (cantTake(q)) { answer(q, cantTake(q)); DEAL.in = null; offerBox(null); }
+      else { if (q.price) giveCash(-q.price, q.kind === 'm' ? `Betaald aan ${q.name}` : dealName(q.kind, q.key, q.ex)); answer(q, 1); q.t = now; DEAL.pend = q; DEAL.in = null; offerBox(null); }
+    }
+  }
+  // I said yes: wait until the other side confirms; otherwise I get my money back
+  const w = DEAL.pend;
+  if (w) {
+    const r = REMOTE.get(w.from), c = r && r.pres && Array.isArray(r.pres.oc) ? r.pres.oc.find(e => Array.isArray(e) && e[0] === NET.me && e[1] === w.id) : null;
+    const back = () => { if (w.price) giveCash(w.price, 'Geld terug'); w.back = true; UI.feed('De ruil ging niet door', 'k'); };
+    if (c && c[2] === 1) {
+      if (w.back && w.price) giveCash(-Math.min(w.price, ME.cash), 'Alsnog betaald'); DEAL.pend = null;
+      if (w.kind !== 'm') { receive(w); AUDIO.cash(); UI.banner('🤝 Gekregen!', `${dealName(w.kind, w.key, w.ex)} van ${w.name}`, 'win', 2800); if (w.kind === 'c') UI.feed('Je auto staat klaar in de Garage (G op de kaart)', 'm'); }
+    } else if (c) { if (!w.back) back(); DEAL.pend = null; }
+    else if (!r) { if (!w.back) back(); DEAL.pend = null; }
+    else if (!w.back && now - w.t > 15000) back(); else if (now - w.t > 40000) DEAL.pend = null;
+  }
+}
+function dealReset() { if (DEAL.pend && !DEAL.pend.back && DEAL.pend.price) giveCash(DEAL.pend.price, 'Geld terug'); Object.assign(DEAL, { out: null, in: null, ans: null, conf: [], pend: null }); DEAL.seen.clear(); offerBox(null); emotePanel(false); EM.id = 0; EM.seen.clear(); }
+
+// ---------- car tuning ----------
+// tune = [engine 0-3, tyres 0-3, spoiler 0-3, rims 0-5, neon 0-7]
+const TUNE_PARTS = [
+  { icon: '🔥', name: 'Motor', opts: [['Standaard', 0], ['Straat', 3000], ['Sport', 9000], ['Race', 22000]], info: ['Zoals uit de fabriek', '+6% topsnelheid · +12% acceleratie', '+12% topsnelheid · +24% acceleratie', '+18% topsnelheid · +36% acceleratie'] },
+  { icon: '🛞', name: 'Banden', opts: [['Standaard', 0], ['Straat', 2000], ['Sport', 5000], ['Slicks', 12000]], info: ['Zoals uit de fabriek', '+8% grip', '+16% grip', '+24% grip'] },
+  { icon: '🏁', name: 'Spoiler', look: true, opts: [['Geen', 0], ['Lip', 800], ['GT-vleugel', 2500], ['Dubbele racevleugel', 6000]] },
+  { icon: '⚙️', name: 'Velgen', look: true, opts: [['Standaard', 0], ['Zwart', 1200], ['Goud', 3500], ['Chroom', 2200], ['Rood', 1500], ['Wit', 1500]] },
+  { icon: '💡', name: 'Neon', look: true, opts: [['Uit', 0], ['Blauw', 2000], ['Roze', 2000], ['Groen', 2000], ['Paars', 2000], ['Rood', 2000], ['Oranje', 2000], ['Wit', 2000]] },
+];
+const NEON_COL = [0, 0x1f7bff, 0xff2fa0, 0x2fff6a, 0x9a3bff, 0xff2020, 0xff8a1a, 0xf4f8ff], RIM_COL = [0, 0x141518, 0xe0aa2e, 0xe8edf4, 0xd01f2a, 0xf6f6f6];
+function cleanTune(t) { return TUNE_PARTS.map((p, i) => { const v = Array.isArray(t) ? t[i] : 0; return Number.isInteger(v) && v >= 0 && v < p.opts.length ? v : 0; }); }
+const tuneText = t => cleanTune(t).map((v, i) => v ? `${TUNE_PARTS[i].name} ${TUNE_PARTS[i].opts[v][0]}` : '').filter(Boolean).join(' · ');
+const canStyle = T => !(T.bike || T.air || T.f1 || T.boat || T.tank);
+const canTune = T => !(T.human || T.air || T.boat || T.tank);
+function tunedT(T, t) { t = cleanTune(t); if (!t[0] && !t[1] || !canTune(T)) return T; return { ...T, max: T.max * (1 + 0.06 * t[0]), acc: T.acc * (1 + 0.12 * t[0]), grip: T.grip * (1 + 0.08 * t[1]) }; }
+const TUNE_GEO = new Map();
+function tuneGeo(key, make) { let g = TUNE_GEO.get(key); if (!g) TUNE_GEO.set(key, g = make()); return g; }
+function rimGeo(type, k) {
+  return tuneGeo('w' + type + k, () => {
+    const r = CAR_TYPES[type].r, c = RIM_COL[k], n = [0, 5, 6, 10, 5, 8][k], l = [vcol(new THREE.CylinderGeometry(r, r, 0.27, 20).rotateZ(Math.PI / 2), 0x18181a), vcol(new THREE.CylinderGeometry(r * 0.72, r * 0.72, 0.276, 20).rotateZ(Math.PI / 2), 0x2a2c31), vcol(new THREE.CylinderGeometry(r * 0.17, r * 0.17, 0.31, 10).rotateZ(Math.PI / 2), c)];
+    for (let i = 0; i < n; i++) l.push(vcol(new THREE.BoxGeometry(0.295, r * 0.68, r * (n > 8 ? 0.08 : 0.17)).translate(0, r * 0.36, 0).rotateX(i / n * TAU), c));
+    for (const s of [-1, 1]) l.push(vcol(new THREE.TorusGeometry(r * 0.71, r * 0.05, 6, 24).rotateY(Math.PI / 2).translate(s * 0.137, 0, 0), c));
+    return mergeV(l);
+  });
+}
+function spoilerGeo(type, k) { // { paint, dark }; it stands on the boot, or on the roof of cars with a tall back
+  return tuneGeo('s' + type + k, () => {
+    const T = CAR_TYPES[type], roof = T.bed || T.rw0 < -T.L * 0.26, y = roof ? T.yr + 0.03 : T.tail - 0.03, z = roof ? T.rw0 + 0.12 : -T.L / 2 + 0.3, W = T.W * (roof ? 0.8 : 0.9), pa = [], dk = [];
+    const wing = (h, d, w) => { pa.push(vcol(new THREE.BoxGeometry(w, 0.04, d).rotateX(0.14).translate(0, y + h, z - 0.05), 0xffffff)); for (const s of [-1, 1]) dk.push(vcol(new THREE.BoxGeometry(0.03, 0.17, d + 0.08).translate(s * w / 2, y + h, z - 0.05), 0x15161a)); };
+    if (k === 1) pa.push(vcol(new THREE.BoxGeometry(W, 0.09, 0.2).rotateX(0.35).translate(0, y + 0.05, z - 0.08), 0xffffff));
+    else { const h = k === 2 ? 0.3 : 0.46; wing(h, k === 2 ? 0.32 : 0.4, W + (k === 3 ? 0.1 : 0)); if (k === 3) wing(h - 0.2, 0.24, W * 0.86); for (const s of [-1, 1]) dk.push(vcol(new THREE.BoxGeometry(0.05, h + 0.04, 0.12).translate(s * W * 0.3, y + h / 2 - 0.02, z), 0x15161a)); }
+    return { paint: mergeV(pa), dark: dk.length ? mergeV(dk) : null };
+  });
+}
+let NEON_TEX = null;
+function neonTex() {
+  return NEON_TEX = NEON_TEX || canvasTex(64, 128, (g, w, h) => { const im = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dx = Math.max(0, Math.abs(x - 31.5) / 32 - 0.5) * 2, dy = Math.max(0, Math.abs(y - 63.5) / 64 - 0.62) / 0.38, v = Math.pow(clamp(1 - Math.hypot(dx, dy), 0, 1), 1.6) * 255, i = (y * w + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); });
+}
+const NEON_MAT = new Map();
+function neonMats(k) { let m = NEON_MAT.get(k); if (!m) { const c = new THREE.Color(NEON_COL[k]); NEON_MAT.set(k, m = [new THREE.MeshBasicMaterial({ map: neonTex(), color: c.clone().multiplyScalar(1.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(2.2) })]); } return m; }
+function setTune(m, tune) {
+  if (!canStyle(m.T)) return; const t = cleanTune(tune), key = t.slice(2).join(); if ((m.tuneKey || '0,0,0') === key) return; m.tuneKey = key;
+  if (m.tuneObj) for (const o of m.tuneObj) o.parent.remove(o); m.tuneObj = []; m.tunePaint = null; const T = m.T;
+  const add = (g, mat, to, sh) => { const x = new THREE.Mesh(g, mat); x.castShadow = !!sh; to.add(x); m.tuneObj.push(x); return x; };
+  for (const w of m.wheels) w.geometry = t[3] ? rimGeo(m.type, t[3]) : carGeos(m.type).wheel;
+  if (t[2]) { const G = spoilerGeo(m.type, t[2]); m.tunePaint = add(G.paint, paintMat(m.color), m.body, true); if (G.dark) add(G.dark, TRIM_MAT, m.body, true); }
+  if (t[4]) {
+    const M = neonMats(t[4]); add(tuneGeo('n' + m.type, () => new THREE.PlaneGeometry(T.W + 2, T.L + 1.8).rotateX(-Math.PI / 2)), M[0], m.group).position.y = 0.07;
+    add(tuneGeo('ns' + m.type, () => mergeV([-1, 1].map(s => vcol(new THREE.BoxGeometry(0.04, 0.035, T.wb - 2 * T.r - 0.25).translate(s * (T.W / 2 - 0.06), 0.225, 0), 0xffffff)))), M[1], m.body);
+  }
+}
+function tuneChanged() { // after buying a part: show it, feel it, keep it
+  const e = OWN.cars[PCAR.idx]; PCAR.tune = e.tune; setTune(PCAR.model, e.tune); if (CARSIM && CARSIM.car === PCAR) CARSIM.T = tunedT(PCAR.model.T, e.tune); syncPersonal();
+}
+function renderTune(list, T, cols) {
+  const e = PCAR && PCAR.mine && CARSIM ? OWN.cars[PCAR.idx] : null; if (!e) { T('Tunen', 'Rij met je eigen auto de garage in.'); return; }
+  const Ty = CAR_TYPES[e.type], t = e.tune = cleanTune(e.tune), S = tunedT(Ty, t);
+  T('Tunen', `${Ty.name} · topsnelheid ${Math.round(S.max * 3.6)} km/u · acceleratie ${S.acc.toFixed(1)} · grip ${S.grip.toFixed(1)}`);
+  menuHead(list, 'Kleur · $150'); const sw = document.createElement('div'); sw.className = 'swrow'; list.appendChild(sw);
+  for (const c of new Set([...DEALER_COLORS, ...CAR_COLORS])) swatch(sw, c, c === PCAR.color, () => { if (c === PCAR.color || ME.cash < 150 || WANT.stars > 0) { if (WANT.stars > 0) UI.feed('Niet met de politie achter je aan!', 'k'); return; } giveCash(-150, 'Nieuwe kleur'); PCAR.color = c; PCAR.model.setColor(c); syncPersonal(); AUDIO.tone(300, 0.3, 'sawtooth', 0.05, 900); renderMenu(); });
+  TUNE_PARTS.forEach((p, i) => {
+    if (p.look ? !canStyle(Ty) : !canTune(Ty)) return; menuHead(list, `${p.icon} ${p.name}`);
+    p.opts.forEach(([n, price], v) => {
+      const on = t[i] === v, col = i === 3 && v ? RIM_COL[v] : i === 4 && v ? NEON_COL[v] : null;
+      menuRow(list, n, p.info ? p.info[v] : on ? 'Zit nu op je auto' : '', on ? 'Gemonteerd' : price ? `Kopen ${fmtCash(price)}` : 'Terugzetten', !on && ME.cash >= price, () => {
+        if (t[i] === v || ME.cash < price) return; if (price) giveCash(-price, `${p.name}: ${n}`); t[i] = v; tuneChanged(); questEvent('tune');
+        AUDIO.tone(220, 0.15, 'square', 0.05, 90); setTimeout(() => AUDIO.tone(660, 0.12, 'triangle', 0.1), 160); renderMenu();
+      }, col);
+    });
+  });
+}
+function swatch(box, c, on, fn) { const b = document.createElement('button'); b.className = 'sw' + (on ? ' on' : ''); b.style.background = '#' + c.toString(16).padStart(6, '0'); b.setAttribute('aria-label', 'Kleur ' + b.style.background); b.onclick = fn; box.appendChild(b); }
+
+// ---------- clothes ----------
+const WEAR_SLOTS = [
+  { name: '🎩 Hoeden', items: [null, ['Cowboyhoed', 450], ['Muts met pompon', 80], ['Hoge hoed', 900], ['Gouden kroon', 25000], ['Feesthoedje', 40], ['Kerstmuts', 60], ['Koptelefoon', 350], ['Kattenoortjes', 120]] },
+  { name: '🕶️ Brillen', items: [null, ['Zonnebril', 150], ['Ronde gouden bril', 400], ['Hartjesbril', 90], ['Skibril', 220]] },
+  { name: '🧥 Jassen en truien', items: [null, ['Leren jas', 1200], ['Smoking', 3500], ['Oranje voetbalshirt', 180], ['Paarse hoodie', 240], ['Kersttrui', 130], ['Gouden glitterjas', 12000]] },
+  { name: '🎒 Op je rug', items: [null, ['Rugzak', 160], ['Superheldencape', 750], ['Engelenvleugels', 5000], ['Gitaar', 650]] },
+];
+const STYLE = { own: WEAR_SLOTS.map(() => new Set()), wear: [0, 0, 0, 0], pets: {}, pet: '' };
+const cleanWear = a => WEAR_SLOTS.map((s, i) => { const v = Array.isArray(a) ? a[i] : 0; return Number.isInteger(v) && v > 0 && v < s.items.length ? v : 0; });
+function saveStyle() { try { localStorage.setItem('lbt_style', JSON.stringify({ own: STYLE.own.map(s => [...s]), wear: STYLE.wear, pets: STYLE.pets, pet: STYLE.pet })); } catch (e) { } }
+const WEAR_GEO = new Map();
+function wearGeo(slot, id) { // { body, arm } in hip space (head centre at y 0.84, radius 0.115; chest front at z 0.13)
+  const key = slot + '_' + id; if (WEAR_GEO.has(key)) return WEAR_GEO.get(key);
+  const b = [], arm = [], A = (l, g, c, x, y, z) => l.push(vcol(g.translate(x, y, z), c));
+  const Bx = (c, w, h, d, x, y, z, rx = 0, rz = 0) => A(b, new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz), c, x, y, z), Cy = (c, r0, r1, h, x, y, z, s = 18) => A(b, new THREE.CylinderGeometry(r0, r1, h, s), c, x, y, z), Sp = (c, r, x, y, z, sx = 1, sy = 1, sz = 1) => A(b, new THREE.SphereGeometry(r, 14, 10).scale(sx, sy, sz), c, x, y, z), Co = (c, r, h, x, y, z, rz = 0, s = 14) => A(b, new THREE.ConeGeometry(r, h, s).rotateZ(rz), c, x, y, z);
+  if (slot === 2) { const B0 = b.push.bind(b); b.push = g => { if (g.attributes.position && b.length) { g.computeBoundingBox(); const m = (g.boundingBox.min.z + g.boundingBox.max.z) / 2; if (Math.abs(m) > 0.1) g.translate(0, 0, Math.sign(m) * 0.008); } return B0(g); }; } // details sit just on top of the jacket
+  const Dome = (c, r, y) => A(b, new THREE.SphereGeometry(r, 18, 8, 0, TAU, 0, Math.PI / 2), c, 0, y, -0.008);
+  if (slot === 0) {
+    if (id === 1) { Cy(0x7a4a24, 0.25, 0.25, 0.016, 0, 0.93, 0, 24); Cy(0x7a4a24, 0.1, 0.133, 0.14, 0, 1.0, -0.005); Cy(0x2a1a10, 0.13, 0.135, 0.028, 0, 0.95, -0.005); for (const s of [-1, 1]) Bx(0x7a4a24, 0.05, 0.016, 0.34, s * 0.23, 0.945, 0, 0, s * 0.6); }
+    if (id === 2) { Dome(0xc8232c, 0.137, 0.885); Cy(0xf4f1ea, 0.138, 0.138, 0.045, 0, 0.895, -0.008); Sp(0xf4f1ea, 0.045, 0, 1.04, -0.008); }
+    if (id === 3) { Cy(0x15161a, 0.2, 0.2, 0.016, 0, 0.94, 0, 24); Cy(0x15161a, 0.137, 0.127, 0.24, 0, 1.06, -0.005, 22); Cy(0x8e2f3a, 0.13, 0.13, 0.04, 0, 0.97, -0.005, 22); }
+    if (id === 4) { Cy(0xe8b526, 0.135, 0.128, 0.07, 0, 0.965, -0.005, 20); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, x = Math.sin(a) * 0.12, z = Math.cos(a) * 0.12 - 0.005; Co(0xe8b526, 0.034, 0.09, x, 1.04, z, 0, 6); Sp(i % 2 ? 0xd81f2a : 0x2a6ae0, 0.016, x * 1.1, 0.967, z * 1.1); Sp(0xfff0b0, 0.011, x, 1.09, z); } }
+    if (id === 5) { Co(0xff4f9a, 0.095, 0.26, 0, 1.085, -0.005); for (let i = 0; i < 9; i++) { const h = i / 9, a = i * 2.4, r = 0.092 * (1 - h) + 0.004; Sp([0xffd23a, 0x3fa7e6, 0x5fcf6a][i % 3], 0.014, Math.sin(a) * r, 0.97 + h * 0.22, Math.cos(a) * r - 0.005); } Sp(0xffd23a, 0.03, 0, 1.22, -0.005); }
+    if (id === 6) { Cy(0xf6f6f6, 0.142, 0.142, 0.05, 0, 0.92, -0.008); Dome(0xd01f2a, 0.135, 0.93); Co(0xd01f2a, 0.1, 0.22, 0.06, 1.08, -0.02, -0.7); Sp(0xffffff, 0.04, 0.145, 1.14, -0.02); }
+    if (id === 7) { A(b, new THREE.TorusGeometry(0.137, 0.014, 8, 20, Math.PI), 0x1b1c20, 0, 0.86, -0.005); for (const s of [-1, 1]) { A(b, new THREE.CylinderGeometry(0.05, 0.05, 0.045, 14).rotateZ(Math.PI / 2), 0x1b1c20, s * 0.13, 0.845, 0); A(b, new THREE.CylinderGeometry(0.034, 0.034, 0.05, 14).rotateZ(Math.PI / 2), 0xff3f8e, s * 0.133, 0.845, 0); } }
+    if (id === 8) { A(b, new THREE.TorusGeometry(0.13, 0.009, 6, 20, Math.PI), 0x1b1c20, 0, 0.865, 0); for (const s of [-1, 1]) { Co(0x1b1c20, 0.045, 0.1, s * 0.075, 1.015, 0, -s * 0.3, 4); Co(0xff9ac0, 0.026, 0.07, s * 0.074, 1.01, 0.022, -s * 0.3, 4); } }
+  } else if (slot === 1) {
+    const legs = c => { for (const s of [-1, 1]) Bx(c, 0.008, 0.012, 0.13, s * 0.112, 0.868, 0.05); };
+    if (id === 1) { for (const s of [-1, 1]) Bx(0x0c0d10, 0.076, 0.045, 0.016, s * 0.045, 0.862, 0.128); Bx(0x0c0d10, 0.17, 0.012, 0.016, 0, 0.884, 0.126); legs(0x0c0d10); }
+    if (id === 2) { for (const s of [-1, 1]) { A(b, new THREE.TorusGeometry(0.034, 0.0055, 6, 20), 0xe0aa2e, s * 0.045, 0.86, 0.128); } Bx(0xe0aa2e, 0.026, 0.007, 0.007, 0, 0.866, 0.13); legs(0xe0aa2e); }
+    if (id === 3) { for (const s of [-1, 1]) { for (const q of [-1, 1]) Sp(0xff2f7a, 0.022, s * 0.047 + q * 0.015, 0.87, 0.126, 1, 1, 0.5); A(b, new THREE.ConeGeometry(0.034, 0.045, 4).rotateX(Math.PI).scale(1, 1, 0.35), 0xff2f7a, s * 0.047, 0.845, 0.126); } legs(0xff2f7a); }
+    if (id === 4) { Bx(0x1b1c20, 0.2, 0.082, 0.03, 0, 0.865, 0.112); Bx(0xff8a1a, 0.172, 0.056, 0.012, 0, 0.865, 0.13); Cy(0x2f6fd0, 0.128, 0.128, 0.03, 0, 0.87, -0.004, 20); }
+  } else if (slot === 2) {
+    const c = [0, 0x1d1b1c, 0x15161c, 0xff6a13, 0x6a3fb5, 0xb5202a, 0xe0aa2e][id], short = id === 3;
+    A(b, new THREE.CapsuleGeometry(0.174, 0.35, 4, 10).scale(1.33, 1, 0.86), c, 0, 0.325, 0);
+    A(arm, new THREE.CapsuleGeometry(0.064, 0.19, 3, 8), c, 0, -0.15, 0); if (!short) A(arm, new THREE.CapsuleGeometry(0.056, 0.17, 3, 8), c, 0, -0.39, 0);
+    if (id === 1) { Bx(0xf0f0f0, 0.07, 0.4, 0.02, 0, 0.33, 0.138); for (const s of [-1, 1]) { Bx(0x2a2829, 0.05, 0.16, 0.02, s * 0.06, 0.47, 0.142, 0, s * 0.35); Bx(0xb8bcc4, 0.05, 0.008, 0.01, s * 0.12, 0.24, 0.135); } Bx(0xb8bcc4, 0.008, 0.4, 0.012, 0.04, 0.32, 0.146); }
+    if (id === 2) { Bx(0xf6f6f6, 0.09, 0.3, 0.02, 0, 0.41, 0.137); for (const s of [-1, 1]) { Bx(0x2a2c36, 0.045, 0.3, 0.02, s * 0.055, 0.41, 0.143, 0, s * 0.16); Co(0xc01822, 0.026, 0.05, s * 0.026, 0.565, 0.13, s * Math.PI / 2, 8); } for (const y of [0.3, 0.22]) Sp(0x0c0d10, 0.01, 0, y, 0.15); Bx(0xc01822, 0.045, 0.03, 0.012, 0.13, 0.46, 0.128); }
+    if (id === 3) { for (const s of [-1, 1]) Bx(0xffffff, 0.02, 0.36, 0.2, s * 0.215, 0.32, 0); for (const z of [-1, 1]) { Bx(0xffffff, 0.02, 0.15, 0.012, -0.05 * z, 0.36, z * 0.141); for (const x of [0.01, 0.07]) Bx(0xffffff, 0.018, 0.15, 0.012, x * z, 0.36, z * 0.141); for (const y of [0.293, 0.427]) Bx(0xffffff, 0.078, 0.018, 0.012, 0.04 * z, y, z * 0.141); } }
+    if (id === 4) { A(b, new THREE.TorusGeometry(0.105, 0.045, 8, 18).rotateX(Math.PI / 2 - 0.25), c, 0, 0.655, -0.03); Bx(0x5a34a0, 0.24, 0.1, 0.02, 0, 0.2, 0.135); for (const s of [-1, 1]) Bx(0xffffff, 0.008, 0.13, 0.008, s * 0.035, 0.52, 0.148); }
+    if (id === 5) { for (let i = -3; i <= 3; i++) { Bx(0xffffff, 0.03, 0.02, 0.012, i * 0.05, 0.5 + (i & 1 ? 0.012 : 0), 0.14 - Math.abs(i) * 0.008); Bx(0xffffff, 0.03, 0.02, 0.012, i * 0.05, 0.19 + (i & 1 ? 0.012 : 0), 0.14 - Math.abs(i) * 0.008); } for (let k = 0; k < 3; k++) A(b, new THREE.ConeGeometry(0.07 - k * 0.014, 0.08, 4).rotateY(Math.PI / 4).scale(1, 1, 0.2), 0x1f8f3a, 0, 0.29 + k * 0.05, 0.142); Sp(0xffd23a, 0.017, 0, 0.445, 0.145); }
+    if (id === 6) { const r = mulberry32(61); for (let i = 0; i < 90; i++) { const a = r() * TAU, y = 0.12 + r() * 0.42; Bx(r() < 0.5 ? 0xfff3b8 : 0xb87f12, 0.022, 0.022, 0.012, Math.sin(a) * 0.222, y, Math.cos(a) * 0.142); } Bx(0x15161a, 0.07, 0.36, 0.02, 0, 0.36, 0.137); }
+  } else {
+    if (id === 1) { Bx(0x2f6fd0, 0.3, 0.38, 0.16, 0, 0.36, -0.215); Bx(0x1f4f9f, 0.24, 0.16, 0.05, 0, 0.27, -0.315); Bx(0xffb13a, 0.3, 0.02, 0.165, 0, 0.47, -0.215); for (const s of [-1, 1]) Bx(0x1f4f9f, 0.04, 0.36, 0.02, s * 0.12, 0.4, 0.142); }
+    if (id === 2) { A(b, new THREE.CylinderGeometry(0.2, 0.36, 0.98, 14, 4, true, Math.PI * 0.68, Math.PI * 0.64).scale(1, 1, 0.75), 0xc8161f, 0, 0.1, 0.0); A(b, new THREE.CylinderGeometry(0.194, 0.354, 0.975, 14, 4, true, Math.PI * 0.68, Math.PI * 0.64).scale(-1, 1, 0.75), 0x7a0d14, 0, 0.1, 0.0); for (const s of [-1, 1]) Sp(0xe8b526, 0.03, s * 0.14, 0.58, 0.09); }
+    if (id === 3) for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { const a = 1.25 - i * 0.3, L = 0.62 - i * 0.045; A(b, new THREE.SphereGeometry(0.5, 8, 6).scale(L, 0.13, 0.04).translate(L * 0.5, 0, 0).rotateZ(s > 0 ? a : Math.PI - a), i % 2 ? 0xf0f3fa : 0xffffff, s * 0.05, 0.46, -0.17 - i * 0.006); }
+    if (id === 4) { const g = (c, geo, y) => A(b, geo.translate(0, y, 0).rotateZ(0.6), c, 0, 0.32, -0.2); g(0xb5702e, new THREE.CylinderGeometry(0.17, 0.17, 0.08, 18).rotateX(Math.PI / 2), -0.2); g(0xb5702e, new THREE.CylinderGeometry(0.13, 0.13, 0.08, 18).rotateX(Math.PI / 2), 0.02); g(0x15100c, new THREE.CylinderGeometry(0.05, 0.05, 0.09, 14).rotateX(Math.PI / 2), -0.08); g(0x3a2214, new THREE.BoxGeometry(0.05, 0.5, 0.04), 0.35); g(0x3a2214, new THREE.BoxGeometry(0.09, 0.13, 0.03), 0.64); }
+  }
+  const G = { body: mergeV(b), arm: arm.length ? mergeV(arm) : null }; WEAR_GEO.set(key, G); return G;
+}
+// w = cleaned wear list; hide = bits 1: helmet on, 2: diving gear on
+function wearStyle(hum, w, hide) {
+  const v = [hide & 1 ? 0 : w[0], hide & 2 ? 0 : w[1], w[2], hide & 2 ? 0 : w[3]], key = v.join(); if ((hum.styleKey || '0,0,0,0') === key) return; hum.styleKey = key;
+  for (const m of hum.styleObj || []) m.parent.remove(m); hum.styleObj = [];
+  const add = (g, to) => { const m = new THREE.Mesh(g, CHAR_MAT); m.castShadow = true; m.receiveShadow = true; to.add(m); hum.styleObj.push(m); };
+  v.forEach((id, s) => { if (!id) return; const G = wearGeo(s, id); add(G.body, hum.hips); if (G.arm) { add(G.arm, hum.armL); add(G.arm, hum.armR); } });
+}
+function rebuildPlayer() { // your own look changed
+  const vis = PLAYER.root.visible; scene.remove(PLAYER.root); PLAYER = new Humanoid(playerOutfit(GAME.name, cleanAvatar(SETTINGS.avatar)), { gun: !ME.holster }); PLAYER.root.visible = vis; scene.add(PLAYER.root);
+  PLAYER.root.position.set(ME.x, ME.y, ME.z); PLAYER.root.rotation.y = ME.yaw; PLAYER.setWeapon(ME.wp); if (JOB.box) PLAYER.hips.add(JOB.box);
+}
+function renderClothes(list, T) {
+  const shop = !MENU.wardrobe; T(shop ? 'Moda Bella' : 'Mijn kleding', shop ? 'Pas het aan en kijk hoe het staat. Wat je koopt, blijft van jou.' : 'Kies wat je aantrekt. Nieuwe kleren koop je bij Moda Bella (Kl op de kaart).');
+  if (shop) {
+    const a = cleanAvatar(SETTINGS.avatar) || outfitAvatar(outfitFor(GAME.name));
+    for (const [n, k, pal] of [['Shirt', 2, AV_PAL.shirt], ['Broek', 3, AV_PAL.pants], ['Schoenen', 4, AV_PAL.shoes]]) {
+      menuHead(list, `${n} · $20 per kleur`); const sw = document.createElement('div'); sw.className = 'swrow'; list.appendChild(sw);
+      for (const c of pal) swatch(sw, c, a[k] === c, () => { if (a[k] === c || ME.cash < 20) return; giveCash(-20, `${n} gekocht`); a[k] = c; SETTINGS.avatar = a; saveSettings(); rebuildPlayer(); AUDIO.cash(); questEvent('clothes'); renderMenu(); });
+    }
+  }
+  let any = false;
+  WEAR_SLOTS.forEach((s, i) => {
+    const ids = s.items.map((it, id) => id).filter(id => id && (shop || STYLE.own[i].has(id))); if (!ids.length) return; any = true; menuHead(list, s.name);
+    for (const id of ids) {
+      const [n, price] = s.items[id], own = STYLE.own[i].has(id), on = STYLE.wear[i] === id;
+      menuRow(list, n, on ? 'Heb je aan' : own ? 'In je kast' : '', on ? 'Uitdoen' : own ? 'Aandoen' : `Kopen ${fmtCash(price)}`, own || ME.cash >= price, () => {
+        if (!own) { if (ME.cash < price) return; giveCash(-price, `${n} gekocht`); STYLE.own[i].add(id); AUDIO.cash(); questEvent('clothes'); }
+        STYLE.wear[i] = on ? 0 : id; saveStyle(); renderMenu();
+      });
+    }
+  });
+  if (!any) { const p = document.createElement('p'); p.className = 'small'; p.textContent = 'Je kast is nog leeg.'; list.appendChild(p); }
+}
+
+// ---------- pets ----------
+// h = shoulder height, l = body length, w = width; fly: hovers next to you; two: walks on two legs
+const PETS = {
+  rabbit: { name: 'Konijn', icon: '🐰', price: 600, info: 'Klein, zacht en snel', c: 0xb8a48c, c2: 0xf4efe6, h: 0.17, l: 0.24, w: 0.15, hop: true, snd: [900, 0.05] },
+  dach: { name: 'Teckel', icon: '🌭', price: 1000, info: 'Lang hondje met korte pootjes', c: 0x8a4a22, c2: 0xc98a4a, h: 0.2, l: 0.56, w: 0.16, snd: [420, 0.09] },
+  cat: { name: 'Kat', icon: '🐱', price: 1200, info: 'Loopt met je mee. Als hij zin heeft', c: 0xe08a3a, c2: 0xf6e2c4, h: 0.24, l: 0.36, w: 0.14, snd: [700, 0.25] },
+  dog: { name: 'Labrador', icon: '🐶', price: 1500, info: 'Je trouwste vriend', c: 0xd9b06a, c2: 0xf0d8a4, h: 0.42, l: 0.6, w: 0.22, snd: [260, 0.1] },
+  husky: { name: 'Husky', icon: '🐺', price: 2500, info: 'Houdt van sneeuw en rennen', c: 0x5a626e, c2: 0xf4f6f8, h: 0.46, l: 0.62, w: 0.24, snd: [330, 0.3] },
+  parrot: { name: 'Papegaai', icon: '🦜', price: 3000, info: 'Vliegt naast je schouder', c: 0xd8232c, c2: 0x2f6fd0, fly: 1.75, snd: [1300, 0.12] },
+  penguin: { name: 'Pinguïn', icon: '🐧', price: 5000, info: 'Waggelt overal achter je aan', c: 0x15181f, c2: 0xf8f8f4, two: true, snd: [520, 0.15] },
+  dragon: { name: 'Babydraakje', icon: '🐉', price: 50000, info: 'Zeldzaam! Vliegt en spuugt vuur', c: 0x2f9a5a, c2: 0xffc531, fly: 1.95, big: true, snd: [180, 0.3] },
+};
+const MYPET = { pet: null }, HEARTS = [], PET_SHOW = [];
+function petSound(type) { const [f, d] = PETS[type].snd; AUDIO.tone(f, d, 'triangle', 0.12, f * 0.7); if (d <= 0.12) setTimeout(() => AUDIO.tone(f * 1.05, d, 'triangle', 0.12, f * 0.7), 170); }
+class Pet {
+  constructor(type, name) {
+    const D = PETS[type]; this.type = type; this.D = D; this.g = new THREE.Group(); this.legs = []; this.wings = []; this.tail = null; this.head = new THREE.Group(); this.bodyG = new THREE.Group(); this.g.add(this.bodyG);
+    this.x = this.y = this.z = this.yaw = 0; this.spd = 0; this.ph = Math.random() * 6; this.idle = 0; this.init = false; this.sit = 0; this.heartT = 0; this.wait = 0;
+    const mk = (l, to) => { const m = new THREE.Mesh(mergeV(l), CHAR_MAT); m.castShadow = true; to.add(m); return m; };
+    const S = (r, c, x, y, z, sx = 1, sy = 1, sz = 1) => vcol(new THREE.SphereGeometry(r, 12, 9).scale(sx, sy, sz).translate(x, y, z), c), C = (r, h, c, x, y, z, rx = 0, rz = 0, n = 8) => vcol(new THREE.ConeGeometry(r, h, n).rotateX(rx).rotateZ(rz).translate(x, y, z), c);
+    const eyes = (l, r, x, y, z) => { for (const s of [-1, 1]) l.push(S(r, 0x101010, s * x, y, z)); };
+    if (D.fly || D.two) {
+      const k = D.big ? 1.7 : 1;
+      if (D.two) {
+        mk([S(0.16, D.c, 0, 0.3, 0, 1, 1.5, 0.9), S(0.14, D.c2, 0, 0.27, 0.045, 0.95, 1.4, 0.8)], this.bodyG); this.head.position.set(0, 0.56, 0.02);
+        const h = [S(0.11, D.c, 0, 0, 0), C(0.03, 0.1, 0xff9a1f, 0, -0.01, 0.14, Math.PI / 2)]; for (const s of [-1, 1]) h.push(S(0.04, 0xffffff, s * 0.055, 0.02, 0.075, 1, 1.2, 0.6)); eyes(h, 0.018, 0.055, 0.025, 0.098); mk(h, this.head);
+        for (const s of [-1, 1]) { const w = new THREE.Group(); w.position.set(s * 0.15, 0.42, 0); mk([S(0.12, D.c, s * 0.02, -0.12, 0, 0.25, 1.1, 0.6)], w); this.bodyG.add(w); this.wings.push(w); const l = new THREE.Group(); l.position.set(s * 0.07, 0.09, 0); mk([S(0.06, 0xff9a1f, 0, -0.07, 0.04, 1, 0.35, 1.5)], l); this.g.add(l); this.legs.push(l); }
+      } else {
+        mk([S(0.09 * k, D.c, 0, 0, 0, 0.9, 1, 1.5), ...(D.big ? [S(0.075 * k, D.c2, 0, -0.03 * k, 0.02, 0.85, 0.9, 1.4), ...[0, 1, 2, 3].map(i => C(0.022 * k, 0.05 * k, D.c2, 0, 0.1 * k - i * 0.008, 0.07 * k - i * 0.055 * k, 0, 0, 4))] : [S(0.06, 0xffc531, 0, 0.015, -0.03, 1.3, 0.8, 1.4)])], this.bodyG);
+        this.head.position.set(0, 0.09 * k, 0.12 * k); const h = [S(0.065 * k, D.c, 0, 0, 0)]; if (D.big) { h.push(S(0.045 * k, D.c, 0, -0.012 * k, 0.06 * k, 1, 0.75, 1.2)); for (const s of [-1, 1]) h.push(C(0.014 * k, 0.07 * k, D.c2, s * 0.035 * k, 0.07 * k, -0.02 * k, -0.4)); } else h.push(C(0.024, 0.06, 0x1b1c20, 0, -0.012, 0.075, Math.PI / 2 + 0.5), S(0.045, 0xffffff, 0, 0, 0.022, 1.2, 0.8, 1)); eyes(h, 0.011 * k, 0.048 * k, 0.016 * k, 0.036 * k); mk(h, this.head);
+        for (const s of [-1, 1]) { const w = new THREE.Group(); w.position.set(s * 0.07 * k, 0.04 * k, 0); mk([S(0.12 * k, D.big ? D.c2 : D.c, s * 0.12 * k, 0, 0, 1, 0.08, 0.55), S(0.09 * k, D.big ? D.c : D.c2, s * 0.21 * k, 0.002, -0.02, 0.9, 0.09, 0.5)], w); this.bodyG.add(w); this.wings.push(w); }
+        this.tail = new THREE.Group(); this.tail.position.set(0, 0, -0.12 * k); mk(D.big ? [C(0.05 * k, 0.26 * k, D.c, 0, 0, -0.11 * k, -Math.PI / 2), C(0.04 * k, 0.07 * k, D.c2, 0, 0, -0.25 * k, -Math.PI / 2, 0, 4)] : [S(0.04, D.c2, 0, -0.02, -0.1, 0.8, 0.25, 3)], this.tail); this.bodyG.add(this.tail);
+      }
+      this.bodyG.add(this.head);
+    } else {
+      const { h, l, w, c, c2 } = D, r = w / 2, by = h - r * 0.3, hs = type === 'rabbit' ? 0.09 : type === 'cat' ? 0.1 : type === 'dach' ? 0.09 : 0.125;
+      const body = [vcol(new THREE.CapsuleGeometry(r, l - r, 4, 10).rotateX(Math.PI / 2).translate(0, by, 0), c), S(r * 0.92, c2, 0, by - r * 0.22, l * 0.28, 0.95, 0.95, 1.2)];
+      if (type === 'cat') for (let i = 0; i < 4; i++) body.push(vcol(new THREE.TorusGeometry(r * 0.97, 0.008, 4, 14, Math.PI).translate(0, by, -l * 0.3 + i * 0.07), 0xa85a1c));
+      if (D.price >= 1000 && type !== 'cat') body.push(vcol(new THREE.TorusGeometry(r * 0.75, 0.014, 6, 16).rotateX(-0.5).translate(0, by + r * 0.55, l * 0.44), 0xd01f2a));
+      mk(body, this.bodyG); this.head.position.set(0, by + r + hs * 0.75, l * 0.5 + hs * 0.35);
+      const H = [S(hs, c, 0, 0, 0, 0.95, 0.95, 1)], dog = type === 'dog' || type === 'husky' || type === 'dach';
+      H.push(S(hs * (dog ? 0.55 : 0.5), c2, 0, -hs * 0.28, hs * (dog ? 0.95 : 0.7), 0.9, 0.75, dog ? 1.3 : 0.8), S(hs * 0.17, type === 'cat' || type === 'rabbit' ? 0xe88a9a : 0x141414, 0, -hs * 0.1, hs * (dog ? 1.62 : 1.08))); eyes(H, hs * 0.14, hs * 0.42, hs * 0.22, hs * 0.86);
+      for (const s of [-1, 1]) {
+        if (type === 'rabbit') { H.push(S(hs * 0.3, c, s * hs * 0.4, hs * 1.6, -hs * 0.2, 0.7, 3, 0.45), S(hs * 0.2, 0xf0b8b8, s * hs * 0.4, hs * 1.6, -hs * 0.1, 0.6, 2.6, 0.4)); }
+        else if (type === 'cat' || type === 'husky') H.push(C(hs * 0.36, hs * 0.75, c, s * hs * 0.55, hs * 1.05, -hs * 0.1, 0, -s * 0.2, 4), C(hs * 0.2, hs * 0.5, 0xf0b8b8, s * hs * 0.55, hs * 1.0, hs * 0.08, 0, -s * 0.2, 4));
+        else H.push(S(hs * 0.42, type === 'dog' ? 0xb98a44 : 0x5a2c12, s * hs * 0.95, -hs * 0.05, -hs * 0.05, 0.35, 1.4, 0.8));
+        if (type === 'husky') H.push(S(hs * 0.32, c2, s * hs * 0.42, hs * 0.38, hs * 0.68, 1, 0.6, 0.6));
+      }
+      mk(H, this.head); this.bodyG.add(this.head);
+      const lh = Math.max(0.05, by - r * 0.5), lr = Math.max(0.024, w * 0.15);
+      for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { const g = new THREE.Group(); g.position.set(sx * r * 0.68, lh, sz * l * 0.36); mk([vcol(new THREE.CylinderGeometry(lr * 1.15, lr, lh, 8).translate(0, -lh / 2, 0), c), S(lr * 1.35, c2, 0, -lh + lr * 0.7, lr * 0.5, 1, 0.65, 1.3)], g); this.bodyG.add(g); this.legs.push(g); }
+      this.tail = new THREE.Group(); this.tail.position.set(0, by + r * 0.5, -l * 0.5); mk(type === 'rabbit' ? [S(0.05, 0xffffff, 0, 0, -0.01)] : type === 'husky' ? [S(0.07, c, 0, 0.1, -0.03, 0.8, 1.9, 0.9), S(0.05, c2, 0, 0.2, 0.0)] : [vcol(new THREE.CapsuleGeometry(type === 'cat' ? 0.018 : 0.026, h * 0.75, 3, 7).translate(0, h * 0.4, 0).rotateX(-0.75), c)], this.tail); this.bodyG.add(this.tail);
+    }
+    this.setName(name); scene.add(this.g);
+  }
+  setName(n) { n = cleanName(n); if (this.name === n) return; this.name = n; if (this.tag) { this.g.remove(this.tag); this.tag.material.map.dispose(); this.tag.material.dispose(); this.tag = null; } if (n) { this.tag = makeTag(n, '#ffd9a0'); this.tag.scale.set(1.0, 0.25, 1); this.tag.position.y = this.D.fly ? 0.42 : this.D.two ? 0.86 : this.D.h + 0.42; this.g.add(this.tag); } }
+  dispose() { scene.remove(this.g); if (this.tag) { this.tag.material.map.dispose(); this.tag.material.dispose(); } }
+  anim(dt, spd) {
+    this.ph += dt * (3 + spd * 2.6); const p = this.ph, D = this.D, t = performance.now() / 1000, mv = clamp(spd / 2, 0, 1), a = clamp(spd * 0.16, 0, 0.75);
+    this.sit += ((!D.fly && this.idle > 2.5 ? 1 : 0) - this.sit) * Math.min(1, dt * 5);
+    if (D.fly) { this.wings.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * Math.sin(t * (D.big ? 9 : 14)) * 0.75; }); this.bodyG.position.y = Math.sin(t * 2.3) * 0.05; this.bodyG.rotation.x = 0.12 + mv * 0.25; this.tail.rotation.x = Math.sin(t * 3) * 0.2; }
+    else if (D.two) { this.legs.forEach((l, i) => { l.rotation.x = Math.sin(p * 1.6 + i * Math.PI) * a * 1.4; }); this.bodyG.rotation.z = Math.sin(p * 1.6) * 0.16 * mv; this.wings.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * (0.12 + mv * 0.45 + Math.sin(p * 1.6) * 0.1 * mv); }); }
+    else {
+      const hop = D.hop ? Math.abs(Math.sin(p)) * 0.14 * mv : Math.abs(Math.sin(p)) * 0.03 * mv, st = this.sit;
+      this.legs.forEach((l, i) => { l.rotation.x = Math.sin(p + (D.hop ? (i > 1 ? Math.PI : 0) : (i === 0 || i === 3 ? 0 : Math.PI))) * a * (1 - st) - (i > 1 ? st * 1.2 : -st * 0.45); });
+      this.bodyG.rotation.x = -st * 0.45; this.bodyG.position.y = hop - st * D.h * 0.04; this.head.rotation.x = st * 0.4 + Math.sin(t * 0.9 + p * 0.01) * 0.06;
+      this.tail.rotation.z = Math.sin(t * (this.type === 'cat' ? 2 : 11)) * (this.type === 'rabbit' ? 0.1 : 0.45);
+    }
+    this.head.rotation.y = this.idle > 1 ? Math.sin(t * 0.7 + this.ph * 0.001) * 0.5 : 0;
+  }
+  // follow somebody. o = { x, y, z, yaw, show, petting }
+  follow(dt, o) {
+    this.g.visible = o.show; if (!o.show) { this.init = false; return; }
+    const D = this.D, f = o.petting ? 0.75 : D.fly ? -0.15 : -1.1, s = o.petting ? 0.1 : D.fly ? 0.62 : 0.55, tx = o.x + Math.sin(o.yaw) * f - Math.cos(o.yaw) * s, tz = o.z + Math.cos(o.yaw) * f + Math.sin(o.yaw) * s;
+    const dx0 = tx - this.x, dz0 = tz - this.z, d0 = Math.hypot(dx0, dz0), far = !this.init || Math.hypot(o.x - this.x, o.z - this.z) > 30 || Math.abs(o.y - this.y) > (D.fly ? 12 : 5);
+    if (far) { this.x = tx; this.z = tz; this.y = o.y + (D.fly || 0); this.yaw = o.yaw; this.init = true; this.idle = 0; this.spd = 0; }
+    else {
+      const near = this.spd > 0.3 || o.petting ? 0.12 : D.fly ? 0.25 : 1.1, v = d0 > near ? Math.min(11, d0 * 3) : 0; this.spd += (v - this.spd) * Math.min(1, dt * 9);
+      if (d0 > 0.02 && this.spd > 0.05) { const st = Math.min(d0, this.spd * dt); this.x += dx0 / d0 * st; this.z += dz0 / d0 * st; }
+      if (!D.fly) { const p = { x: this.x, z: this.z }; pushCircle(p, 0.18, this.y + 0.1, this.y + 0.5); this.x = p.x; this.z = p.z; }
+      const face = o.petting ? Math.atan2(o.x - this.x, o.z - this.z) : this.spd > 0.4 && d0 > 0.1 ? Math.atan2(dx0, dz0) : D.fly ? o.yaw : this.yaw; this.yaw = lerpA(this.yaw, face, Math.min(1, dt * 8));
+      this.idle = this.spd > 0.4 ? 0 : this.idle + dt;
+    }
+    const gy = D.fly ? (o.petting ? o.y + 0.9 : o.y + D.fly) : Math.max(surfaceAt(this.x, this.z, Math.max(this.y, o.y) + 0.6), -0.1); this.y += (gy - this.y) * Math.min(1, dt * (D.fly ? 5 : 14));
+    this.anim(dt, this.spd); this.g.position.set(this.x, this.y, this.z); this.g.rotation.y = this.yaw;
+    if (this.tag) this.tag.visible = Math.hypot(this.x - camera.position.x, this.z - camera.position.z) < 14;
+    if (o.petting && (this.heartT -= dt) <= 0) { this.heartT = 0.4; heart(this.x, this.y + (D.fly ? 0.2 : 0.55), this.z); }
+    if (this.type === 'dragon' && Math.random() < dt * 0.12) for (let i = 0; i < 5; i++) FX.burst('fire', this.x + Math.sin(this.yaw) * (0.4 + i * 0.12), this.y + 0.12, this.z + Math.cos(this.yaw) * (0.4 + i * 0.12), 0, 0, 0, 1);
+  }
+}
+let HEART_TEX = null;
+function heart(x, y, z) {
+  HEART_TEX = HEART_TEX || canvasTex(64, 64, g => { g.fillStyle = '#ff3b6b'; g.beginPath(); g.moveTo(32, 56); g.bezierCurveTo(-8, 28, 12, 2, 32, 20); g.bezierCurveTo(52, 2, 72, 28, 32, 56); g.fill(); });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: HEART_TEX, transparent: true, depthWrite: false })); s.scale.setScalar(0.16); s.position.set(x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4); scene.add(s); HEARTS.push({ s, t: 0 });
+}
+function updatePets(dt) {
+  for (let i = HEARTS.length - 1; i >= 0; i--) { const h = HEARTS[i]; h.t += dt; h.s.position.y += dt * 0.5; h.s.material.opacity = 1 - h.t / 1.3; if (h.t > 1.3) { scene.remove(h.s); h.s.material.dispose(); HEARTS.splice(i, 1); } }
+  const on = STYLE.pet;
+  if (MYPET.pet && MYPET.pet.type !== on) { MYPET.pet.dispose(); MYPET.pet = null; }
+  if (on && !MYPET.pet) MYPET.pet = new Pet(on, STYLE.pets[on]);
+  if (MYPET.pet) { MYPET.pet.setName(STYLE.pets[on]); MYPET.pet.follow(dt, { x: ME.x, y: ME.y, z: ME.z, yaw: ME.yaw, show: !CARSIM && !ME.ride && !ME.swim && !ME.dead && !ME.busted, petting: EM.id === EMOTE_PET }); }
+  for (const r of REMOTE.values()) {
+    const p = r.pres && Array.isArray(r.pres.pt) ? r.pres.pt : null, ty = p && typeof p[0] === 'string' && Object.hasOwn(PETS, p[0]) ? p[0] : '';
+    if (r.pet && r.pet.type !== ty) { r.pet.dispose(); r.pet = null; } if (!ty) continue; if (!r.pet) r.pet = new Pet(ty, p[1]); r.pet.setName(p[1]);
+    r.pet.follow(dt, { x: r.d.x, y: r.d.y, z: r.d.z, yaw: r.d.yaw, show: r.d.ok && r.d.car == null && !r.rideOf() && !r.dead && r.d.anim !== 'swim' && Math.hypot(r.d.x - camera.position.x, r.d.z - camera.position.z) < 120, petting: emoteOf(r.pres.em) === EMOTE_PET });
+  }
+  // the animals in the pet shop
+  if (!PET_SHOW.length) for (const s of SHOPS) if (s.sell === 'pets') Object.keys(PETS).forEach((ty, i) => { const u = [-5, -3.2, -1.4, 1.4, 3.2, 5, -4.2, 4.2][i], v = i < 6 ? -5.2 : -2.6, f = PETS[ty].fly, P = new Pet(ty, ''); P.x = s.F.x + u * s.R.x + v * s.N.x; P.z = s.F.z + u * s.R.z + v * s.N.z; P.y = s.y0 + (f ? 1.5 : 0.34); P.yaw = s.yaw; P.idle = i % 3 === 1 ? 5 : 0; P.g.position.set(P.x, P.y, P.z); P.g.rotation.y = P.yaw; PET_SHOW.push(P); });
+  for (const P of PET_SHOW) { const d = Math.hypot(P.x - camera.position.x, P.z - camera.position.z); P.g.visible = d < 60; if (d < 30) P.anim(dt, 0); }
+}
+function renderPets(list, T) {
+  const shop = !MENU.wardrobe; T(shop ? 'Dierenwinkel' : 'Mijn huisdieren', shop ? 'Je dier loopt overal met je mee. Aaien: Q en dan C.' : 'Eén dier tegelijk gaat met je mee. Aaien: Q en dan C.');
+  if (STYLE.pet) { menuHead(list, `Hoe heet je ${PETS[STYLE.pet].name.toLowerCase()}?`); menuField(list, 'Naam', 'Opslaan', STYLE.pets[STYLE.pet], v => { STYLE.pets[STYLE.pet] = cleanName(v); saveStyle(); renderMenu(); }, 'text'); }
+  let n = 0;
+  for (const ty in PETS) {
+    const D = PETS[ty], own = Object.hasOwn(STYLE.pets, ty), on = STYLE.pet === ty; if (!shop && !own) continue; n++;
+    menuRow(list, `${D.icon} ${own && STYLE.pets[ty] ? `${STYLE.pets[ty]} (${D.name})` : D.name}`, on ? 'Gaat met je mee' : own ? 'Wacht thuis op je' : D.info, on ? 'Naar huis' : own ? 'Meenemen' : `Kopen ${fmtCash(D.price)}`, own || ME.cash >= D.price, () => {
+      if (!own) { if (ME.cash < D.price) return; giveCash(-D.price, `${D.name} gekocht`); STYLE.pets[ty] = ''; AUDIO.cash(); questEvent('pet'); }
+      STYLE.pet = on ? '' : ty; if (!on) petSound(ty); saveStyle(); renderMenu();
+    });
+  }
+  if (!n) { const p = document.createElement('p'); p.className = 'small'; p.textContent = 'Je hebt nog geen huisdier. Koop er een bij Dierenwinkel Patas (Di op de kaart).'; list.appendChild(p); }
+}
+try {
+  const o = JSON.parse(localStorage.getItem('lbt_style') || '{}');
+  WEAR_SLOTS.forEach((s, i) => { for (const id of (o.own || [])[i] || []) if (s.items[id]) STYLE.own[i].add(id); });
+  STYLE.wear = cleanWear(o.wear).map((id, i) => STYLE.own[i].has(id) ? id : 0);
+  for (const k in o.pets || {}) if (Object.hasOwn(PETS, k)) STYLE.pets[k] = cleanName(o.pets[k]); if (Object.hasOwn(STYLE.pets, o.pet)) STYLE.pet = o.pet;
+} catch (e) { }
+
+// ---------- menus with a view: the card moves to the right and the camera turns so you see yourself (or your car) ----------
+const VIEW = { on: false, yaw: 0, pitch: 0, zoom: 1 };
+function menuView(kind) {
+  const on = kind === 'clothes' || kind === 'pets' || kind === 'tune'; $('store').classList.toggle('side', on);
+  if (on && !VIEW.on) { VIEW.yaw = CAM.yaw; VIEW.pitch = CAM.pitch; VIEW.zoom = CAM.zoom; }
+  if (on) { CAM.yaw = kind === 'tune' && CARSIM ? CARSIM.yaw + 0.75 : ME.yaw + Math.PI - 0.3; CAM.pitch = kind === 'tune' ? -0.2 : -0.1; CAM.zoom = kind === 'tune' ? 0.8 : 0.85; }
+  else if (VIEW.on) { CAM.yaw = VIEW.yaw; CAM.pitch = VIEW.pitch; CAM.zoom = VIEW.zoom; }
+  VIEW.on = on;
+}
+function updateSocial(dt) {
+  updateEmotes(); updateDeals(); updatePets(dt);
+  wearStyle(PLAYER, STYLE.wear, (MTB.helmet ? 1 : 0) | (DV.gear && !CARSIM ? 2 : 0));
+  for (const r of REMOTE.values()) if (r.hum && r.pres) wearStyle(r.hum, cleanWear(r.pres.cl), num(r.pres.xw) & 3);
+}
+function socialPresence(p) {
+  if (EM.id) p.em = EM.id; if (STYLE.wear.some(Boolean)) p.cl = STYLE.wear; if (STYLE.pet) p.pt = [STYLE.pet, STYLE.pets[STYLE.pet] || ''];
+  const o = DEAL.out; if (o) p.of = [o.to, o.id, o.kind, o.key, o.ex, o.price]; if (DEAL.ans) p.oa = DEAL.ans.msg; if (DEAL.conf.length) p.oc = DEAL.conf.map(c => c.msg);
+  return p;
+}
+
 // ======================= UI =======================
 const UI = {
   el: {}, paused: false, bigmap: false, board: false, mapImg: null, lastLobby: 0, lastLoc: 0, lastBeep: -1, vigT: 0, hmT: 0, bannerTO: 0, netBad: 0,
@@ -13497,7 +14026,7 @@ const UI = {
     else if (kind === 'job') { const r = 7 + Math.sin(performance.now() / 200) * 1.5; g.fillStyle = '#3aa0ff'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); g.fill(); g.stroke(); }
     else if (kind === 'hotel') { g.fillStyle = '#8e44ad'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 8, y - 8, 16, 16); g.strokeRect(x - 8, y - 8, 16, 16); g.fillStyle = '#fff'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', x, y + 0.5); }
     else if (kind === 'home') { g.fillStyle = '#2fbf5a'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 8, y - 2); g.lineTo(x + 6, y - 2); g.lineTo(x + 6, y + 7); g.lineTo(x - 6, y + 7); g.lineTo(x - 6, y - 2); g.lineTo(x - 8, y - 2); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('H', x, y + 2); }
-    else if (kind === 'buy') { const L = { super: ['S', '#2fbf5a'], food: ['E', '#e67e22'], drink: ['D', '#2e86de'], cafe: ['C', '#8e5a3a'], furniture: ['M', '#9b59b6'], pub: ['K', '#b9770e'], fireworks: ['V', '#e74c3c'], market: ['Mk', '#27ae60'] }[a.sell] || ['?', '#555']; g.fillStyle = a.dead ? '#5d6470' : L[1]; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 7, y - 7, 14, 14); g.strokeRect(x - 7, y - 7, 14, 14); g.fillStyle = '#fff'; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(L[0], x, y + 0.5); }
+    else if (kind === 'buy') { const L = { super: ['S', '#2fbf5a'], food: ['E', '#e67e22'], drink: ['D', '#2e86de'], cafe: ['C', '#8e5a3a'], furniture: ['M', '#9b59b6'], pub: ['K', '#b9770e'], fireworks: ['V', '#e74c3c'], clothes: ['Kl', '#e0479e'], pets: ['Di', '#16a085'], market: ['Mk', '#27ae60'] }[a.sell] || ['?', '#555']; g.fillStyle = a.dead ? '#5d6470' : L[1]; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 7, y - 7, 14, 14); g.strokeRect(x - 7, y - 7, 14, 14); g.fillStyle = '#fff'; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(L[0], x, y + 0.5); }
     else if (kind === 'gas') { g.fillStyle = '#ff8a1a'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.fillRect(x - 7.5, y - 7.5, 15, 15); g.strokeRect(x - 7.5, y - 7.5, 15, 15); g.fillStyle = '#fff'; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('T', x, y + 0.5); }
     else if (kind === 'shop' || kind === 'shopx') { g.fillStyle = kind === 'shop' ? '#2fbf5a' : '#5d6470'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('$', x, y + 0.5); }
     else if (kind === 'pol' || kind === 'poldead') { g.fillStyle = kind === 'poldead' ? '#555c66' : (flash ? '#ff3030' : '#3d7bff'); g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 2; g.fillRect(x - 5, y - 5, 10, 10); g.strokeRect(x - 5, y - 5, 10, 10); }
@@ -13567,7 +14096,7 @@ const UI = {
     el.className = '';
     const common = [['Muiswiel / + −', 'In- en uitzoomen'], ['P', 'Telefoon'], ['M', 'Kaart'], ['J', 'Andere opdracht'], ['Tab', 'Spelers & geld'], ['Esc', 'Menu']];
     const sets = {
-      foot: ['Te voet', [['W A S D', 'Lopen'], ['Shift', 'Sprinten'], ['Spatie', 'Springen'], ['E', 'Gebruiken / kopen'], ['F', 'Instappen / stelen'], ['Rechtermuis', 'Richten'], ['Linkermuis', 'Schieten'], ['E (richten)', 'Overvallen'], ['R', 'Herladen'], ['G', ME.holster ? 'Wapen pakken' : 'Ander wapen / wegstoppen'], ['1–5', 'Wapen kiezen'], ['V / T', 'Vuurwerk'], ['B', 'Slee / ski\'s / snowboard'], ...(GANG.on ? [['X', 'Speler uit voertuig gooien'], ['N', 'Teleporteren']] : []), ...common]],
+      foot: ['Te voet', [['W A S D', 'Lopen'], ['Shift', 'Sprinten'], ['Spatie', 'Springen'], ['E', 'Gebruiken / kopen'], ['F', 'Instappen / stelen'], ['Rechtermuis', 'Richten'], ['Linkermuis', 'Schieten'], ['E (richten)', 'Overvallen'], ['R', 'Herladen'], ['G', ME.holster ? 'Wapen pakken' : 'Ander wapen / wegstoppen'], ['1–5', 'Wapen kiezen'], ['Q', 'Emotes'], ['U', 'Geven / verkopen'], ['V / T', 'Vuurwerk'], ['B', 'Slee / ski\'s / snowboard'], ...(GANG.on ? [['X', 'Speler uit voertuig gooien'], ['N', 'Teleporteren']] : []), ...common]],
       footH: null,
       skate: ['Schaatsen', [['W A S D', 'Schaatsen'], ['Shift', 'Harder'], ['E', 'Schaatsrace'], ...common]],
       sit: ['Zitten', [['E', 'Opstaan'], ...common]],
@@ -13595,7 +14124,7 @@ const UI = {
     ['wanted', null, 'Gezocht / overvaller'], ['pol', null, 'Politieauto'], ['cop', null, 'Agent'], ['hq', null, 'Politiebureau'],
     ['shop', null, 'Winkel overvallen'], ['shopx', null, 'Net overvallen'], ['hotel', null, 'Hotel (overvallen)'], ['search', null, 'Politie zoekt hier'],
     ['buy', { sell: 'super' }, 'Supermarkt'], ['buy', { sell: 'food' }, 'Eten'], ['buy', { sell: 'drink' }, 'Drinken'], ['buy', { sell: 'cafe' }, 'Café'],
-    ['buy', { sell: 'pub' }, 'Kroeg'], ['buy', { sell: 'market' }, 'Markt'], ['buy', { sell: 'fireworks' }, 'Vuurwerk'], ['tag', { t: 'Km', c: '#c0392b' }, 'Kerstmarkt'],
+    ['buy', { sell: 'pub' }, 'Kroeg'], ['buy', { sell: 'market' }, 'Markt'], ['buy', { sell: 'fireworks' }, 'Vuurwerk'], ['buy', { sell: 'clothes' }, 'Kleding'], ['buy', { sell: 'pets' }, 'Dierenwinkel'], ['tag', { t: 'Km', c: '#c0392b' }, 'Kerstmarkt'],
     ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['light', null, 'Vuurtoren'], ['tag', { t: 'Vi', c: '#2a9d8f' }, 'Villa te koop / te huur'], ['myvilla', null, 'Jouw villa'], ['tag', { t: 'XL', c: '#1d7a3a' }, 'Megakerstboom'], ['king', null, 'Standbeeld The King'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
     ['sgarage', null, 'Garage'], ['gas', null, 'Tankstation'], ['sair', null, 'Vliegveld'], ['race', null, 'F1-race'], ['brace', null, 'Bootrace'],
   ],
@@ -13683,6 +14212,7 @@ const UI = {
     else if (ridePrompt()) pr = ridePrompt();
     else if (!CARSIM && !ME.dead && !ME.busted) { const c = nearestCar(); if (c && c.villa != null && VILLAS[c.villa] && !villaMine(VILLAS[c.villa])) pr = `🔒 Helikopter van ${VILLAS[c.villa].name} · alleen voor de eigenaar`; else if (c) pr = (c === PCAR ? 'F · Instappen (jouw auto)' : c.kind === 'traffic' && !c.stolen && !c.mv ? 'F · Auto stelen' : 'F · Instappen') + ` (${c.model.T.name}${c.hp < 100 ? ' · ' + Math.round(c.hp) + '%' : ''})`; }
     else if (CARSIM && CARSIM.exitPending) pr = 'Remmen om uit te stappen…';
+    if (!pr) pr = givePrompt();
     if (gangPrompt()) pr = pr ? pr + ' · ' + gangPrompt() : gangPrompt();
     E.prompt.classList.toggle('hidden', !pr); if (pr) E.ptxt.textContent = pr;
     E.prog.classList.toggle('hidden', prog < 0); if (prog >= 0) E.prog.firstChild.style.width = clamp(prog * 100, 0, 100) + '%';
@@ -13777,7 +14307,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { MOTO, crossE, motoTick, roadNearest, desertD, BIZ, BIZP, updateBiz, bizCollect, bizSigns, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
+  window.__TH = { EM, EMOTES, startEmote, DEAL, STYLE, PETS, MYPET, TUNE_PARTS, tuneChanged, setTune, closeMenu, sendOffer, saveStyle, getPlayer: () => PLAYER, MOTO, crossE, motoTick, roadNearest, desertD, BIZ, BIZP, updateBiz, bizCollect, bizSigns, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
@@ -13839,7 +14369,7 @@ function leaveGame() {
   ME.ride = null; ME.sit = null; GEAR.id = null; wearGear(PLAYER, GEAR, null); stopJob(true); stSound(0); clearArmy(true);
   NET.leave(); for (const r of REMOTE.values()) r.dispose(); REMOTE.clear(); GAME.everJoined.clear();
   MY_MV.clear(); for (const c of CARS) { c.mv = null; c.claim = null; c.dirty = true; }
-  closeMenu(); despawnPersonal(); PLAYER.root.visible = false; UI.paused = false; clearWanted(true); ROB.kind = null; saveCash();
+  dealReset(); closeMenu(); despawnPersonal(); PLAYER.root.visible = false; UI.paused = false; clearWanted(true); ROB.kind = null; saveCash();
   for (const s of SHOPS) { s.robbedAt = 0; s.alarmUntil = 0; }
   if (document.pointerLockElement) document.exitPointerLock();
   showTitle();
@@ -13955,7 +14485,7 @@ function gameUpdate(dt) {
   if (CARSIM) updateCar(dt); else if (ME.ride) updateRide(dt); else updateOnFoot(dt);
   updateTank(dt); updateJet(dt);
   if (CARSIM) fuelTick(dt);
-  updatePhone(); updateBiz(); updateCross(); updateVillas(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateForest(dt); updateDive(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
+  updateSocial(dt); updatePhone(); updateBiz(); updateCross(); updateVillas(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateForest(dt); updateDive(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
   indoorLight(!!bizInside() || HOTEL.inside || PUB.inside || CAS.inside || homeInside(ME.x, ME.z), ME.x, ME.y, ME.z);
   updateRace(dt);
   updateWeapon(dt);
@@ -13964,7 +14494,7 @@ function gameUpdate(dt) {
   else if (PLAYER.root.visible) {
     PLAYER.root.position.set(ME.x, ME.y, ME.z); PLAYER.root.rotation.set(0, ME.yaw, 0);
     const aimPose = ME.aim || (gameNow() - ME.lastShotT < 700 && canShoot());
-    PLAYER.update(dt, { speed: ME.speed, anim: ME.anim === 'run' ? 'walk' : ME.anim, aim: aimPose && !ME.busted, hands: ME.busted, pitch: CAM.pitch });
+    PLAYER.update(dt, { speed: ME.speed, anim: ME.anim === 'run' ? 'walk' : ME.anim, aim: aimPose && !ME.busted, hands: ME.busted, pitch: CAM.pitch, emote: EM.id });
     playerSkatePose(dt);
   }
   const tMs = gameNow();

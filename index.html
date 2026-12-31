@@ -7737,7 +7737,7 @@ function nyMat(crowd) {
     Object.assign(s.uniforms, U);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow; varying float vPh;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGlow + vec3(.75, .9, 1.3) * vPh;');
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-        attribute float part; uniform float uT, uCheer, uFill; uniform vec4 uMe; varying float vPh;
+        attribute float part; attribute vec4 aOff; uniform float uT, uCheer, uFill; uniform vec4 uMe; varying float vPh;
         float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         vec3 pal(float k, vec3 a, vec3 b, vec3 c, vec3 d) { return k < .25 ? a : k < .5 ? b : k < .75 ? c : d; }`)
       .replace('#include <color_vertex>', `#include <color_vertex>
@@ -7757,16 +7757,23 @@ function nyMat(crowd) {
         if (rgt) ar = mix(mix(-.15 + .12 * sin(beat * .5 + ph), -2.1 + .05 * sin(uT + ns * 9.), film), -2.85 + .25 * sin(beat + ns * 6.), ch * (1. - film));
         if (lft) ar = mix(-.15 - .12 * sin(beat * .5 + ph), -2.85 + .25 * sin(beat + ns * 9.), ch);
         if ((lft || rgt) && film < .5) ar = mix(ar, -1.25 + .1 * sin(beat), clap * (1. - ch) * step(.15, uCheer));
-        float ca = cos(ar), sa = sin(ar); if (lft || rgt) objectNormal.yz = mat2(ca, sa, -sa, ca) * objectNormal.yz;`)
+        // aOff.w: legs; > 0 walking, < 0 running in panic with the arms in the air
+        float go = abs(aOff.w), pan = step(aOff.w, -.01), stp = sin(uT * mix(8., 15., pan) + ns * 40.);
+        bool leg = part > 1.5 && part < 3.5; float lr = leg ? (position.x < 0. ? stp : -stp) * mix(.55, .95, pan) * go : 0.;
+        if (lft || rgt) { ar = mix(ar, (lft ? stp : -stp) * .5, go * (1. - pan)); ar = mix(ar, -2.75 + .4 * sin(uT * 17. + ns * 30. + (lft ? 0. : 2.)), pan); }
+        float cl = cos(lr), sl = sin(lr), ct = cos(aOff.z), st = sin(aOff.z);
+        float ca = cos(ar), sa = sin(ar); if (lft || rgt) objectNormal.yz = mat2(ca, sa, -sa, ca) * objectNormal.yz; objectNormal.xz = mat2(ct, -st, st, ct) * objectNormal.xz;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         if (lft || rgt) { transformed.y -= 1.4; transformed.yz = mat2(ca, sa, -sa, ca) * transformed.yz; transformed.y += 1.4; }
-        if (part > 9.5) { if (film < .5) transformed *= 0.; else vPh = .9; }
-        float bob = abs(sin(beat * .5 + ph)) * (.035 + .3 * ch * step(.35, fract(ns * 37.))) ; transformed.y += bob;
+        if (leg) { transformed.y -= .89; transformed.yz = mat2(cl, sl, -sl, cl) * transformed.yz; transformed.y += .89; }
+        if (part > 9.5) { if (film < .5 || go > .01) transformed *= 0.; else vPh = .9; }
+        float bob = abs(sin(beat * .5 + ph)) * (.035 + .3 * ch * step(.35, fract(ns * 37.))) ; bob = mix(bob, abs(stp) * mix(.03, .09, pan), step(.01, go)); transformed.y += bob; transformed.z += pan * .16 * transformed.y * .6;
         float sway = sin(beat * .25 + ns * 6.28) * .045 * smoothstep(0., 1.6, transformed.y); transformed.x += sway; transformed.z += sway * .4;
+        transformed.xz = mat2(ct, -st, st, ct) * transformed.xz;
         if (fract(ns * 613.) > uFill) transformed *= 0.;`)
       .replace('#include <project_vertex>', `
         vec4 mvPosition = instanceMatrix * vec4(transformed, 1.);
-        { vec2 c = instanceMatrix[3].xz, dl = c - uMe.xy; float dd = length(dl); if (dd < uMe.w) mvPosition.xz += (dd > .01 ? dl / dd : vec2(1., 0.)) * (uMe.w - dd); }
+        { mvPosition.xz += aOff.xy; vec2 c = instanceMatrix[3].xz + aOff.xy, dl = c - uMe.xy; float dd = length(dl); if (dd < uMe.w) mvPosition.xz += (dd > .01 ? dl / dd : vec2(1., 0.)) * (uMe.w - dd); }
         mvPosition = modelViewMatrix * mvPosition; gl_Position = projectionMatrix * mvPosition;`);
   };
   m.customProgramCacheKey = () => 'nyf'; return m;
@@ -7891,11 +7898,11 @@ function buildFestival() {
   const mat = nyMat(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color(), coats = [0x1c2a4a, 0xb02a30, 0x2b2d33, 0x3a6a4a, 0xd8a030, 0x6a3a7a, 0xc8c4ba, 0x2f6fb0, 0x7a5236, 0xe07a9a, 0x4a4f5a, 0xe8e4da], cells = new Map();
   people.forEach((p, i) => { const k = Math.floor((p[0] - cx + 90) / 45) + ':' + Math.floor((p[1] - cz + 90) / 45) + ':' + (i * 7 % 4); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(p); });
   const geos = [0, 1, 2, 3].map(nyPersonGeo);
-  for (const [k, l] of cells) { const im = new THREE.InstancedMesh(geos[+k.split(':')[2]], mat, l.length); l.forEach((p, i) => { q.setFromAxisAngle(_up, p[2]); m4.compose(v3.set(p[0], y, p[1]), q, sc.setScalar(p[3])); im.setMatrixAt(i, m4); im.setColorAt(i, c.set(coats[Math.floor(rng() * coats.length)])); }); im.castShadow = false; im.receiveShadow = true; im.computeBoundingSphere(); im.boundingSphere.radius += 2; scene.add(im); NYF.crowd.push(im); }
+  for (const [k, l] of cells) { const src = geos[+k.split(':')[2]], ge = new THREE.BufferGeometry(); for (const n in src.attributes) ge.setAttribute(n, src.attributes[n]); if (src.index) ge.setIndex(src.index); ge.setAttribute('aOff', new THREE.InstancedBufferAttribute(new Float32Array(l.length * 4), 4).setUsage(THREE.DynamicDrawUsage)); const im = new THREE.InstancedMesh(ge, mat, l.length); l.forEach((p, i) => { folkAdd(im, p, i); q.setFromAxisAngle(_up, p[2]); m4.compose(v3.set(p[0], y, p[1]), q, sc.setScalar(p[3])); im.setMatrixAt(i, m4); im.setColorAt(i, c.set(coats[Math.floor(rng() * coats.length)])); }); im.castShadow = false; im.receiveShadow = true; im.computeBoundingSphere(); im.boundingSphere.radius += 2; scene.add(im); NYF.crowd.push(im); }
   NYF.people = people.length;
   // ---------- detailed people who really walk around, dance and play music ----------
   const loops = [[[-3, -80], [-2, -20], [-2, 2], [2, 2], [3, -50], [3, -80]], [[-43, -50], [-44, 18], [-40, 18], [-39, -50]], [[43, 18], [44, -50], [39, -50], [40, 18]], [[-36, -50], [0, -52], [36, -48], [0, -54]], [[0, -10], [0, 38], [0.6, 38], [0.6, -12]], [[40, 24], [60, -22], [58, 6], [42, 20]], [[-60, -30], [-61, 8], [-56, 8], [-56, -30]]];
-  for (let n = 0; n < (low ? 10 : 24); n++) { const L = loops[n % loops.length].map(([a, b]) => ({ x: cx + a + (rng() - 0.5) * 1.2, z: cz + b + (rng() - 0.5) * 1.5 })); for (let s = 0; s < n % L.length; s++) L.push(L.shift()); const w = addWalker(9200 + n, y, L, 1 + rng() * 0.5); if (n % 3 === 0) giveDrink(w.hum, [0xffe08a, 0x8e2f3a][n % 2]); }
+  for (let n = 0; n < (low ? 10 : 24); n++) { const L = loops[n % loops.length].map(([a, b]) => ({ x: cx + a + (rng() - 0.5) * 1.2, z: cz + b + (rng() - 0.5) * 1.5 })); for (let s = 0; s < n % L.length; s++) L.push(L.shift()); const w = addWalker(9200 + n, y, L, 1 + rng() * 0.5); w.ny = true; if (n % 3 === 0) giveDrink(w.hum, [0xffe08a, 0x8e2f3a][n % 2]); }
   const beat = t => t * 6.597, far = { at: [cx, cz], r: 190 };
   detPerson(9300, cx, sz0 + 6.3, y + T, Math.PI, { ...far, outfit: { skin: 0xb5764e, hair: 0x15100c, shirt: 0x15161e, pants: 0x22242e, shoes: 0xffffff, shorts: false, tank: false, long: true, bald: false, cap: 0xff3d81 }, pose: (h, t) => { h.hips.position.y += Math.abs(Math.sin(beat(t) / 2)) * 0.06; h.armL.rotation.x = -1.2 + Math.sin(beat(t) / 2) * 0.12; h.armR.rotation.x = NYF.cheer > 0.4 || Math.sin(t * 0.4) > 0.2 ? -2.8 + Math.sin(beat(t)) * 0.2 : -1.2; } });
   for (let i = 0; i < 6; i++) { const u = [-10.5, -7.5, -4.6, 4.6, 7.5, 10.5][i]; detPerson(9310 + i, cx + u, sz0 + 2.4 + (i % 2) * 1.2, y + T, Math.PI, { ...far, outfit: { skin: SKINS[i % SKINS.length], hair: HAIRS[i % HAIRS.length], shirt: i % 2 ? 0xffd23a : 0xff3d81, pants: 0x15161e, shoes: 0xffffff, shorts: false, tank: false, long: true, bald: false }, pose: (h, t) => { const b = beat(t) / 2, k = Math.floor(t / 4) % 3; h.hips.position.y += Math.abs(Math.sin(b)) * 0.1; h.hips.rotation.y = Math.sin(b) * 0.35; h.legL.rotation.x = Math.max(0, Math.sin(b)) * -0.6; h.legR.rotation.x = Math.max(0, -Math.sin(b)) * -0.6; h.kneeL.rotation.x = Math.max(0, Math.sin(b)) * 0.9; h.kneeR.rotation.x = Math.max(0, -Math.sin(b)) * 0.9; h.armL.rotation.x = k === 0 ? -2.7 + Math.sin(b * 2) * 0.3 : k === 1 ? Math.sin(b) * 1.4 : -1.5; h.armR.rotation.x = k === 0 ? -2.7 - Math.sin(b * 2) * 0.3 : k === 1 ? -Math.sin(b) * 1.4 : -1.5; h.armL.rotation.z = k === 2 ? 0.9 + Math.sin(b) * 0.5 : 0.25; h.armR.rotation.z = k === 2 ? -0.9 - Math.sin(b) * 0.5 : -0.25; } }); }
@@ -8163,7 +8170,7 @@ class Humanoid {
     }
     this.hips.position.y = j.hy; this.hips.rotation.set(j.hx, j.hr, j.hz);
     this.legL.rotation.set(j.tL, 0, 0); this.legR.rotation.set(j.tR, 0, 0); this.kneeL.rotation.x = j.kL; this.kneeR.rotation.x = j.kR;
-    this.armL.rotation.set(j.aL, j.aLy, j.aLz); this.armR.rotation.set(j.aR, 0, j.aRz);
+    this.armL.rotation.set(j.aL, j.aLy, j.aLz); this.armR.rotation.set(j.aR, 0, j.aRz); if (this.post) this.post(this, dt, false);
   }
 }
 
@@ -9840,7 +9847,7 @@ function updateOnFoot(dt) {
   const spd = (skating ? (sprint ? 10.5 : 7.2) : ME.swim ? diveSpeed(sprint) : ME.aim ? 2.6 : ice ? (sprint ? 4.5 : 3.0) : sprint ? 7.8 : 4.3) * tiredFactor();
   const acc = ME.onGround ? (skating ? (ml > 0 ? 2.6 : 0.28) : ice ? (ml > 0 ? 1.1 : 0.3) : (ml > 0 ? 13 : 16)) : 2.2;
   ME.vx += (mx * spd - ME.vx) * Math.min(1, acc * dt); ME.vz += (mz * spd - ME.vz) * Math.min(1, acc * dt);
-  if (ME.aim || now - ME.lastShotT < 700) ME.yaw = lerpA(ME.yaw, cy, Math.min(1, dt * 22));
+  if (FP.on || ME.aim || now - ME.lastShotT < 700) ME.yaw = lerpA(ME.yaw, cy, Math.min(1, dt * (FP.on ? 40 : 22)));
   else if (ml > 0) ME.yaw = lerpA(ME.yaw, Math.atan2(mx, mz), Math.min(1, dt * 11));
   if (k.Space && !ME.jumpHeld && ME.onGround && !ME.swim && !frozen) { ME.vy = 6.4; ME.onGround = false; }
   ME.jumpHeld = !!k.Space;
@@ -9985,7 +9992,7 @@ function fire() {
     }
   }
   FX.flash(mz.x, mz.y, mz.z); AUDIO.shot(mz.x, mz.y, mz.z, true, W.idx);
-  CAM.pitch = clamp(CAM.pitch + (W.id === 'sniper' ? 0.03 : W.id === 'shotgun' ? 0.025 : 0.0045), -1.25, 0.95); CAM.shake = Math.max(CAM.shake, W.id === 'shotgun' ? 0.1 : 0.04);
+  CAM.pitch = camPitch(CAM.pitch + (W.id === 'sniper' ? 0.03 : W.id === 'shotgun' ? 0.025 : 0.0045)); CAM.shake = Math.max(CAM.shake, W.id === 'shotgun' ? 0.1 : 0.04);
   // shooting a night mugger or the mafia is self-defence: no star for that
   if (!(tally.size > 0 && [...tally.values()].every(e => e.kind === 'mugger' || e.kind === 'mafia' || e.kind === 'rmafia' || e.kind === 'soldier' || e.kind === 'rsoldier'))) ensureWanted(1);
   let marked = false;
@@ -10048,8 +10055,9 @@ function updateCamera(dt) {
     camera.position.set(ME.x, ME.y + 1.36, ME.z - 0.1); camera.rotation.set(CAM.pitch, CAM.yaw + Math.PI, 0);
     const f = INPUT.rmb ? 28 : 62; CAM.fov += (f - CAM.fov) * Math.min(1, dt * 6); camera.fov = CAM.fov; camera.updateProjectionMatrix(); return;
   }
+  if (fpCamera(dt)) return;
   // zoom: mouse wheel, or hold + / -
-  { let zf = 1; if (INPUT.wheel && !ME.aim) { zf = INPUT.wheel > 0 ? 1.15 : 1 / 1.15; INPUT.wheel = 0; }
+  { let zf = 1; if (INPUT.wheel < 0 && !ME.aim && CAM.zoom <= 0.36) { INPUT.wheel = 0; fpToggle(true); } if (INPUT.wheel && !ME.aim) { zf = INPUT.wheel > 0 ? 1.15 : 1 / 1.15; INPUT.wheel = 0; }
     if (!UI.blocking()) { if (INPUT.k.Equal || INPUT.k.NumpadAdd || INPUT.k.BracketRight) zf /= Math.exp(dt * 1.1); if (INPUT.k.Minus || INPUT.k.NumpadSubtract || INPUT.k.Slash) zf *= Math.exp(dt * 1.1); }
     if (zf !== 1) { CAM.zoom = clamp(CAM.zoom * zf, 0.35, 5); CAM.zoomT = performance.now(); try { localStorage.setItem('lbt_zoom', CAM.zoom.toFixed(2)); } catch (e) { } } }
   let px, py, pz, dist, fovT;
@@ -11755,6 +11763,110 @@ function questTick() {
 function questBlip() { const q = QUEST.cur; return q && q.target ? { x: q.target.x, z: q.target.z, kind: 'quest' } : null; }
 function loadQuests() { try { QUEST.done = parseInt(localStorage.getItem('lbt_quests_done'), 10) || 0; } catch (e) { QUEST.done = 0; } QUEST.cur = null; QUEST.nextT = gameNow() + 2500; }
 
+// ======================= WHAT PEOPLE DO WHEN YOU LIGHT FIREWORKS (festival) + your lighter =======================
+// Pretty fireworks: people nearby walk up, stand around it in a ring and watch. Bangers: everybody runs away screaming.
+// Every spectator keeps their place in the crowd (the instance matrix); aOff = [x, z, turn, legs] moves them away from it.
+const FOLK = { all: [], busy: new Set(), shows: [], odd: 0, voiceT: 0, wide: false };
+const FW_BANGS = new Set(['bang', 'roll', 'whistle']);
+function folkAdd(im, p, i) { FOLK.all.push({ im, i, hx: p[0], hz: p[1], yaw: p[2], x: p[0], z: p[1], h: p[2], st: 0, tx: 0, tz: 0, sp: 0, wait: 0, left: 0, look: null, k: ((i * 7919) % 97) / 97 }); }
+function folkWalkable(p) { // stay on the square and in front of the fence of the stage
+  const dx = p.x - NYF.x, dz = p.z - NYF.z, d = Math.hypot(dx, dz), R = NYF.R - 3; if (d > R) { p.x = NYF.x + dx / d * R; p.z = NYF.z + dz / d * R; }
+  if (Math.abs(p.x - NYF.x) < 44 && p.z > NYF.z + 44) p.z = NYF.z + 44; return p;
+}
+const folkGo = (f, st, x, z, sp, wait) => { const p = folkWalkable({ x, z }); f.st = st; f.tx = p.x; f.tz = p.z; f.sp = sp; f.wait = wait; f.left = wait + Math.hypot(p.x - f.x, p.z - f.z) / sp + 1.6; FOLK.busy.add(f); };
+// st: 1 = walking to a show, 2 = watching, 3 = running away, 4 = catching their breath, 5 = going back, 6 = only turning their head
+function fwReact(f) {
+  if (!NYF.on || !FOLK.all.length || Math.hypot(f.x - NYF.x, f.z - NYF.z) > NYF.R + 15) return;
+  if (FW_BANGS.has(f.it.kind)) { folkPanic(f.x, f.z, 20 + (f.it.power || 1) * 9, 0.7); return; }
+  let s = FOLK.shows.find(s => Math.hypot(s.x - f.x, s.z - f.z) < 7); if (s) { s.fw.push(f); s.end = 0; if (s.n > 40) return; }
+  else FOLK.shows.push(s = { x: f.x, z: f.z, fw: [f], end: 0, n: 0 });
+  const near = []; for (const q of FOLK.all) { if (q.st === 3 || q.look && q.look !== s) continue; const d = Math.hypot(q.x - s.x, q.z - s.z); if (d < 46) near.push([d, q]); }
+  near.sort((a, b) => a[0] - b[0]); let n = 0; while (n < near.length && (near[n][0] < 8 || n < 120) && near[n][0] < 38) n++;
+  s.n = n; let k = 0;
+  for (let r = 4.6; k < n; r += 0.85) { // fill ring after ring; everybody takes the free spot on their own side
+    const m = Math.min(n - k, Math.floor(TAU * r / 0.78)), ring = near.slice(k, k + m).map(e => e[1]).map(q => [Math.atan2(q.z - s.z, q.x - s.x), q]).sort((a, b) => a[0] - b[0]); k += m;
+    const full = m > TAU * r / 0.78 * 0.7; ring.forEach(([a, q], i) => { const t = full ? ring[0][0] + i / m * TAU : a + (q.k - 0.5) * 0.3, rr = r + (q.k - 0.5) * 0.35; q.look = s; folkGo(q, 1, s.x + Math.cos(t) * rr, s.z + Math.sin(t) * rr, 2.3 + q.k * 1.5, q.k * 0.9); });
+  }
+  for (let i = n; i < near.length; i++) { const q = near[i][1]; q.look = s; q.st = 6; q.wait = q.k * 1.2; FOLK.busy.add(q); }
+  if (n > 5) folkVoices('ooh', f.x, f.y + 1.6, f.z);
+}
+function folkPanic(x, z, R, maxWait) {
+  if (!NYF.on || !FOLK.all.length) return; let n = 0;
+  for (const q of FOLK.all) {
+    const dx = q.x - x, dz = q.z - z, d = Math.hypot(dx, dz); if (d > R || q.st === 3 && d > R * 0.6) continue; n++;
+    const a = d > 0.2 ? Math.atan2(dz, dx) : q.k * TAU, b = a + (q.k - 0.5) * 0.7, to = R + 3 + q.k * 9; q.look = null; folkGo(q, 3, x + Math.cos(b) * to, z + Math.sin(b) * to, 5.2 + q.k * 2.4, q.k * maxWait);
+  }
+  for (const s of FOLK.shows) if (Math.hypot(s.x - x, s.z - z) < R) s.end = 1e-6;
+  for (const w of WALKERS) if (w.ny && Math.hypot(w.x - x, w.z - z) < R) { w.v0 = w.v0 || w.speed; w.speed = 6.2; w.wait = 0; w.scare = 5; }
+  if (n) folkVoices('gil', x, NYF.y + 1.6, z, n);
+}
+function folkVoices(kind, x, y, z, n = 20) {
+  const c = AUDIO.ctx; if (!c) return; const now = performance.now(); if (kind === 'gil' ? now < FOLK.voiceT : now < FOLK.voiceT + 600) return; FOLK.voiceT = now + (kind === 'gil' ? 500 : 1500);
+  const L = AUDIO.L, d = Math.hypot(x - L.x, z - L.z); if (d > 160) return; const gil = kind === 'gil', N = Math.min(gil ? 11 : 7, 3 + n / 6 | 0);
+  for (let i = 0; i < N; i++) {
+    const t = c.currentTime + Math.random() * (gil ? 1.1 : 0.35), len = gil ? 0.5 + Math.random() * 0.9 : 0.9 + Math.random() * 0.5, f = gil ? 620 + Math.random() * 760 : 190 + Math.random() * 230, at = AUDIO.at(x + Math.random() * 16 - 8, y, z + Math.random() * 16 - 8), out = AUDIO.out((gil ? 0.1 : 0.075) / (1 + d / 28), at.pan);
+    const o = c.createOscillator(), v = c.createOscillator(), vg = c.createGain(), b = c.createBiquadFilter(), b2 = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f * 0.8, t); o.frequency.linearRampToValueAtTime(f * (gil ? 1.35 : 1.12), t + len * 0.25); o.frequency.linearRampToValueAtTime(f * (gil ? 0.95 : 0.78), t + len);
+    v.frequency.value = gil ? 9 + Math.random() * 5 : 5; vg.gain.value = f * (gil ? 0.045 : 0.012); v.connect(vg); vg.connect(o.frequency);
+    b.type = 'bandpass'; b.frequency.value = gil ? 1500 : 480; b.Q.value = 1.6; b2.type = 'lowpass'; b2.frequency.value = gil ? 4200 : 1100; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + 0.06); g.gain.setValueAtTime(1, t + len * 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    o.connect(b); b.connect(b2); b2.connect(g); g.connect(out); o.start(t); v.start(t); o.stop(t + len + 0.05); v.stop(t + len + 0.05);
+  }
+}
+function updateFolk(dt) {
+  if (!NYF.on) return;
+  for (const w of WALKERS) if (w.scare > 0) { w.scare -= dt; if (w.scare <= 0) w.speed = w.v0; }
+  for (let i = FOLK.shows.length - 1; i >= 0; i--) { // the show is over a few seconds after the last firework
+    const s = FOLK.shows[i]; s.fw = s.fw.filter(f => FW.active.includes(f)); if (s.fw.length) continue; s.end += dt; if (s.end < 3.5) continue; FOLK.shows.splice(i, 1);
+    for (const q of FOLK.busy) if (q.look === s) { q.look = null; folkGo(q, 5, q.hx, q.hz, 1.6 + q.k * 0.7, q.k * 3); }
+  }
+  if (FOLK.wide !== FOLK.busy.size > 0) { FOLK.wide = !FOLK.wide; for (const m of NYF.crowd) m.boundingSphere.radius += FOLK.wide ? 60 : -60; }
+  if (!FOLK.busy.size) return; FOLK.odd++; const dirty = new Set();
+  for (const q of FOLK.busy) {
+    let w = 0, want = q.yaw;
+    if (q.wait > 0) { q.wait -= dt; q.left -= dt; want = q.st === 5 || q.st === 3 ? q.h : q.look ? Math.atan2(q.look.x - q.x, q.look.z - q.z) : q.h; }
+    else if (q.st === 1 || q.st === 3 || q.st === 5) {
+      const dx = q.tx - q.x, dz = q.tz - q.z, d = Math.hypot(dx, dz); q.left -= dt; want = Math.atan2(dx, dz);
+      if (d < 0.12 || q.left <= 0) {
+        if (q.st === 1) q.st = 2; else if (q.st === 3) { q.st = 4; q.left = 2.5 + q.k * 3; } else if (d < 0.12) { q.x = q.hx; q.z = q.hz; q.st = 7; q.left = 1; } else { q.st = 5; q.left = d / q.sp + 1.6; q.free = true; }
+      } else {
+        const s = Math.min(d, q.sp * dt); q.x += dx / d * s; q.z += dz / d * s; w = q.st === 3 ? -1 : Math.min(1, q.sp / 3);
+        if (!q.free && (FOLK.odd + q.i) % 2 === 0) { const p = { x: q.x, z: q.z }; pushCircle(p, 0.3, NYF.y + 0.1, NYF.y + 1.7); q.x = p.x; q.z = p.z; }
+      }
+    } else if (q.st === 2 || q.st === 6) want = q.look ? Math.atan2(q.look.x - q.x, q.look.z - q.z) : q.yaw;
+    else if (q.st === 4) { want = Math.atan2(q.hx - q.x, q.hz - q.z); q.left -= dt; if (q.left <= 0) folkGo(q, 5, q.hx, q.hz, 1.7 + q.k * 0.8, 0); }
+    else if (q.st === 7) { q.left -= dt; }
+    q.h = lerpA(q.h, want, Math.min(1, dt * (q.st === 3 ? 14 : 7)));
+    const a = q.im.geometry.attributes.aOff; a.setXYZW(q.i, q.x - q.hx, q.z - q.hz, q.h - q.yaw, w); dirty.add(a);
+    if (q.st === 7 && q.left <= 0) { a.setXYZW(q.i, 0, 0, 0, 0); q.h = q.yaw; q.st = 0; q.free = false; FOLK.busy.delete(q); }
+  }
+  for (const a of dirty) a.needsUpdate = true;
+}
+// ---------- the lighter in your left hand ----------
+const LIGHTER = { t: 9, until: new Map() };
+function lighterModel() {
+  const g = new THREE.Group(), M = (geo, m, y, x = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, 0); g.add(o); return o; }, S = (c, r, me = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: me });
+  M(new THREE.CapsuleGeometry(0.018, 0.07, 4, 12).scale(1.25, 1, 0.8), S(0xe8362f, 0.25), 0.02).castShadow = true; // the red plastic body
+  M(new THREE.BoxGeometry(0.044, 0.028, 0.03), S(0xc9ccd2, 0.25, 0.9), 0.082); M(new THREE.CylinderGeometry(0.011, 0.011, 0.02, 12).rotateX(Math.PI / 2), S(0x55585f, 0.4, 0.8), 0.1, -0.012); M(new THREE.BoxGeometry(0.018, 0.008, 0.022), S(0x15161a, 0.6), 0.097, 0.014);
+  const fl = g.userData.flame = new THREE.Group(); fl.position.set(0.004, 0.1, 0); g.add(fl);
+  const F = (r, h, c, o) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8).scale(1, h / r / 2, 1).translate(0, h / 2, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(...c), transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); fl.add(m); };
+  F(0.02, 0.11, [2.6, 1.0, 0.15], 0.75); F(0.011, 0.065, [3, 2.4, 1.2], 0.9); F(0.014, 0.03, [0.2, 0.5, 2.6], 0.6);
+  g.position.set(0, -0.6, 0.045); g.rotation.x = Math.PI / 2; return g;
+}
+// k = how far the arm is out to light something (0..1); show = the lighter is in the hand
+function lighterHand(h, show, lit) {
+  if (show && !h.lighter) { h.lighter = lighterModel(); h.armL.add(h.lighter); }
+  if (h.lighter) { h.lighter.visible = show; const f = h.lighter.userData.flame; f.visible = lit; if (lit) { const t = performance.now() / 1000; f.scale.set(1 + 0.12 * Math.sin(t * 31), 0.9 + 0.16 * Math.sin(t * 23) + 0.1 * Math.sin(t * 47), 1); f.rotation.z = 0.12 * Math.sin(t * 9); } }
+}
+function lightNow(h) { h.lightT = 1.25; AUDIO.tone(2600, 0.03, 'square', 0.03); setTimeout(() => AUDIO.tone(1900, 0.05, 'square', 0.025), 70); }
+// after the normal pose: left arm forward with the lighter, right arm up with a burning sparkler
+function handsPose(h, dt, mine) {
+  h.lightT = Math.max(0, (h.lightT || 0) - dt); const lit = h.lightT > 0, busy = mine && (ME.aim || ME.busted || ME.dead || ME.swim || EM.id || CARSIM || ME.sit || ME.ride);
+  const show = mine ? !busy && OWN.lighter && (lit || fwOwned().length > 0) : lit; lighterHand(h, show, show && lit);
+  h.lk = (h.lk || 0) + ((lit && show ? 1 : 0) - (h.lk || 0)) * Math.min(1, dt * 12); const fp = mine && FP.on, p = fp ? clamp(CAM.pitch, -1.2, 1.2) : 0;
+  if (show && (fp || h.lk > 0.01)) { const a = fp ? lerp(-1.2, -1.46, h.lk) - p : lerp(h.armL.rotation.x, -1.25, h.lk); h.armL.rotation.set(a, 0, fp ? lerp(0.04, -0.22, h.lk) : lerp(h.armL.rotation.z, -0.12, h.lk)); }
+  if (mine) { FW.spark = !busy && FW.active.some(f => f.mine && f.it.kind === 'sparkler'); if (FW.spark) h.armR.rotation.set((fp ? -1.35 - p : -1.7) + Math.sin(performance.now() / 260) * 0.12, 0, Math.sin(performance.now() / 330) * 0.15); }
+}
+
 // ======================= CALENDAR + FIREWORKS =======================
 // The game runs on the real date and time (see 08i_life.js). Fireworks may be lit all year round: buy them at Vuurwerk Knallebal
 // (or at the New Year festival), pick one with T, light it with V (you need a lighter).
@@ -11946,7 +12058,7 @@ function fwInput() {
   OWN.fw[it.id]--; saveOwned();
   const fx = Math.sin(ME.yaw), fz = Math.cos(ME.yaw), x = ME.x + fx * 1.2, z = ME.z + fz * 1.2;
   placeFirework(it, x, surfaceAt(x, z, ME.y + 0.5), z, true);
-  FW.sent = [++FW.seq, FW_ITEMS.indexOf(it), r2(x), r2(z)];
+  lightNow(PLAYER); FW.sent = [++FW.seq, FW_ITEMS.indexOf(it), r2(x), r2(z)];
   FX.burst('fire', ME.x + fx * 0.5, ME.y + 1.0, ME.z + fz * 0.5, 0, 1, 0, 3); questEvent('fw_light', it);
 }
 // friends see (and hear) what you light: the last one you lit travels along with your position
@@ -11956,7 +12068,7 @@ function fwRemote() {
     const f = r.pres && r.pres.fw; if (!Array.isArray(f) || !r.d.ok) continue;
     const old = FW.seen.get(id); if (old === f[0]) continue; FW.seen.set(id, f[0]); if (old == null && f[0] !== 1) continue; // lit before you came in
     const it = FW_ITEMS[f[1] | 0], x = +f[2], z = +f[3]; if (!it || !it.kind || !(Math.hypot(x - r.d.x, z - r.d.z) < 25) || FW.active.length > 40) continue;
-    placeFirework(it, x, surfaceAt(x, z, r.d.y + 0.5), z, false, r);
+    placeFirework(it, x, surfaceAt(x, z, r.d.y + 0.5), z, false, r); if (r.hum) { r.hum.post = handsPose; lightNow(r.hum); }
   }
 }
 // ---------- the fireworks themselves as little models: printed labels, tubes, fuses, a bottle for the rockets ----------
@@ -11995,7 +12107,7 @@ function fwModel(it) {
 }
 function placeFirework(it, x, y, z, mine, r) {
   const mesh = fwModel(it); mesh.position.set(x, y, z); mesh.rotation.y = Math.random() * 6; scene.add(mesh);
-  FW.active.push({ it, x, y, z, t: 0, fuse: it.kind === 'sparkler' ? 0.3 : it.kind === 'bang' ? 1.4 : 2.2, mesh, shots: it.shots || 0, next: 0, mine, r, seed: Math.random() * 9 });
+  FW.active.push({ it, x, y, z, t: 0, fuse: it.kind === 'sparkler' ? 0.3 : it.kind === 'bang' ? 1.4 : 2.2, mesh, shots: it.shots || 0, next: 0, mine, r, seed: Math.random() * 9 }); fwReact(FW.active[FW.active.length - 1]);
 }
 function fwTick(f, dt, lt) { // returns true when it's finished
   const it = f.it, k = it.kind, R = Math.random, top = f.y + f.mesh.fuse, near = Math.hypot(f.x - camera.position.x, f.z - camera.position.z) < 220;
@@ -12029,6 +12141,7 @@ function fwTick(f, dt, lt) { // returns true when it's finished
   return true;
 }
 function fwBang(f, p) {
+  folkPanic(f.x, f.z, 24 + 12 * p, 0.25);
   const R = Math.random; FX.burst('smoke', f.x, f.y + 0.3, f.z, 0, 1, 0, Math.round(6 * p));
   for (let i = 0; i < 36 * p; i++) { const b = fwBall(i, Math.ceil(36 * p)), s = (6 + R() * 6) * p; star(f.x, f.y + 0.15, f.z, b[0] * s, Math.abs(b[1]) * s, b[2] * s, { life: 0.4 + R() * 0.3, size: 0.16, c: [3.3, 2.5, 1.2], drag: 3, grav: 8, tail: 3, len: 0.05 }); }
   fwFlash(f.x, f.y + 1, f.z, FW_COLORS.wit, 0.5 * p); fwSound('boem', f.x, f.y, f.z, 0.9 * p); AUDIO.shot(f.x, f.y, f.z, false, 2);
@@ -12045,7 +12158,7 @@ function updateFireworks(dt) {
     FW.ambientT -= dt;
     if (FW.ambientT <= 0) { const peak = isNYD(D) && h < 0.5; FW.ambientT = (peak ? 0.35 : h >= 22 || h < 2 ? 1.6 : 4) * (0.5 + Math.random()); const a = Math.random() * TAU, r = 60 + Math.random() * 160, x = ME.x + Math.cos(a) * r, z = ME.z + Math.sin(a) * r; fwShell(x, Math.max(0, heightAt(x, z)) + 1, z, { kind: pick(FW_SHELLS), S: 1 + Math.random() * 0.6, h: 45 + Math.random() * 30, dx: Math.random() * 12 - 6, dz: Math.random() * 12 - 6 }); }
   }
-  fwRemote();
+  fwRemote(); updateFolk(dt);
   const now = starNow(); for (let i = FW.queue.length - 1; i >= 0; i--) if (FW.queue[i] && FW.queue[i][0] <= now) { const q = FW.queue.splice(i, 1)[0]; if (now - q[0] < 1.5) q[1](); }
   if (FW.light && FW.light.intensity > 0) { FW.light.intensity *= Math.exp(-dt * 5); if (FW.light.intensity < 3) FW.light.intensity = 0; }
   for (let i = FW.active.length - 1; i >= 0; i--) {
@@ -13943,7 +14056,7 @@ function updateEmotes() {
     const e = EMOTES[EM.id], move = k.KeyW || k.KeyS || k.KeyA || k.KeyD || k.ArrowUp || k.ArrowDown || k.ArrowLeft || k.ArrowRight;
     if (!canEmote() || k.Space || INPUT.lmb || INPUT.rmb || move && !e.walk || e.s && performance.now() - EM.t > e.s * 1000 || e.pet && !(MYPET.pet && MYPET.pet.g.visible)) EM.id = 0;
   }
-  if (PLAYER.gun) PLAYER.gun.visible = !EM.id;
+  if (PLAYER.gun) PLAYER.gun.visible = !EM.id && !(FW.spark && !ME.aim);
   for (const r of REMOTE.values()) {
     const id = emoteOf(r.pres && r.pres.em); if (r.hum && r.hum.gun) r.hum.gun.visible = !id;
     if (id && EM.seen.get(r.peer) !== id && r.d.ok && Math.hypot(r.d.x - ME.x, r.d.z - ME.z) < 15) { if (id === 1) UI.feed(`👋 ${r.name} zwaait`, 'm'); else if (id === 3) UI.feed(`🙌 ${r.name} doet de handen omhoog`, 'm'); }
@@ -14377,6 +14490,113 @@ function socialPresence(p) {
   return p;
 }
 
+// ======================= FIRST PERSON =======================
+// C (or zooming all the way in) switches between looking over your shoulder and through your own eyes.
+// On foot you see your own body, arms and weapon; in a car the dashboard and steering wheel; in planes, boats and
+// the rest the camera sits at the driver's head. When you dance, die or try on clothes you see yourself again.
+const FP = { want: false, on: false, yaw: null, dash: null, dashKey: '', ghost: null, bob: 0, aim: 0 };
+try { FP.want = localStorage.getItem('lbt_fp') === '1'; } catch (e) { }
+const FP_NEAR = 0.14, NEAR0 = camera.near;
+const FP_EYE = { heli: [0.4, 2.05, 1.3], prop: [0, 2.45, 0.9], jet: [0, 3.2, 5.6], fighter: [0, 3.02, 3.4], f1: [0, 1.17, -0.2], speedboat: [0.45, 1.45, -0.35], jetski: [0, 1.4, -0.35], tank: [0, 3.25, -0.4] };
+const _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion(), _fe = new THREE.Euler(0, 0, 0, 'YXZ'), _fv = new THREE.Vector3();
+function fpToggle(on) {
+  FP.want = on == null ? !FP.want : on; try { localStorage.setItem('lbt_fp', FP.want ? '1' : '0'); } catch (e) { }
+  UI.feed(FP.want ? 'First person · C = terug' : 'Third person · C = first person', '');
+}
+const fpActive = () => FP.want && GAME.playing && !ME.dead && !ME.busted && !EM.id && !VIEW.on && !ST.fp;
+// you can look almost straight up and down through your own eyes
+const camPitch = p => FP.on ? clamp(p, -1.4, 1.4) : clamp(p, -1.25, 0.95);
+// ---------- your own body without the head (a copy of the mesh without everything above the collar) ----------
+const FP_CUT = new WeakMap();
+function fpCut(g) {
+  let c = FP_CUT.get(g); if (c) return c;
+  const p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count, out = [], at = i => ix ? ix.getX(i) : i;
+  for (let i = 0; i < n; i += 3) { const a = at(i), b = at(i + 1), d = at(i + 2); if (Math.max(p.getY(a), p.getY(b), p.getY(d)) < 0.63) out.push(a, b, d); }
+  c = new THREE.BufferGeometry(); for (const k in g.attributes) c.setAttribute(k, g.attributes[k]); c.setIndex(out); FP_CUT.set(g, c); return c;
+}
+const FP_GHOST_MAT = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+function fpBody(on, scoped) {
+  const H = PLAYER.hips, list = [H.children[0], ...(PLAYER.styleObj || []).filter(m => m.parent === H)];
+  for (const m of list) {
+    const full = m.userData.full || (m.userData.full = m.geometry), g = on ? fpCut(full) : full;
+    if (m.geometry !== g) m.geometry = g;
+  }
+  // the shadow on the ground keeps its head
+  if (on && (!FP.ghost || FP.ghost.parent !== H)) { FP.ghost = new THREE.Mesh(list[0].userData.full, FP_GHOST_MAT); FP.ghost.castShadow = true; H.add(FP.ghost); }
+  if (!on && FP.ghost && FP.ghost.parent) { FP.ghost.parent.remove(FP.ghost); FP.ghost = null; }
+  H.visible = !scoped;
+}
+// ---------- dashboard ----------
+const fpCarEye = T => ({ x: Math.min(0.38, T.W * 0.2), y: Math.min(T.yr - 0.12, T.yb + 0.52), z: T.ws1 - 0.08 });
+function fpDash(T, type) {
+  const g = new THREE.Group(), E = fpCarEye(T), P = (q, c, x, y, z) => { q.translate(x, y, z); return vcol(q, c); }, W = T.W * 0.84, z1 = T.ws0 - 0.04, z0 = Math.min(z1 - 0.2, E.z + 0.62), yb = T.yb + 0.06; // (the bodywork is a little rounded on top)
+  const parts = [P(new THREE.BoxGeometry(W, 0.1, z1 - z0), 0x17181c, 0, yb + 0.0, (z0 + z1) / 2), P(new THREE.BoxGeometry(W, 0.03, 0.05), 0x2c2e35, 0, yb + 0.045, z0),
+    P(new THREE.BoxGeometry(0.36, 0.07, 0.12), 0x0e0f12, E.x, yb + 0.07, z0 + 0.05),
+    P(new THREE.BoxGeometry(W, 0.03, Math.max(0.3, z0 - T.rw1)), 0x101116, 0, yb - 0.002, (z0 + T.rw1) / 2)]; // dark interior instead of the paint underneath
+  for (const s of [-1, 1]) { // windscreen pillars
+    const dy = T.yr - yb, dz = T.ws1 - T.ws0, L = Math.hypot(dy, dz); parts.push(P(new THREE.BoxGeometry(0.05, L, 0.06).rotateX(Math.atan2(dz, dy)), 0x17181c, s * T.W * 0.42, yb + dy / 2, (T.ws0 + T.ws1) / 2));
+  }
+  g.add(new THREE.Mesh(mergeV(parts), TRIM_MAT));
+  const lit = [P(new THREE.CircleGeometry(0.028, 16).rotateY(Math.PI), 0x59d8ff, E.x + 0.07, yb + 0.075, z0 - 0.012), P(new THREE.CircleGeometry(0.028, 16).rotateY(Math.PI), 0xff9a3d, E.x - 0.07, yb + 0.075, z0 - 0.012), P(new THREE.PlaneGeometry(0.2, 0.06).rotateY(Math.PI), 0x2f7fd0, 0, yb + 0.005, z0 - 0.03)];
+  g.add(new THREE.Mesh(mergeV(lit), LIGHT_MAT));
+  const o = playerOutfit(GAME.name, cleanAvatar(SETTINGS.avatar)), w = new THREE.Group(); w.position.set(E.x, Math.max(yb - 0.05, E.y - 0.36), z0 - 0.05); w.rotation.order = 'XYZ'; w.rotation.x = 0.3;
+  const wh = [vcol(new THREE.TorusGeometry(0.17, 0.016, 8, 28), 0x101114), P(new THREE.BoxGeometry(0.32, 0.03, 0.015), 0x26282e, 0, 0, 0), P(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 14).rotateX(Math.PI / 2), 0x26282e, 0, 0, 0)];
+  for (const s of [-1, 1]) { wh.push(P(new THREE.SphereGeometry(0.034, 12, 10).scale(1, 1.25, 1), o.skin, s * 0.15, 0.085, -0.008)); for (let i = 0; i < 4; i++) wh.push(P(new THREE.SphereGeometry(0.012, 6, 5), o.skin, s * (0.17 - i * 0.012), 0.062 + i * 0.02, 0.018)); }
+  const spin = new THREE.Mesh(mergeV(wh), CHAR_MAT); w.add(spin); g.add(w); g.userData.spin = spin; return g;
+}
+function fpDashboard(c) {
+  const T = c && c.T, ok = T && !(T.bike || T.air || T.f1 || T.boat || T.tank), key = ok ? c.car.type + (c.car.model.group.id) : '';
+  if (key !== FP.dashKey) {
+    FP.dashKey = key; if (FP.dash) { FP.dash.removeFromParent(); FP.dash.traverse(m => m.geometry && m.geometry.dispose()); FP.dash = null; }
+    if (ok) { FP.dash = fpDash(T, c.car.type); c.car.model.body.add(FP.dash); }
+  }
+  if (FP.dash) FP.dash.userData.spin.rotation.z = -(c.car.model.steerA || 0) * 2.2;
+}
+// ---------- the camera; false = not in first person, the normal camera takes over ----------
+function fpCamera(dt) {
+  const on = fpActive();
+  if (on !== FP.on) {
+    FP.on = on; FP.yaw = null; camera.near = on ? FP_NEAR : NEAR0; camera.updateProjectionMatrix();
+    if (!on) { fpBody(false); fpDashboard(null); PLAYER.armR.position.set(-0.26, 0.56, 0); CAM.cur = 0.6; CAM.pitch = clamp(CAM.pitch, -1.25, 0.95); }
+  }
+  if (!on) return false;
+  if (INPUT.wheel) { if (INPUT.wheel > 0 && !ME.aim) fpToggle(false); INPUT.wheel = 0; }
+  const c = CARSIM, scoped = !c && ME.aim && !!WPN[ME.wp].zoom; let fovT, roll = 0;
+  fpBody(true, scoped); fpDashboard(c);
+  if (c) {
+    const T = c.T, sp = Math.abs(c.vF), free = T.air || T.tank, G = c.car.model.group;
+    if (!free) { // your head turns along with the vehicle, and looks ahead again when you leave the mouse alone
+      if (FP.car !== c) { FP.car = c; FP.yaw = null; }
+      if (FP.yaw != null) CAM.yaw += wrapA(c.yaw - FP.yaw); FP.yaw = c.yaw;
+      if (performance.now() - CAM.lastMouse > 1400 && sp > 2) { CAM.yaw = lerpA(CAM.yaw, c.yaw, Math.min(1, dt * 3)); CAM.pitch += ((T.bike ? -0.22 : -0.08) - CAM.pitch) * Math.min(1, dt * 2); }
+    } else FP.yaw = null;
+    if (T.bike) { PLAYER.root.updateMatrixWorld(true); PLAYER.hips.localToWorld(_fv.set(0, 0.87, 0.12)); const r = PLAYER.root.rotation; _fq.setFromEuler(_fe.set(r.x, r.y, r.z * 0.35)); } // your head stays fairly level in a bend
+    else { const e = FP_EYE[c.car.type], q = e || fpCarEye(T); _fv.set(e ? e[0] : q.x, e ? e[1] : q.y, e ? e[2] : q.z).applyQuaternion(G.quaternion).add(G.position); _fq.copy(G.quaternion); }
+    camera.position.copy(_fv);
+    if (free) { camera.rotation.set(CAM.pitch, CAM.yaw + Math.PI, T.air ? -(c.roll || 0) * 0.8 : 0); }
+    else camera.quaternion.copy(_fq.multiply(_fq2.setFromEuler(_fe.set(CAM.pitch, wrapA(CAM.yaw - c.yaw) + Math.PI, 0))));
+    fovT = (T.tank || T.fighter) && INPUT.rmb ? 34 : 74 + Math.min(sp, 60) * 0.22;
+  } else {
+    FP.yaw = null;
+    if (ME.sit || ME.ride) { PLAYER.root.updateMatrixWorld(true); PLAYER.hips.localToWorld(_fv.set(0, 0.87, 0.1)); }
+    else {
+      FP.bob += dt * (2.2 + ME.speed * 1.15); const b = ME.onGround && !ME.aim ? Math.min(1, ME.speed / 7) : 0, k = ME.swim ? 0.36 : 0.1;
+      _fv.set(ME.x + Math.sin(CAM.yaw) * k, ME.y + (ME.swim ? 1.15 : 1.75) + Math.abs(Math.cos(FP.bob)) * 0.045 * b, ME.z + Math.cos(CAM.yaw) * k);
+      if (DV.under) _fv.y = Math.min(_fv.y, -0.45); else if (ME.swim && _fv.y < 0.3) _fv.y = 0.3;
+    }
+    camera.position.copy(_fv); camera.rotation.set(CAM.pitch, CAM.yaw + Math.PI, 0);
+    // aiming brings the weapon up to the middle
+    FP.aim += ((ME.aim ? 1 : 0) - FP.aim) * Math.min(1, dt * 14); PLAYER.armR.position.set(-0.24 + FP.aim * 0.17, 0.58 + FP.aim * 0.08, 0.04);
+    fovT = ME.aim ? (scoped ? 16 : 54) : 76;
+  }
+  if (CAM.shake > 0.001) { const s = CAM.shake * 0.3; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; camera.position.z += (Math.random() - 0.5) * s; CAM.shake *= Math.exp(-7 * dt); }
+  updateDrunk(dt);
+  if (DRUNK.amp > 0.002) { const a = DRUNK.amp, t = DRUNK.t; camera.quaternion.multiply(_fq2.setFromEuler(_fe.set(a * 0.35 * Math.sin(t * 1.13), a * 0.6 * Math.sin(t * 0.61), a * (Math.sin(t * 0.9) + 0.45 * Math.sin(t * 2.3))))); fovT += a * 45 * Math.sin(t * 0.7); }
+  CAM.fov += (fovT - CAM.fov) * Math.min(1, dt * (ME.aim ? 12 : 6));
+  if (Math.abs(camera.fov - CAM.fov) > 0.01) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); }
+  return true;
+}
+
 // ======================= UI =======================
 const UI = {
   el: {}, paused: false, bigmap: false, board: false, mapImg: null, lastLobby: 0, lastLoc: 0, lastBeep: -1, vigT: 0, hmT: 0, bannerTO: 0, netBad: 0,
@@ -14602,7 +14822,7 @@ const UI = {
     document.body.classList.toggle('keyson', mode !== 'off');
     if (mode === 'off') { el.className = 'mini'; el.innerHTML = '<kbd>I</kbd><span>Toetsen</span>'; return; }
     el.className = '';
-    const common = [['Muiswiel / + −', 'In- en uitzoomen'], ['P', 'Telefoon'], ['M', 'Kaart'], ['J', 'Andere opdracht'], ['Tab', 'Spelers & geld'], ['Esc', 'Menu']];
+    const common = [...(ME.swim ? [] : [['C', 'First / third person']]), ['Muiswiel / + −', 'In- en uitzoomen'], ['P', 'Telefoon'], ['M', 'Kaart'], ['J', 'Andere opdracht'], ['Tab', 'Spelers & geld'], ['Esc', 'Menu']];
     const sets = {
       foot: ['Te voet', [['W A S D', 'Lopen'], ['Shift', 'Sprinten'], ['Spatie', 'Springen'], ['E', 'Gebruiken / kopen'], ['F', 'Instappen / stelen'], ['Rechtermuis', 'Richten'], ['Linkermuis', 'Schieten'], ['E (richten)', 'Overvallen'], ['R', 'Herladen'], ['G', ME.holster ? 'Wapen pakken' : 'Ander wapen / wegstoppen'], ['1–5', 'Wapen kiezen'], ['Q', 'Emotes'], ['U', 'Geven / verkopen'], ['V / T', 'Vuurwerk'], ['B', 'Slee / ski\'s / snowboard'], ...(GANG.on ? [['X', 'Speler uit voertuig gooien'], ['N', 'Teleporteren']] : []), ...common]],
       footH: null,
@@ -14815,7 +15035,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { EM, EMOTES, startEmote, DEAL, STYLE, PETS, MYPET, TUNE_PARTS, tuneChanged, setTune, closeMenu, sendOffer, saveStyle, getPlayer: () => PLAYER, MOTO, crossE, motoTick, roadNearest, desertD, BIZ, BIZP, updateBiz, bizCollect, bizSigns, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, isNYE, NYF, nyMs, nyShow, nyPhase, fwShell, fwBurst, FW_SHELLS, STARS, sunHour, realDate, gameHour, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
+  window.__TH = { FOLK, folkPanic, FP, fpToggle, EM, EMOTES, startEmote, DEAL, STYLE, PETS, MYPET, TUNE_PARTS, tuneChanged, setTune, closeMenu, sendOffer, saveStyle, getPlayer: () => PLAYER, MOTO, crossE, motoTick, roadNearest, desertD, BIZ, BIZP, updateBiz, bizCollect, bizSigns, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, isNYE, NYF, nyMs, nyShow, nyPhase, fwShell, fwBurst, FW_SHELLS, STARS, sunHour, realDate, gameHour, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
@@ -14915,7 +15135,7 @@ document.addEventListener('mousemove', e => {
   if (!GAME.playing || UI.paused) return;
   if (!INPUT.locked && !INPUT.noLock) return;
   const s = 0.0022 * SETTINGS.sens * (ME.aim ? (WPN[ME.wp].zoom ? 0.22 : 0.6) : 1);
-  CAM.yaw -= (e.movementX || 0) * s; CAM.pitch = clamp(CAM.pitch - (e.movementY || 0) * s, -1.25, 0.95);
+  CAM.yaw -= (e.movementX || 0) * s; CAM.pitch = camPitch(CAM.pitch - (e.movementY || 0) * s);
   if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) CAM.lastMouse = performance.now();
 });
 canvas.addEventListener('wheel', e => { if (GAME.playing && !UI.blocking()) INPUT.wheel = Math.sign(e.deltaY); }, { passive: true });
@@ -14933,6 +15153,7 @@ window.addEventListener('keydown', e => {
   if (!e.repeat) INPUT.pressed[e.code] = true;
   INPUT.k[e.code] = true;
   if (e.code === 'KeyM' && !e.repeat) UI.bigmap = !UI.bigmap;
+  if (e.code === 'KeyC' && !e.repeat && !INPUT.k.KeyQ && !ME.swim) fpToggle();
   if (e.code === 'KeyI' && !e.repeat) UI.toggleKeys();
   if (e.code === 'KeyL' && !e.repeat) UI.toggleLegend();
   if (e.code === 'Tab') UI.board = true;
@@ -14997,9 +15218,9 @@ function gameUpdate(dt) {
   if (CARSIM && CARSIM.T.bike) { const c = CARSIM; poseRider(PLAYER, c.x, c.y + flipY(c), c.z, c.yaw + (c.trick ? c.trick.spin : 0), c.pitch + (c.flip || 0) + (c.wh || 0), (c.lean || 0) + (T_BIKE_ROLL(c)), c.T); PLAYER.update(dt, { speed: 0, anim: c.T.stand ? 'idle' : 'drive' }); if (c.T.ski || c.T.board) skiPose(PLAYER, c.vF, c.T); }
   else if (PLAYER.root.visible) {
     PLAYER.root.position.set(ME.x, ME.y, ME.z); PLAYER.root.rotation.set(0, ME.yaw, 0);
-    const aimPose = ME.aim || (gameNow() - ME.lastShotT < 700 && canShoot());
+    const aimPose = ME.aim || ((FP.on && !ME.sit || gameNow() - ME.lastShotT < 700) && canShoot());
     PLAYER.update(dt, { speed: ME.speed, anim: ME.anim === 'run' ? 'walk' : ME.anim, aim: aimPose && !ME.busted, hands: ME.busted, pitch: CAM.pitch, emote: EM.id });
-    playerSkatePose(dt);
+    playerSkatePose(dt); handsPose(PLAYER, dt, true);
   }
   const tMs = gameNow();
   updatePeds(dt, tMs, camera.position); updateFleers(dt);

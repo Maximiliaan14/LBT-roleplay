@@ -14601,7 +14601,7 @@ function fpCut(g) {
 }
 const FP_GHOST_MAT = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 function fpBody(on, scoped) {
-  const H = PLAYER.hips, list = [H.children[0], ...(PLAYER.styleObj || []).filter(m => m.parent === H)];
+  const H = PLAYER.hips, list = [H.children[0], ...[...(PLAYER.styleObj || []), PLAYER.helm, PLAYER.mask, ...(PLAYER.tank || [])].filter(m => m && m.geometry && m.parent === H)]; // also the bike helmet, balaclava and diving mask
   for (const m of list) {
     const full = m.userData.full || (m.userData.full = m.geometry), g = on ? fpCut(full) : full;
     if (m.geometry !== g) m.geometry = g;
@@ -14610,6 +14610,20 @@ function fpBody(on, scoped) {
   if (on && (!FP.ghost || FP.ghost.parent !== H)) { FP.ghost = new THREE.Mesh(list[0].userData.full, FP_GHOST_MAT); FP.ghost.castShadow = true; H.add(FP.ghost); }
   if (!on && FP.ghost && FP.ghost.parent) { FP.ghost.parent.remove(FP.ghost); FP.ghost = null; }
   H.visible = !scoped;
+}
+// ---------- the driver's helmet that is part of the Formula 1 car: gone while you look out of it yourself ----------
+const F1_CUT = new WeakMap();
+function f1Cut(g) {
+  let c = F1_CUT.get(g); if (c) return c;
+  const p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count, out = [], at = i => ix ? ix.getX(i) : i, inB = i => Math.hypot(p.getX(i), p.getY(i) - 0.82, p.getZ(i) + 0.12) < 0.175;
+  for (let i = 0; i < n; i += 3) { const a = at(i), b = at(i + 1), d = at(i + 2); if (!(inB(a) && inB(b) && inB(d))) out.push(a, b, d); }
+  if (out.length === n) c = g; else { c = new THREE.BufferGeometry(); for (const k in g.attributes) c.setAttribute(k, g.attributes[k]); c.setIndex(out); }
+  F1_CUT.set(g, c); return c;
+}
+function fpF1(c) {
+  const m = c && c.T.f1 ? c.car.model : null; if (m === (FP.f1 || null)) return;
+  if (FP.f1) FP.f1.body.traverse(o => { if (o.userData.f1full) { o.geometry = o.userData.f1full; delete o.userData.f1full; } });
+  FP.f1 = m; if (m) m.body.traverse(o => { if (o.isMesh) { const g = f1Cut(o.geometry); if (g !== o.geometry) { o.userData.f1full = o.geometry; o.geometry = g; } } });
 }
 // ---------- dashboard ----------
 const fpCarEye = T => ({ x: Math.min(0.38, T.W * 0.2), y: Math.min(T.yr - 0.12, T.yb + 0.52), z: T.ws1 - 0.08 });
@@ -14642,12 +14656,12 @@ function fpCamera(dt) {
   const on = fpActive();
   if (on !== FP.on) {
     FP.on = on; FP.yaw = null; camera.near = on ? FP_NEAR : NEAR0; camera.updateProjectionMatrix();
-    if (!on) { fpBody(false); fpDashboard(null); PLAYER.armR.position.set(-0.26, 0.56, 0); CAM.cur = 0.6; CAM.pitch = clamp(CAM.pitch, -1.25, 0.95); }
+    if (!on) { fpBody(false); fpDashboard(null); fpF1(null); PLAYER.armR.position.set(-0.26, 0.56, 0); CAM.cur = 0.6; CAM.pitch = clamp(CAM.pitch, -1.25, 0.95); }
   }
   if (!on) return false;
   if (INPUT.wheel) { if (INPUT.wheel > 0 && !ME.aim) fpToggle(false); INPUT.wheel = 0; }
   const c = CARSIM, scoped = !c && ME.aim && !!WPN[ME.wp].zoom; let fovT, roll = 0;
-  fpBody(true, scoped); fpDashboard(c);
+  fpBody(true, scoped); fpDashboard(c); fpF1(c);
   if (c) {
     const T = c.T, sp = Math.abs(c.vF), free = T.air || T.tank, G = c.car.model.group;
     if (!free) { // your head turns along with the vehicle, and looks ahead again when you leave the mouse alone

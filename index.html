@@ -379,6 +379,7 @@ body:has(#store.side:not(.hidden)) :is(#prompt,#minilegend,#crosshair,#keyhints)
     <div id="pauseCodeRow" class="row" style="align-items:center"><span class="small" style="flex:none">Servercode</span><b id="pauseCode" style="font-family:var(--cond);font-size:28px;letter-spacing:.22em;color:var(--orange);flex:1">-----</b><button class="btn ghost" id="copyBtn" style="font-size:14px;padding:6px 10px;flex:none">Kopieer</button></div>
     <div class="field"><label for="sensIn">Muisgevoeligheid</label><div class="range"><input type="range" id="sensIn" min="0.2" max="3" step="0.1" value="1"><output id="sensOut">1.0</output></div></div>
     <div class="field"><label for="volIn">Volume</label><div class="range"><input type="range" id="volIn" min="0" max="1" step="0.05" value="0.7"><output id="volOut">70</output></div></div>
+    <div class="field hidden" id="radRow"><label for="radIn">Top 2000 (festival)</label><div class="range"><input type="range" id="radIn" min="0" max="1" step="0.05" value="0.8"><output id="radOut">80</output></div></div>
     <div class="field"><label for="qualSel">Grafische kwaliteit</label><select id="qualSel"><option value="high">Hoog (gloed, scherpe schaduwen)</option><option value="medium">Middel</option><option value="low">Laag (snelst, voor Chromebook)</option></select></div>
     <button class="btn" id="resumeBtn">Verder spelen</button>
     <button class="btn ghost" id="leaveBtn">Spel verlaten</button>
@@ -7835,11 +7836,11 @@ function buildFestival() {
   for (const s of [-1, 1]) for (const z of [sz0 + 0.8, sz1 - 0.8]) { for (const [a, b] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) K.B(cx + s * 16.5 + a - 0.06, 0, z + b - 0.06, cx + s * 16.5 + a + 0.06, 14, z + b + 0.06, 0xb8bcc6); for (let h = 0.5; h < 14; h += 0.9) { K.B(cx + s * 16.5 - 0.35, h, z - 0.37, cx + s * 16.5 + 0.35, h + 0.05, z - 0.33, 0xb8bcc6); K.B(cx + s * 16.5 - 0.35, h, z + 0.33, cx + s * 16.5 + 0.35, h + 0.05, z + 0.37, 0xb8bcc6); K.B(cx + s * 16.5 - 0.37, h + 0.45, z - 0.35, cx + s * 16.5 - 0.33, h + 0.5, z + 0.35, 0xb8bcc6); } addBoxCol(cx + s * 16.5 - 0.5, z - 0.5, cx + s * 16.5 + 0.5, z + 0.5, y, y + 14); }
   for (const z of [sz0 + 0.8, sz1 - 0.8]) for (const h of [13.4, 14]) K.B(cx - 17, h, z - 0.1, cx + 17, h + 0.12, z + 0.1, 0xb8bcc6);
   K.B(cx - 17.5, 14.1, sz0 - 0.5, cx + 17.5, 14.6, sz1 + 0.3, 0x15161e); K.B(cx - 17.5, 13.2, sz0 - 0.55, cx + 17.5, 14.9, sz0 - 0.45, 0x2a1050);
-  { const t = canvasTex(1024, 64, (g, w, h) => { g.fillStyle = '#2a1050'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd23a'; g.font = '900 46px ' + font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('★ LBT RADIO LIVE ★ OUD & NIEUW ★ LBT RADIO LIVE ★', w / 2, h / 2 + 3, w - 20); }); add(new THREE.PlaneGeometry(34, 1.5), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.5, 1.5, 1.5) }), cx, y + 14.05, sz0 - 0.6, false).rotation.y = Math.PI; }
+  { const t = canvasTex(1024, 64, (g, w, h) => { g.fillStyle = '#2a1050'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd23a'; g.font = '900 46px ' + font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(isNYD(realDate()) ? '★ LBT RADIO LIVE ★ OUD & NIEUW ★ LBT RADIO LIVE ★' : '★ TOP 2000 LIVE ★ OUD & NIEUW ★ TOP 2000 LIVE ★', w / 2, h / 2 + 3, w - 20); }); add(new THREE.PlaneGeometry(34, 1.5), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.5, 1.5, 1.5) }), cx, y + 14.05, sz0 - 0.6, false).rotation.y = Math.PI; }
   // LED wall: moving colours and equaliser bars on the beat, drawn by a shader
-  NYF.led = new THREE.ShaderMaterial({ uniforms: { uT: NYF.uni.uT, uC: NYF.uni.uCheer, uFog: { value: 1 } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform float uT, uC; varying vec2 v; float h(float n){ return fract(sin(n * 91.7) * 4375.5); }
-      void main(){ vec2 q = floor(v * vec2(160., 56.)) / vec2(160., 56.); float b = uT * 2.1, k = 1. - fract(b), bar = floor(q.x * 32.), H = .12 + .75 * abs(sin(bar * .7 + uT * 1.7) * h(bar + floor(b * 2.))) * (.4 + .6 * k);
+  NYF.led = new THREE.ShaderMaterial({ uniforms: { uT: NYF.uni.uT, uC: NYF.uni.uCheer, uFog: { value: 1 }, uLive: { value: 0 }, uB: { value: TOP.bands } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform float uT, uC, uLive, uB[32]; varying vec2 v; float h(float n){ return fract(sin(n * 91.7) * 4375.5); }
+      void main(){ vec2 q = floor(v * vec2(160., 56.)) / vec2(160., 56.); float b = uT * 2.1, k = 1. - fract(b), bar = floor(q.x * 32.), H = .12 + .75 * abs(sin(bar * .7 + uT * 1.7) * h(bar + floor(b * 2.))) * (.4 + .6 * k); if (uLive > .5) H = .05 + .85 * uB[int(clamp(bar, 0., 31.))];
         vec3 c = .5 + .5 * cos(6.283 * (q.x * .8 + uT * .07 + vec3(0., .33, .67))); vec2 r = (q - vec2(.5, .55)) * vec2(2.7, 1.); float d = length(r), ring = smoothstep(.06, 0., abs(d - fract(b * .5) * 1.5));
         vec3 col = c * (.10 + .12 * sin(d * 18. - uT * 6.)) + c.brg * ring * .9; if (q.y < H * .8) col += c * (1.1 - q.y); col += uC * .5 * step(.93, h(q.x * 71. + q.y * 311. + floor(uT * 12.)));
         vec2 g = fract(v * vec2(160., 56.)); col *= .55 + .45 * smoothstep(.0, .25, g.x) * smoothstep(0., .25, g.y); gl_FragColor = vec4(col * 1.6, 1.);
@@ -7847,6 +7848,8 @@ function buildFestival() {
         #include <colorspace_fragment>
       }` });
   add(new THREE.PlaneGeometry(30, 10.5), NYF.led, cx, y + T + 5.6, sz1 - 1.4, false).rotation.y = Math.PI; K.B(cx - 15.4, T, sz1 - 1.35, cx + 15.4, T + 11.2, sz1 - 0.9, 0x111218);
+  // the Top 2000 screen in the middle of the LED wall
+  NYF.topTex = canvasTex(1216, 352, () => { }); NYF.topCv = NYF.topTex.image; NYF.topMesh = add(new THREE.PlaneGeometry(26, 7.53), new THREE.MeshBasicMaterial({ map: NYF.topTex, color: new THREE.Color(0.85, 0.85, 0.85) }), cx, y + T + 6.9, sz1 - 1.5, false); NYF.topMesh.rotation.y = Math.PI; NYF.topMesh.visible = false;
   // speakers, DJ booth, barriers
   for (const s of [-1, 1]) { for (let i = 0; i < 6; i++) { K.B(cx + s * 13.4 - 1.1, 4.4 + i * 1.35, sz0 + 0.3 - (5 - i) * 0.08, cx + s * 13.4 + 1.1, 5.6 + i * 1.35, sz0 + 1.6, 0x14151b); for (const u of [-0.5, 0.5]) P.c(cx + s * 13.4 + u, 5 + i * 1.35, sz0 + 0.28 - (5 - i) * 0.08, 0.42, 0.04, 0x3a3d48, Math.PI / 2); } K.B(cx + s * 18.6 - 1.3, 0, sz0 - 1.5, cx + s * 18.6 + 1.3, 3.4, sz0 + 0.5, 0x14151b, true); for (const h of [0.9, 2.5]) { P.c(cx + s * 18.6, h, sz0 - 1.53, 0.68, 0.05, 0x3a3d48, Math.PI / 2); P.c(cx + s * 18.6, h, sz0 - 1.56, 0.25, 0.05, 0x8a8d98, Math.PI / 2); } }
   K.B(cx - 2.6, T, sz0 + 4, cx + 2.6, T + 1.05, sz0 + 5.3, 0x2a1050); for (let i = 0; i < 9; i++) K.G(cx - 2.5 + i * 0.57, T + 0.12, sz0 + 3.97, cx - 2.35 + i * 0.57, T + 0.95, sz0 + 4); K.B(cx - 2.7, T + 1.05, sz0 + 3.9, cx + 2.7, T + 1.12, sz0 + 5.4, 0x15161e);
@@ -7974,7 +7977,8 @@ function updateFestival(dt) {
   const cam = camera.position, d = Math.hypot(cam.x - NYF.x, cam.z - NYF.z), near = d < 700, night = 1 - smooth(-0.05, 0.25, SUN_DIR.y), t = performance.now() / 1000, h = D.getHours();
   if (GAME.playing && d < 1300) nyShow(ms, D);
   const since = -ms / 1000, ph = nyPhase(ms, D), want = s <= 10 && s > 0 ? 0.6 : since >= 0 && since < 720 ? 1 : ph >= 2 ? 0.7 : 0.12 + 0.12 * Math.sin(t * 0.21); NYF.cheer += (want - NYF.cheer) * Math.min(1, dt * 3);
-  nyMusic(Math.hypot(ME.x - NYF.x, ME.z - NYF.z - 40), !GAME.playing || (s <= 10 && s > 0)); nyNoise(GAME.playing ? (0.035 + NYF.cheer * 0.16) * smooth(200, 40, d) : 0);
+  const ds = Math.hypot(ME.x - NYF.x, ME.z - NYF.z - 40), radio = updateTop(ms, ds);
+  nyMusic(ds, radio || !GAME.playing || (s <= 10 && s > 0)); nyNoise(GAME.playing ? (0.035 + NYF.cheer * 0.16) * smooth(200, 40, d) : 0);
   for (const m of NYF.crowd) m.visible = d < 520; if (!near) { for (const b of NYF.beams) b.visible = false; return; }
   const U = NYF.uni; U.uT.value = t % 3600; U.uCheer.value = NYF.cheer; U.uGlow.value = night * 0.3; U.uFill.value = isNYD(D) && h >= 4 ? 0.35 : 1.01; const me = CARSIM || ME; U.uMe.value.set(me.x, me.z, 0, CARSIM ? 3.4 : 1.0);
   nyBoard(ms); for (const [m, a, b] of NYF.mats) m.emissiveIntensity = lerp(a, b, night);
@@ -11867,6 +11871,72 @@ function handsPose(h, dt, mine) {
   if (mine) { FW.spark = !busy && FW.active.some(f => f.mine && f.it.kind === 'sparkler'); if (FW.spark) h.armR.rotation.set((fp ? -1.35 - p : -1.7) + Math.sin(performance.now() / 260) * 0.12, 0, Math.sin(performance.now() / 330) * 0.15); }
 }
 
+// ======================= TOP 2000: the real live broadcast of NPO Radio 2 from the festival speakers (31 December until the count-down) =======================
+// Without internet, or when the station cannot be reached, the festival's own music (nyMusic) takes over by itself.
+const TOP = { url: 'https://icecast.omroep.nl/radio2-bb-mp3', api: 'https://www.nporadio2.nl/api/tracks', el: null, gain: null, lp: null, an: null, buf: null, bands: new Float32Array(32), live: false, busy: false, startT: 0, retryT: 0, okT: 0, lastPos: -1, apiT: -1e9, now: null, prev: [], key: '', drawn: '', hello: false };
+const topVol = () => SETTINGS.radio === undefined ? 0.8 : +SETTINGS.radio;
+const topTime = ms => NYF.on && ms > 12000 && !isNYD(realDate()); // the number 1 ends just before midnight; the count-down needs silence
+function topStart() {
+  const c = AUDIO.ctx, t = performance.now() / 1000; if (!c) return;
+  if (!TOP.gain) {
+    TOP.gain = c.createGain(); TOP.gain.gain.value = 0; TOP.lp = c.createBiquadFilter(); TOP.lp.type = 'lowpass'; TOP.lp.frequency.value = 4000; TOP.lp.Q.value = 0.3;
+    TOP.an = c.createAnalyser(); TOP.an.fftSize = 1024; TOP.an.smoothingTimeConstant = 0.72; TOP.buf = new Uint8Array(TOP.an.frequencyBinCount);
+    TOP.lp.connect(TOP.gain); TOP.gain.connect(c.destination); // past the compressor, so that a bang does not push the music away
+  }
+  const el = TOP.el = new Audio(); el.crossOrigin = 'anonymous'; el.preload = 'none'; el.src = TOP.url;
+  try { const s = TOP.src = c.createMediaElementSource(el); s.connect(TOP.lp); s.connect(TOP.an); } catch (e) { topStop(); TOP.retryT = t + 20; return; }
+  TOP.busy = true; TOP.live = false; TOP.startT = TOP.okT = t; TOP.lastPos = -1;
+  const p = el.play(); if (p) p.catch(() => { if (TOP.el === el) { topStop(); TOP.retryT = performance.now() / 1000 + 12; } });
+}
+function topStop() {
+  const el = TOP.el; TOP.el = null; TOP.busy = TOP.live = false; if (TOP.src) { try { TOP.src.disconnect(); } catch (e) { } TOP.src = null; }
+  if (el) { el.pause(); el.removeAttribute('src'); el.load(); }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) topStop(); });
+async function topTracks() {
+  try {
+    const r = await fetch(TOP.api, { credentials: 'omit' }); if (!r.ok) return;
+    const L = ((await r.json()).data || []).slice(0, 4).map(o => { const m = /^#(\d+)\s*:\s*(.*)$/.exec(String(o.title || '')); return { nr: m ? +m[1] : 0, title: (m ? m[2] : String(o.title || '')).slice(0, 80), artist: String(o.artist || '').slice(0, 80), end: Date.parse(o.enddatetime) || 0 }; }).filter(o => o.title);
+    if (L.length) { TOP.now = L[0]; TOP.prev = L.slice(1, 3); }
+  } catch (e) { }
+}
+function topScreen() {
+  const n = TOP.now, over = !!n && n.end > 0 && realDate().getTime() > n.end + 25000, k = n ? n.nr + n.title + over + TOP.live : 'x' + TOP.live; if (k === TOP.drawn) return; TOP.drawn = k;
+  const g = NYF.topCv.getContext('2d'), W = 1216, H = 352, F = '"Anton", Impact, "Arial Black", sans-serif', a = g.createLinearGradient(0, 0, W, 0); a.addColorStop(0, '#c4002b'); a.addColorStop(1, '#5a0838'); g.fillStyle = a; g.fillRect(0, 0, W, H); g.strokeStyle = '#ffffff'; g.lineWidth = 8; g.strokeRect(8, 8, W - 16, H - 16); g.textBaseline = 'middle';
+  const T = (t, x, y, px, c, w) => { g.font = `900 ${px}px ${F}`; const m = g.measureText(t).width; if (m > w) g.font = `900 ${Math.max(26, Math.floor(px * w / m))}px ${F}`; g.fillStyle = c; g.fillText(t, x, y, w); };
+  if (!n) { g.textAlign = 'center'; T('TOP 2000', W / 2, 140, 170, '#ffffff', W - 80); T('live van NPO Radio 2', W / 2, 270, 56, '#ffd23a', W - 80); }
+  else {
+    g.textAlign = 'left'; let x = 48;
+    if (n.nr) { g.fillStyle = '#ffffff'; g.fillRect(34, 34, 290, 284); g.textAlign = 'center'; T('NUMMER', 179, 74, 44, '#c4002b', 260); T(String(n.nr), 179, 200, 178, '#c4002b', 256); g.textAlign = 'left'; x = 360; }
+    const w = W - x - 44; T(over ? 'TOP 2000 · NET GEDRAAID' : 'TOP 2000 · NU LIVE', x, 66, 44, '#ffd23a', w); T(n.title, x, 156, 104, '#ffffff', w); T(n.artist, x, 242, 60, '#ffc4d2', w);
+    const p = TOP.prev[0]; if (p) T(`Hiervoor: ${p.nr ? p.nr + '. ' : ''}${p.title} – ${p.artist}`, x, 304, 30, '#ffffff', w);
+  }
+  NYF.topTex.needsUpdate = true;
+}
+// true: the broadcast plays (or is just connecting), so the festival's own music keeps quiet
+function updateTop(ms, d) {
+  const t = performance.now() / 1000, on = topTime(ms), want = on && GAME.playing && !!AUDIO.ctx && topVol() > 0 && d < 240 && !document.hidden;
+  if (NYF.topMesh) NYF.topMesh.visible = on;
+  if (on && GAME.playing && d < 700) { if (t - TOP.apiT > 15) { TOP.apiT = t; topTracks(); } topScreen(); }
+  if (want) TOP.wantT = t;
+  if (want && !TOP.el && t > TOP.retryT) topStart();
+  if (TOP.el && (!on && t - TOP.wantT > 1.6 || !GAME.playing || topVol() <= 0 || t - TOP.wantT > 15)) topStop(); // walking away: stop downloading after 15 seconds
+  if (TOP.el) {
+    const pos = TOP.el.currentTime; if (pos > TOP.lastPos + 0.01 && pos > 0) { TOP.lastPos = pos; TOP.okT = t; TOP.live = true; TOP.busy = false; }
+    if (TOP.el.error || t - TOP.okT > 9) { topStop(); TOP.retryT = t + 12; }
+  }
+  if (TOP.gain) {
+    const near = smooth(240, 25, d), c = AUDIO.ctx.currentTime; TOP.gain.gain.setTargetAtTime(TOP.live && want ? 0.75 * SETTINGS.vol * topVol() * near * near : 0, c, 0.25); TOP.lp.frequency.setTargetAtTime(700 + 17000 * smooth(200, 40, d), c, 0.3);
+    if (TOP.live) { TOP.an.getByteFrequencyData(TOP.buf); for (let i = 0; i < 32; i++) { const a = Math.floor(1.5 * Math.pow(1.165, i)), b = Math.max(a + 1, Math.floor(1.5 * Math.pow(1.165, i + 1))); let m = 0; for (let j = a; j < b; j++) m = Math.max(m, TOP.buf[j]); TOP.bands[i] = Math.pow(m / 255, 2) * (0.85 + i * 0.012); } }
+  }
+  if (NYF.led) NYF.led.uniforms.uLive.value = TOP.live ? 1 : 0;
+  if (TOP.live && d < 150) {
+    if (!TOP.hello) { TOP.hello = true; UI.banner('TOP 2000 LIVE', 'De echte uitzending van NPO Radio 2 🎶', 'win', 4500); }
+    const n = TOP.now, k = n ? n.nr + n.title : ''; if (k && k !== TOP.key) { TOP.key = k; UI.feed(`🎶 ${n.nr ? 'Nummer ' + n.nr + ': ' : ''}${n.title} – ${n.artist}`, ''); }
+  }
+  return !!TOP.el;
+}
+
 // ======================= CALENDAR + FIREWORKS =======================
 // The game runs on the real date and time (see 08i_life.js). Fireworks may be lit all year round: buy them at Vuurwerk Knallebal
 // (or at the New Year festival), pick one with T, light it with V (you need a lighter).
@@ -15035,7 +15105,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { FOLK, folkPanic, FP, fpToggle, EM, EMOTES, startEmote, DEAL, STYLE, PETS, MYPET, TUNE_PARTS, tuneChanged, setTune, closeMenu, sendOffer, saveStyle, getPlayer: () => PLAYER, MOTO, crossE, motoTick, roadNearest, desertD, BIZ, BIZP, updateBiz, bizCollect, bizSigns, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, isNYE, NYF, nyMs, nyShow, nyPhase, fwShell, fwBurst, FW_SHELLS, STARS, sunHour, realDate, gameHour, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
+  window.__TH = { TOP, FOLK, folkPanic, FP, fpToggle, EM, EMOTES, startEmote, DEAL, STYLE, PETS, MYPET, TUNE_PARTS, tuneChanged, setTune, closeMenu, sendOffer, saveStyle, getPlayer: () => PLAYER, MOTO, crossE, motoTick, roadNearest, desertD, BIZ, BIZP, updateBiz, bizCollect, bizSigns, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, isNYE, NYF, nyMs, nyShow, nyPhase, fwShell, fwBurst, FW_SHELLS, STARS, sunHour, realDate, gameHour, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
@@ -15089,6 +15159,7 @@ function beginPlay() {
   requestLock();
 }
 function leaveGame() {
+  topStop();
   if (CARSIM) exitCar(true);
   ME.ride = null; ME.sit = null; GEAR.id = null; wearGear(PLAYER, GEAR, null); stopJob(true); stSound(0); clearArmy(true);
   NET.leave(); for (const r of REMOTE.values()) r.dispose(); REMOTE.clear(); GAME.everJoined.clear();
@@ -15122,6 +15193,7 @@ function openPause() {
   UI.paused = true; INPUT.k = {}; INPUT.lmb = INPUT.rmb = false;
   $('sensIn').value = SETTINGS.sens; $('sensOut').textContent = (+SETTINGS.sens).toFixed(1);
   $('volIn').value = SETTINGS.vol; $('volOut').textContent = Math.round(SETTINGS.vol * 100);
+  $('radRow').classList.toggle('hidden', !topTime(nyMs())); $('radIn').value = topVol(); $('radOut').textContent = Math.round(topVol() * 100);
   $('qualSel').value = SETTINGS.quality;
   $('pauseCode').textContent = NET.code; $('pauseCodeRow').classList.toggle('hidden', NET.mode === 'solo');
   $('pause').classList.remove('hidden'); $('clickplay').classList.add('hidden');
@@ -15130,6 +15202,7 @@ $('resumeBtn').onclick = () => { $('pause').classList.add('hidden'); UI.paused =
 $('leaveBtn').onclick = () => { $('pause').classList.add('hidden'); leaveGame(); };
 $('sensIn').oninput = e => { SETTINGS.sens = +e.target.value; $('sensOut').textContent = SETTINGS.sens.toFixed(1); saveSettings(); };
 $('volIn').oninput = e => { SETTINGS.vol = +e.target.value; $('volOut').textContent = Math.round(SETTINGS.vol * 100); AUDIO.setVol(SETTINGS.vol); saveSettings(); };
+$('radIn').oninput = e => { SETTINGS.radio = +e.target.value; $('radOut').textContent = Math.round(SETTINGS.radio * 100); saveSettings(); };
 $('qualSel').onchange = e => { SETTINGS.quality = e.target.value; saveSettings(); setupPost(); };
 document.addEventListener('mousemove', e => {
   if (!GAME.playing || UI.paused) return;

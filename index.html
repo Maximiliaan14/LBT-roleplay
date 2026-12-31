@@ -7955,7 +7955,7 @@ const pickR = (r, a) => a[Math.floor(r() * a.length)];
 // ---------- music: four on the floor with a little melody ----------
 function nyMusic(d, quiet) {
   const t = performance.now() / 1000; if (!AUDIO.ctx || d > 230 || quiet) { NYF.stepT = t; return; }
-  if (t - NYF.stepT > 0.6) NYF.stepT = t; if (t < NYF.stepT) return; NYF.stepT += 60 / 126 / 4; const s = NYF.step++, b = s % 16, bar = Math.floor(s / 16), v = 0.16 * smooth(230, 25, d), root = [110, 87.3, 130.8, 98][bar % 4], brk = bar % 16 > 13;
+  if (t - NYF.stepT > 0.6) NYF.stepT = t; if (t < NYF.stepT) return; NYF.stepT += 60 / 126 / 4; const s = NYF.step++, b = s % 16, bar = Math.floor(s / 16), v = 0.28 * smooth(230, 25, d), root = [110, 87.3, 130.8, 98][bar % 4], brk = bar % 16 > 13;
   if (b % 4 === 0 && !brk) AUDIO.tone(150, 0.2, 'sine', v * 2.4, 42); if (b % 4 === 2) AUDIO.tone(7200, 0.035, 'square', v * 0.09); if (b === 4 || b === 12) { AUDIO.tone(1900, 0.07, 'sawtooth', v * 0.16, 500); }
   if (b % 4 !== 0) AUDIO.tone(root / (b % 4 === 3 ? 1 : 2), 0.11, 'sawtooth', v * 0.42);
   const sc = [4, 5, 6, 8, 6, 5, 4, 3], on = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0]; if (on[b] && bar % 8 > 1) AUDIO.tone(root * sc[(b + bar) % 8] / (bar % 2 ? 1 : 1), 0.17, 'triangle', v * 0.5); if (brk) AUDIO.tone(220 + s % 32 * 28, 0.09, 'square', v * 0.12);
@@ -11881,7 +11881,7 @@ function topStart() {
   if (!TOP.gain) {
     TOP.gain = c.createGain(); TOP.gain.gain.value = 0; TOP.lp = c.createBiquadFilter(); TOP.lp.type = 'lowpass'; TOP.lp.frequency.value = 4000; TOP.lp.Q.value = 0.3;
     TOP.an = c.createAnalyser(); TOP.an.fftSize = 1024; TOP.an.smoothingTimeConstant = 0.72; TOP.buf = new Uint8Array(TOP.an.frequencyBinCount);
-    TOP.lp.connect(TOP.gain); TOP.gain.connect(c.destination); // past the compressor, so that a bang does not push the music away
+    TOP.lp.connect(TOP.gain); TOP.duck = c.createGain(); TOP.gain.connect(TOP.duck); TOP.duck.connect(c.destination); // past the compressor, so that a bang does not push the music away
   }
   const el = TOP.el = new Audio(); el.crossOrigin = 'anonymous'; el.preload = 'none'; el.src = TOP.url;
   try { const s = TOP.src = c.createMediaElementSource(el); s.connect(TOP.lp); s.connect(TOP.an); } catch (e) { topStop(); TOP.retryT = t + 20; return; }
@@ -11926,7 +11926,7 @@ function updateTop(ms, d) {
     if (TOP.el.error || t - TOP.okT > 9) { topStop(); TOP.retryT = t + 12; }
   }
   if (TOP.gain) {
-    const near = smooth(240, 25, d), c = AUDIO.ctx.currentTime; TOP.gain.gain.setTargetAtTime(TOP.live && want ? 0.75 * SETTINGS.vol * topVol() * near * near : 0, c, 0.25); TOP.lp.frequency.setTargetAtTime(700 + 17000 * smooth(200, 40, d), c, 0.3);
+    const near = smooth(240, 25, d), c = AUDIO.ctx.currentTime; TOP.gain.gain.setTargetAtTime(TOP.live && want ? Math.min(1, 1.55 * SETTINGS.vol * topVol()) * Math.pow(near, 1.3) : 0, c, 0.25); TOP.lp.frequency.setTargetAtTime(700 + 17000 * smooth(200, 40, d), c, 0.3);
     if (TOP.live) { TOP.an.getByteFrequencyData(TOP.buf); for (let i = 0; i < 32; i++) { const a = Math.floor(1.5 * Math.pow(1.165, i)), b = Math.max(a + 1, Math.floor(1.5 * Math.pow(1.165, i + 1))); let m = 0; for (let j = a; j < b; j++) m = Math.max(m, TOP.buf[j]); TOP.bands[i] = Math.pow(m / 255, 2) * (0.85 + i * 0.012); } }
   }
   if (NYF.led) NYF.led.uniforms.uLive.value = TOP.live ? 1 : 0;
@@ -12102,6 +12102,21 @@ function fwSound(type, x, y, z, S = 1) {
   const deep = type === 'diep' ? 0.7 : 1; nz(t, 0.09, 6000, 1500, 0.5); nz(t, 0.8 / deep, 900 * deep, 90, 1);
   const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(105 * deep, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.5); const g = ctx.createGain(); g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6 / deep); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.9);
 }
+// bangers: their own way to the speakers, past the compressor that flattens every loud sound; the music ducks for a moment
+function fwCrack(x, y, z, p) {
+  const c = AUDIO.ctx; if (!c || !AUDIO.noise) return; const at = AUDIO.at(x, y, z), d = at.d; if (d > 900) return;
+  if (!FW.bus) { const sh = c.createWaveShaper(), N = 2049, k = new Float32Array(N); for (let i = 0; i < N; i++) k[i] = Math.tanh((i / (N - 1) * 2 - 1) * 5); sh.curve = k; const i = c.createGain(); i.gain.value = 0.2; FW.busVol = c.createGain(); i.connect(sh); sh.connect(FW.busVol); FW.busVol.connect(c.destination); FW.bus = i; } // soft limit: as loud as it can be without crackling
+  FW.busVol.gain.value = Math.min(1, SETTINGS.vol * 1.35);
+  const t = c.currentTime + Math.min(2.2, d / 340), big = p > 0.4, g0 = (0.5 + 2.1 * p) / (1 + Math.pow(d / 42, 1.35)), out = c.createGain(); out.gain.value = g0;
+  if (c.createStereoPanner) { const q = c.createStereoPanner(); q.pan.value = at.pan * 0.7; out.connect(q); q.connect(FW.bus); } else out.connect(FW.bus);
+  const air = 1 / (1 + d / 120), nz = (dt, len, f0, f1, v) => { const s = c.createBufferSource(); s.buffer = AUDIO.noise; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(f0, t + dt); f.frequency.exponentialRampToValueAtTime(f1, t + dt + len); const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.setValueAtTime(v, t + dt); g.gain.exponentialRampToValueAtTime(0.001, t + dt + len); s.connect(f); f.connect(g); g.connect(out); s.start(t + dt, Math.random()); s.stop(t + dt + len + 0.02); };
+  nz(0, big ? 0.07 : 0.04, 15000 * air, 3000 * air, 1.6); // the crack
+  if (!big) { nz(0, 0.12, 1800, 300, 0.8); return; }
+  nz(0.004, 0.22 + 0.22 * p, 2600 * air + 300, 120, 1.5); nz(0.05, 0.7 + 0.8 * p, 650, 70, 0.3 + 0.2 * p); // the blow and the rumble
+  for (const [e, v] of [[0.17, 0.3], [0.33, 0.19], [0.56, 0.11]]) nz(e, 0.16 + 0.1 * p, 1500, 200, v); // echoes from the buildings
+  const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(150 - 30 * p, t); o.frequency.exponentialRampToValueAtTime(34, t + 0.28); g.gain.setValueAtTime(1.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35 + 0.25 * p); o.connect(g); g.connect(out); o.start(t); o.stop(t + 1);
+  if (TOP.duck && d < 160) { const q = TOP.duck.gain, low = 1 - 0.8 * smooth(160, 50, d); q.cancelScheduledValues(t); q.setTargetAtTime(low, t, 0.008); q.setTargetAtTime(1, t + 0.25 + 0.2 * p, 0.3); }
+}
 function fwBoom(x, y, z, vol) { fwSound('boem', x, y, z, vol); }
 function fwFlash(x, y, z, c, k) {
   if (!FW.light) return; const hg = Math.max(0.5, y - Math.max(0, heightAt(x, z))), I = Math.min(2200 * k * k, 25 + 5 * Math.pow(hg, 1.5)); if (I < FW.light.intensity * 0.6) return;
@@ -12205,7 +12220,7 @@ function fwTick(f, dt, lt) { // returns true when it's finished
     return lt >= 25 || !h || (f.mine && (CARSIM || ME.dead));
   }
   if (k === 'spinner') { const a = lt * 26, s = Math.min(1, lt) * 1.4; f.x += Math.cos(lt * 1.9 + f.seed) * s * dt; f.z += Math.sin(lt * 2.3 + f.seed) * s * dt; f.mesh.position.set(f.x, f.y + 0.03 + Math.abs(Math.sin(lt * 5)) * 0.05, f.z); f.mesh.rotation.y = a; const c = FW_COLORS[FW_NAMES[Math.floor(lt * 1.3 + f.seed) % FW_NAMES.length]]; if (near && lt < 7) for (let i = 0; i < 3; i++) { const q = a + i * TAU / 3; star(f.x, f.y + 0.08, f.z, Math.cos(q) * 5, 0.6 + R(), Math.sin(q) * 5, { life: 0.5, size: 0.1, c, drag: 2, grav: 4, tail: 4, len: 0.09 }); } if (near && R() < dt * 14) AUDIO.tone(900 + R() * 500, 0.05, 'sawtooth', 0.012); fwFlash(f.x, f.y + 0.7, f.z, c, 0.15); return lt > 7; }
-  if (k === 'roll') { const n = Math.min(200, Math.floor(lt * 30)); while (f.next < n) { f.next++; if (near && f.next % 2 === 0) { const a = f.next * 0.4, q = 0.35 * (1 - f.next / 220), x = f.x + Math.cos(a) * q, z = f.z + Math.sin(a) * q; for (let i = 0; i < 5; i++) star(x, f.y + 0.08, z, R() * 5 - 2.5, 1 + R() * 4, R() * 5 - 2.5, { life: 0.25, size: 0.12, c: [3.3, 2.4, 1], grav: 9 }); if (f.next % 4 === 0) fwSound('plop', x, f.y, z, 1.3); if (R() < 0.15) FX.burst('smoke', x, f.y + 0.2, z, 0, 1, 0, 1); star(x, f.y + 0.1, z, R() * 3 - 1.5, 2 + R() * 2, R() * 3 - 1.5, { life: 1.6, size: 0.05, c: [1.6, 0.1, 0.1], drag: 1.5, grav: 5 }); } } if (n >= 200 && !f.done) { f.done = true; fwBang(f, 0.95); } return lt > 8; }
+  if (k === 'roll') { const n = Math.min(200, Math.floor(lt * 30)); while (f.next < n) { f.next++; if (near && f.next % 2 === 0) { const a = f.next * 0.4, q = 0.35 * (1 - f.next / 220), x = f.x + Math.cos(a) * q, z = f.z + Math.sin(a) * q; for (let i = 0; i < 5; i++) star(x, f.y + 0.08, z, R() * 5 - 2.5, 1 + R() * 4, R() * 5 - 2.5, { life: 0.25, size: 0.12, c: [3.3, 2.4, 1], grav: 9 }); if (f.next % 4 === 0) fwCrack(x, f.y, z, 0.25); if (R() < 0.15) FX.burst('smoke', x, f.y + 0.2, z, 0, 1, 0, 1); star(x, f.y + 0.1, z, R() * 3 - 1.5, 2 + R() * 2, R() * 3 - 1.5, { life: 1.6, size: 0.05, c: [1.6, 0.1, 0.1], drag: 1.5, grav: 5 }); } } if (n >= 200 && !f.done) { f.done = true; fwBang(f, 0.95); } return lt > 8; }
   if (k === 'whistle') { f.vx = (f.vx || 0) + (R() - 0.5) * 160 * dt; f.vz = (f.vz || 0) + (R() - 0.5) * 160 * dt; f.x += f.vx * dt; f.z += f.vz * dt; const h = Math.sin(Math.min(1, lt / 3) * Math.PI) * 7 + 0.1; f.mesh.position.set(f.x, f.y + h, f.z); f.mesh.rotation.set(lt * 20, 0, lt * 13); if (near) star(f.x, f.y + h, f.z, R() - 0.5, -1, R() - 0.5, { life: 0.6, size: 0.18, c: FW_COLORS.zilver, tail: 3, len: 0.08, type: 1 }); if (near && lt >= f.next) { f.next = lt + 0.11; AUDIO.tone(2300 + Math.sin(lt * 9) * 700, 0.14, 'sine', 0.05, 2900 + R() * 500); } if (lt > 3) { f.y += h; fwBang(f, 0.7); return true; } return false; }
   if (k === 'bang') { if (!f.done) { f.done = true; f.mesh.visible = false; fwBang(f, it.power); } return lt > 2; }
   return true;
@@ -12214,7 +12229,7 @@ function fwBang(f, p) {
   folkPanic(f.x, f.z, 24 + 12 * p, 0.25);
   const R = Math.random; FX.burst('smoke', f.x, f.y + 0.3, f.z, 0, 1, 0, Math.round(6 * p));
   for (let i = 0; i < 36 * p; i++) { const b = fwBall(i, Math.ceil(36 * p)), s = (6 + R() * 6) * p; star(f.x, f.y + 0.15, f.z, b[0] * s, Math.abs(b[1]) * s, b[2] * s, { life: 0.4 + R() * 0.3, size: 0.16, c: [3.3, 2.5, 1.2], drag: 3, grav: 8, tail: 3, len: 0.05 }); }
-  fwFlash(f.x, f.y + 1, f.z, FW_COLORS.wit, 0.5 * p); fwSound('boem', f.x, f.y, f.z, 0.9 * p); AUDIO.shot(f.x, f.y, f.z, false, 2);
+  fwFlash(f.x, f.y + 1, f.z, FW_COLORS.wit, 0.5 * p); fwCrack(f.x, f.y, f.z, p);
   if (Math.hypot(ME.x - f.x, ME.z - f.z) < 1.2 * p && !CARSIM) applyDamage(10 * p, null, 'crash');
 }
 function updateFireworks(dt) {

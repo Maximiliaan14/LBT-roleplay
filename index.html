@@ -403,6 +403,8 @@ const TAU = Math.PI * 2;
 // The rest of the year it is an ordinary city and the market is the Winterplein. Checked when the game loads.
 const isXmas = d => d.getMonth() === 11 && d.getDate() <= 26;
 const XMAS_ON = isXmas(new Date());
+// The New Year festival (03zg_nyfest.js) stands on the spot of the mega tree on 31 December and 1 January.
+const NYF_ON = (d => (d.getMonth() === 11 && d.getDate() === 31) || (d.getMonth() === 0 && d.getDate() === 1))(new Date());
 const wrapA = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 const lerpA = (a, b, t) => a + wrapA(b - a) * t;
 const num = (v, d = 0) => (typeof v === 'number' && isFinite(v)) ? v : d;
@@ -1062,6 +1064,7 @@ function placeName(x, z) {
   if (inTown(x, z, 25)) return TOWN.name;
   if (inBase(x, z, 25)) return BASE.name;
   for (const v of VILLAS) if (Math.abs(x - v.cx) < 22 && z > v.cz - 16 && z < v.cz + 36) return v.name;
+  if (NYF_ON && Math.hypot(x - NYF.x, z - NYF.z) < 100) return 'Oud & Nieuw Festival';
   if (XMAS_ON && Math.hypot(x - MEGA.x, z - MEGA.z) < 130) return 'Megakerstboom';
   if (PLACES.king && Math.hypot(x - PLACES.king.x, z - PLACES.king.z + 12) < 20) return 'The King';
   if (inVerde(x, z, 30)) { const p = VV.plaza; return p && Math.abs(x - p.cx) < 50 && Math.abs(z - p.cz) < 50 ? 'Plaza Verde' : VV.name; }
@@ -1672,7 +1675,7 @@ function buildVegetation() {
   const rng = mulberry32(4242);
   const palms = [], trees = [], pines = [], bushes = [], rocks = [], caps = [];
   const slopeAt = (x, z) => { const a = heightAt(x + 2, z) - heightAt(x - 2, z), b = heightAt(x, z + 2) - heightAt(x, z - 2); return Math.hypot(a, b) / 4; };
-  const blocked = (x, z, m) => skiBlocked(x, z, m) || crossD(x, z) < m + 16 || woodBlocked(x, z) || diveBlocked(x, z) || inGhost(x, z, m + 12) || inCityRect(x, z, m) || inVerde(x, z, m + 14) || inTown(x, z, m + 10) || inBase(x, z, m + 14) || trackDist(x, z) < 24 + m || inAirport(x, z, m + 12) || (Math.abs(x - CX(1)) < 9 + m && z < CMINZ + 5 && z > AP.maxz - 5) || rectDist(STAD, x, z) < m + 8 || roadNearest(x, z, m) || PLATFORMS.some(p => !p.wide && x > p.minx - 4 && x < p.maxx + 4 && z > p.minz - 4 && z < p.maxz + 4);
+  const blocked = (x, z, m) => inNYF(x, z, m) || skiBlocked(x, z, m) || crossD(x, z) < m + 16 || woodBlocked(x, z) || diveBlocked(x, z) || inGhost(x, z, m + 12) || inCityRect(x, z, m) || inVerde(x, z, m + 14) || inTown(x, z, m + 10) || inBase(x, z, m + 14) || trackDist(x, z) < 24 + m || inAirport(x, z, m + 12) || (Math.abs(x - CX(1)) < 9 + m && z < CMINZ + 5 && z > AP.maxz - 5) || rectDist(STAD, x, z) < m + 8 || roadNearest(x, z, m) || PLATFORMS.some(p => !p.wide && x > p.minx - 4 && x < p.maxx + 4 && z > p.minz - 4 && z < p.maxz + 4);
   for (let k = 0, KN = Math.round(26000 * WSC * WSC * (HALF / 2000) ** 2); k < KN; k++) {
     const x = (rng() * 2 - 1) * (HALF - 60), z = (rng() * 2 - 1) * (HALF - 60);
     if (desertD(x, z) > 25 && z < -900) continue; // cacti grow there instead of trees (03z_desert.js)
@@ -5171,9 +5174,9 @@ function renderCasino(list, T) {
   list.appendChild(el('p', 'small', 'Alleen speelgeld. Net als in het echt: hoe langer je speelt, hoe vaker het casino wint.'));
 }
 
-// ======================= ESTADIO SOLARA: football every evening at 20:00 =======================
-// Buy a ticket at the booth between 13:00 and 17:00, the gate opens at 19:00, kick-off at 20:00. A match lasts one
-// game hour (= one real minute), shown as 90 minutes. The whole match is worked out beforehand from the day number,
+// ======================= ESTADIO SOLARA: football every half hour =======================
+// Buy a ticket at the booth, the gate opens 5 minutes before kick-off (every whole and half hour). A match lasts one
+// stadium hour (= one real minute), shown as 90 minutes. The whole match is worked out beforehand from the day number,
 // so everybody on a server sees the same goals. The stands hold thousands of spectators (instanced, moved in the shader).
 const ST = { PX: 40, PZ: 26, D0: 5, RD: 0.85, RH: 0.5, Y0: 1.2, ROWS: 14, ticket: -1, seat: 0, match: null, men: null, inside: false, near: false, cheer: 0, crowd: null, vip: null, score: '', lastGoal: 0, told: '', snd: null };
 const ST_PRICE = 40, ST_HOME = { name: 'Solara FC', short: 'SOL', shirt: 0xff7a1f, pants: 0x14213d };
@@ -5184,9 +5187,14 @@ const ST_AWAY = [
 ];
 const ST_OUT = ST.D0 + ST.ROWS * ST.RD; // distance from the pitch edge to the back wall
 const stUni = { uT: { value: 0 }, uCheer: { value: 0 }, uFill: { value: 0 }, uGlow: { value: 0 }, uWave: { value: -9 } };
-const stSalesOpen = () => { const h = gameHour(); return h >= 13 && h < 17; };
-const stTicketOk = () => ST.ticket === dayNumber();
-const stGateOpen = () => { const h = gameHour(); return h >= 19 && h < 21.4; };
+// A match lasts one minute, so the stadium has its own clock: kick-off is at every whole and half hour of the real clock.
+// stHour runs 1 "hour" a minute with kick-off at 20; stDay counts the matches and jumps 5 minutes after a kick-off.
+const stHour = () => { const m = (gameNow() / 60000) % 30; return m < 5 ? 20 + m : m - 10; };
+const stDay = () => Math.floor((gameNow() / 60000 + 25) / 30);
+const stKick = (add = 0) => { const d = new Date(stDay() * 18e5 + add * 6e4); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const stSalesOpen = () => stHour() < 19.7;
+const stTicketOk = () => ST.ticket === stDay();
+const stGateOpen = () => { const h = stHour(); return h >= 15 && h < 21.4; };
 const stInside = (x, z) => Math.abs(x - STAD.cx) < ST.PX + ST_OUT && Math.abs(z - STAD.cz) < ST.PZ + ST_OUT;
 // materials that light up under the floodlights at night
 function stMat(opts, crowd) {
@@ -5360,7 +5368,7 @@ function matchScript(day, k) {
   }
   return M;
 }
-const stTime = () => (gameHour() - 20) * 60; // match time line in seconds; < 0 before kick-off, > 60 after the final whistle
+const stTime = () => (stHour() - 20) * 60; // match time line in seconds; < 0 before kick-off, > 60 after the final whistle
 function stScore(t) { let a = 0, b = 0; for (const g of ST.match.goals) if (g.t <= t) g.team ? b++ : a++; return [a, b]; }
 function stBall(t, o) {
   const S = ST.match.segs; let i = ST.si || 0; if (!S[i] || S[i].t0 > t) i = 0; while (i < S.length - 1 && S[i].t1 <= t) i++; ST.si = i;
@@ -5410,12 +5418,12 @@ function stUpdateMen(dt, t) {
   const nx = STAD.cx + b.x, nz = STAD.cz + b.z; M.ball.rotation.x += dt * 9; M.ball.rotation.z += dt * 4; M.ball.position.set(nx, STAD.h + 0.2 + b.y + c, nz);
 }
 function stDrawBoard(t) {
-  const M = ST.match, [a, b] = stScore(t), min = t < 0 ? -1 : Math.min(90, Math.floor(t * 1.5)), key = `${M.day}|${a}|${b}|${min}|${Math.floor(clamp(gameHour(), 18, 22) * 60)}`;
+  const M = ST.match, [a, b] = stScore(t), min = t < 0 ? -1 : Math.min(90, Math.floor(t * 1.5)), key = `${M.day}|${a}|${b}|${min}|${Math.floor(gameHour() * 60)}`;
   if (key === ST.score) return; ST.score = key;
   const g = ST.cv.getContext('2d'); g.fillStyle = '#0a0d16'; g.fillRect(0, 0, 512, 192); g.strokeStyle = '#ff7a1f'; g.lineWidth = 6; g.strokeRect(4, 4, 504, 184); g.textAlign = 'center'; g.textBaseline = 'middle';
   g.font = '700 46px "Barlow Condensed", Arial, sans-serif'; g.fillStyle = '#ff9a4d'; g.fillText(ST_HOME.short, 90, 52); g.fillStyle = '#' + (M.away.shirt === 0x14213d ? 0xffffff : M.away.shirt).toString(16).padStart(6, '0'); g.fillText(M.away.short, 422, 52);
   g.fillStyle = '#ffffff'; g.font = '700 96px "Barlow Condensed", Arial, sans-serif'; g.fillText(t < 0 ? 'vs' : `${a} - ${b}`, 256, 72);
-  g.font = '700 40px "Barlow Condensed", Arial, sans-serif'; g.fillStyle = '#ffd23a'; g.fillText(t < 0 ? `Aftrap 20:00 · nu ${fmtClock(gameHour())}` : t >= 60 ? 'EINDE' : `${min}'  ${t < 30 ? '1e helft' : '2e helft'}`, 256, 152);
+  g.font = '700 40px "Barlow Condensed", Arial, sans-serif'; g.fillStyle = '#ffd23a'; g.fillText(t < 0 ? `Aftrap ${stKick()} · nu ${fmtClock(gameHour())}` : t >= 60 ? 'EINDE' : `${min}'  ${t < 30 ? '1e helft' : '2e helft'}`, 256, 152);
   ST.ctex.needsUpdate = true;
 }
 function stWhistle(n) { for (let i = 0; i < n; i++) setTimeout(() => { AUDIO.tone(2350, 0.28, 'square', 0.035); AUDIO.tone(2420, 0.28, 'square', 0.03); }, i * 380); }
@@ -5426,14 +5434,14 @@ function stSound(vol) {
 }
 function updateStadium(dt) {
   if (!ST.crowd) return;
-  const day = dayNumber(), h = gameHour(), t = stTime(), dist = Math.hypot(camera.position.x - STAD.cx, camera.position.z - STAD.cz);
+  const day = stDay(), h = stHour(), t = stTime(), dist = Math.hypot(camera.position.x - STAD.cx, camera.position.z - STAD.cz);
   if (!ST.match || ST.match.day !== day) { ST.match = makeMatch(day); ST.si = 0; ST.score = ''; ST.prevT = null; if (ST.men && ST.men.away !== ST.match.away.name) { for (const n of ST.men.list) scene.remove(n.h.root); scene.remove(ST.men.ball); ST.men = null; } }
   ST.inside = stInside(ME.x, ME.z) && ME.y < STAD.h + 13;
   // reminders, once a day
   const tell = (k, txt) => { if (ST.told !== day + k) { ST.told = day + k; UI.feed(txt, 'm'); } };
-  if (h >= 13 && h < 13.2) tell('a', `⚽ Vanavond 20:00: ${ST_HOME.name} – ${ST.match.away.name}. Kaartjes tot 17:00 bij het stadion (St op de kaart)`);
-  if (stTicketOk() && h >= 19 && h < 19.2) tell('b', '⚽ De poort van het stadion is open! De wedstrijd begint om 20:00');
-  // the gate: open for ticket holders from 19:00, and always from the inside
+  if (h >= 8 && h < 8.2) tell('a', `⚽ Om ${stKick()}: ${ST_HOME.name} – ${ST.match.away.name}. Kaartjes bij het stadion (St op de kaart)`);
+  if (stTicketOk() && h >= 15 && h < 15.2) tell('b', `⚽ De poort van het stadion is open! De wedstrijd begint om ${stKick()}`);
+  // the gate: open for ticket holders 5 minutes before kick-off, and always from the inside
   const open = (stTicketOk() && stGateOpen()) || ST.inside;
   if (open !== ST.open) { ST.open = open; ST.gateCol.y0 = open ? -1000 : STAD.h - 1; ST.gateCol.y1 = open ? -1000 : STAD.h + 4; ST.gateMesh.visible = !open; }
   // first-person view from your seat
@@ -5444,7 +5452,7 @@ function updateStadium(dt) {
   stUni.uGlow.value = lights * dark * 0.62; ST.lampMat.color.setScalar(lights ? 3 : 0.4);
   if (!ST.near) { stSound(0); if (ST.men) { for (const n of ST.men.list) n.h.root.visible = false; ST.men.ball.visible = false; } ST.prevT = null; return; }
   stDrawBoard(t);
-  // the seats fill up between 19:00 and 19:45 and empty after the match
+  // the seats fill up in the last minute before kick-off and empty after the match
   stUni.uT.value = (gameNow() / 1000) % 10000; stUni.uFill.value = h < 20.5 ? smooth(18.9, 19.7, h) * 1.01 : 1.01 - smooth(21.1, 21.45, h) * 1.02;
   const last = ST.match.goals.filter(g => g.t <= t).pop(), since = last ? t - last.t : 99, near = t > 0 && t < 60 ? smooth(14, 36, Math.abs(_sb.x)) * 0.25 : 0;
   const cheer = since < 4 ? 1 : t > 60 && t < 66 ? 0.8 : near; ST.cheer += (cheer - ST.cheer) * Math.min(1, dt * 4); stUni.uCheer.value = ST.cheer;
@@ -5484,17 +5492,17 @@ function stSpot() {
 }
 function stadPrompt() {
   const s = stSpot();
-  if (s === 'booth') return stTicketOk() ? 'Je hebt een kaartje voor vanavond. De poort gaat om 19:00 open' : stSalesOpen() ? `E · Kaartje kopen (${fmtCash(ST_PRICE)}): vanavond 20:00 tegen ${ST.match.away.name}` : gameHour() < 13 ? 'De kaartverkoop begint om 13:00 (tot 17:00)' : 'De kaartverkoop is dicht. Morgen weer van 13:00 tot 17:00';
-  if (s === 'gate') return stTicketOk() ? (gameHour() < 19 ? 'De poort gaat om 19:00 open' : 'De wedstrijd is afgelopen') : 'Alleen met een kaartje · te koop van 13:00 tot 17:00 bij de kassa';
+  if (s === 'booth') return stTicketOk() ? (stGateOpen() ? `Je hebt een kaartje. De poort is open, aftrap om ${stKick()}` : `Je hebt een kaartje. De poort gaat om ${stKick(-5)} open`) : stSalesOpen() ? `E · Kaartje kopen (${fmtCash(ST_PRICE)}): ${stKick()} tegen ${ST.match.away.name}` : 'De wedstrijd is bezig. Over een paar minuten kun je kaartjes kopen voor de volgende';
+  if (s === 'gate') return stTicketOk() ? (stHour() < 15 ? `De poort gaat om ${stKick(-5)} open` : 'De wedstrijd is afgelopen') : 'Alleen met een kaartje · te koop bij de kassa';
   if (ST.inside && stTicketOk() && stGateOpen() && !ME.sit && !seatNear()) return 'Loop naar je stoel (het licht) en ga zitten met E';
   return '';
 }
 function stadInput() {
   if (!INPUT.pressed.KeyE || MENU.open || ROB.cand || ROB.kind || stSpot() !== 'booth' || stTicketOk() || !stSalesOpen()) return false;
   if (ME.cash < ST_PRICE) { UI.feed('Je hebt niet genoeg geld voor een kaartje', 'k'); return true; }
-  giveCash(-ST_PRICE, 'Kaartje voetbal'); ST.ticket = dayNumber(); ST.seat = Math.floor(Math.random() * ST.vipItems.length);
+  giveCash(-ST_PRICE, 'Kaartje voetbal'); ST.ticket = stDay(); ST.seat = Math.floor(Math.random() * ST.vipItems.length);
   try { localStorage.setItem('lbt_ticket', JSON.stringify([ST.ticket, ST.seat])); } catch (e) { }
-  const it = ST.vipItems[ST.seat]; UI.banner('Kaartje gekocht!', `Rij ${it.r + 1}, stoel ${ST.seat % 8 + 1} · poort open om 19:00, aftrap 20:00`, 'win', 4500); AUDIO.cash(); questEvent('ticket'); return true;
+  const it = ST.vipItems[ST.seat]; UI.banner('Kaartje gekocht!', `Rij ${it.r + 1}, stoel ${ST.seat % 8 + 1} · ${stGateOpen() ? 'poort is open' : 'poort open om ' + stKick(-5)}, aftrap ${stKick()}`, 'win', 4500); AUDIO.cash(); questEvent('ticket'); return true;
 }
 // where your seat is (for the marker), only while you can get to it
 function stSeatMark() { return ST.vipItems && stTicketOk() && stGateOpen() && !ST.fp ? ST.vipItems[ST.seat] : null; }
@@ -7633,13 +7641,13 @@ function openVillaMenu(v) { VMENU.v = v; openMenu('villa'); }
 function renderVillaMenu(list, T) {
   const v = VMENU.v; if (!v) return;
   const own = villaOwned(v), rent = villaRented(v), left = Math.max(0, num(VOWN.rent[v.id]) - Date.now());
-  T(`🏡 ${v.name}`, own ? 'Deze villa is van jou!' : rent ? `Je huurt deze villa nog ${Math.ceil(left / 60000)} minuten` : 'Luxe villa met zwembad · woonkamer met open haard · keuken met kookeiland · vleugel · slaapkamer · badkamer');
+  T(`🏡 ${v.name}`, own ? 'Deze villa is van jou!' : rent ? `Je huurt deze villa nog ${left > 72e5 ? Math.round(left / 36e5) + ' uur' : Math.ceil(left / 60000) + ' minuten'}` : 'Luxe villa met zwembad · woonkamer met open haard · keuken met kookeiland · vleugel · slaapkamer · badkamer');
   if (!own) menuRow(list, 'Kopen', `Voor altijd van jou · ${fmtCash(v.price)}`, `Kopen ${fmtCash(v.price)}`, ME.cash >= v.price, () => {
     if (ME.cash < v.price) return; giveCash(-v.price, `${v.name} gekocht`); VOWN.owned.add(v.id); delete VOWN.rent[v.id]; saveVillas(); drawVillaSign(v); setDoor(v.door, true);
     AUDIO.cash(); UI.banner('Gefeliciteerd!', `${v.name} is nu van jou`, 'win', 3200); closeMenu();
   });
-  if (!own) menuRow(list, rent ? 'Huur verlengen' : 'Huren', `Eén speldag (24 minuten) · ${fmtCash(villaRentPrice(v))}`, `Huren ${fmtCash(villaRentPrice(v))}`, ME.cash >= villaRentPrice(v), () => {
-    const p = villaRentPrice(v); if (ME.cash < p) return; giveCash(-p, `${v.name} gehuurd`); VOWN.rent[v.id] = Math.max(Date.now(), num(VOWN.rent[v.id])) + DAY_MS; saveVillas(); drawVillaSign(v); setDoor(v.door, true);
+  if (!own) menuRow(list, rent ? 'Huur verlengen' : 'Huren', `Een hele dag (24 uur) · ${fmtCash(villaRentPrice(v))}`, `Huren ${fmtCash(villaRentPrice(v))}`, ME.cash >= villaRentPrice(v), () => {
+    const p = villaRentPrice(v); if (ME.cash < p) return; giveCash(-p, `${v.name} gehuurd`); VOWN.rent[v.id] = Math.max(Date.now(), num(VOWN.rent[v.id])) + 864e5; saveVillas(); drawVillaSign(v); setDoor(v.door, true);
     AUDIO.cash(); UI.banner('Veel plezier!', `Je huurt ${v.name} voor een dag`, 'win', 3000); closeMenu();
   });
   if (own) {
@@ -7674,7 +7682,7 @@ function villaPrompt() {
   const v = villaNear(); if (v) return `E · ${v.name} (${villaOwned(v) ? 'van jou' : villaRented(v) ? 'gehuurd' : `te koop ${fmtCash(v.price)}`})`;
   const s = villaSpot(); if (!s) return '';
   if (s === 'bed') return WANT.stars > 0 ? 'Je kunt niet slapen terwijl de politie je zoekt' : canSleep() ? 'E · Slapen in je villa' : 'Je bent nog niet moe (slapen kan vanaf 20:00)';
-  const day = Math.floor((gameNow() + DAY.off) / DAY_MS);
+  const day = Math.floor(gameNow() / DAY_MS);
   return NEED.fridgeDay === day ? 'De koelkast is leeg (morgen weer vol)' : 'E · Pak iets uit de koelkast (gratis)';
 }
 function villaInput() {
@@ -7683,7 +7691,7 @@ function villaInput() {
   const v = villaNear(); if (v) { openVillaMenu(v); return true; }
   const s = villaSpot(); if (!s) return false;
   if (s === 'bed' && WANT.stars === 0 && canSleep()) { sleep(); ME.hp = 100; }
-  if (s === 'fridge') { const day = Math.floor((gameNow() + DAY.off) / DAY_MS); if (NEED.fridgeDay !== day) { NEED.fridgeDay = day; feed(50, 50, 0); UI.feed('Lekker! Eten +50 · Drinken +50', 'm'); AUDIO.tone(520, 0.1, 'triangle', 0.1); } }
+  if (s === 'fridge') { const day = Math.floor(gameNow() / DAY_MS); if (NEED.fridgeDay !== day) { NEED.fridgeDay = day; feed(50, 50, 0); UI.feed('Lekker! Eten +50 · Drinken +50', 'm'); AUDIO.tone(520, 0.1, 'triangle', 0.1); } }
   return true;
 }
 // rentals run out: lock the door again and redraw the sign
@@ -7695,6 +7703,283 @@ function updateVillas() {
     delete VOWN.rent[v.id]; saveVillas(); drawVillaSign(v);
     if (!villaOwned(v)) { setDoor(v.door, false); UI.feed(`Je huur van ${v.name} is afgelopen`, 'k'); }
   }
+}
+
+// ======================= OLD & NEW YEAR FESTIVAL: on the spot of the mega tree, 31 December and 1 January (real date) =======================
+// Everything looks south (+z): the crowd, the stage, the big clock behind it and the fireworks behind the clock. The entrance is on the north side.
+const NYF = { x: 1260, z: -240, R: 86, y: 0, on: false, mats: [], hands: [], wheel: null, cabins: [], beams: [], crowd: [], uni: { uT: { value: 0 }, uCheer: { value: 0 }, uFill: { value: 1 }, uGlow: { value: 0 }, uMe: { value: new THREE.Vector4(0, 0, 0, 1) } }, txt: '', slot: null, step: 0, stepT: 0, said: '', cheer: 0, fires: [], people: 0 };
+const inNYF = (x, z, m = 0) => NYF_ON && (Math.hypot(x - NYF.x, z - NYF.z) < NYF.R + 4 + m || (z < NYF.z && z > -424 && Math.abs(x - 1254) < 14 + m) || (Math.abs(x - NYF.x) < 100 + m && z > NYF.z && z < NYF.z + 150 + m));
+const nyNear = () => NYF.on && Math.hypot(ME.x - NYF.x, ME.z - NYF.z) < 420;
+// make the hill flat before the terrain is built
+function planFestival() {
+  if (!NYF_ON) return; const y = NYF.y = heightAt(NYF.x, NYF.z);
+  for (let iz = 0; iz < NV; iz++) for (let ix = 0; ix < NV; ix++) { const d = Math.hypot(-HALF + ix * CELL - NYF.x, -HALF + iz * CELL - NYF.z); if (d < 170) { const i = iz * NV + ix; H[i] = lerp(y, H[i], smooth(NYF.R + 12, 165, d)); } }
+}
+const nyMs = () => { const d = realDate(); return new Date(isNYD(d) ? d.getFullYear() : d.getFullYear() + 1, 0, 1).getTime() - d.getTime(); }; // > 0: still to go, < 0: the new year has begun
+// ---------- people: instanced, animated on the GPU; they dance, cheer, film with their phone and step aside for you ----------
+function nyPersonGeo(v) {
+  const P = (g, part, c = 0xffffff) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); g.setAttribute('part', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(part), 1)); return vcol(g, c); }, L = [];
+  L.push(P(new THREE.CylinderGeometry(0.2, 0.17, 0.56, 7).scale(1, 1, 0.68).translate(0, 1.17, 0), 0), P(new THREE.SphereGeometry(0.2, 7, 4).scale(1, 0.5, 0.7).translate(0, 1.44, 0), 0)); // coat
+  L.push(P(new THREE.SphereGeometry(0.118, 8, 6).scale(1, 1.15, 1.05).translate(0, 1.66, 0.01), 1), P(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 5).translate(0, 1.52, 0), 1));
+  for (const s of [-1, 1]) L.push(P(new THREE.SphereGeometry(0.019, 5, 4).translate(s * 0.043, 1.675, 0.122), 3.8)); // eyes
+  for (const s of [-1, 1]) { L.push(P(new THREE.CylinderGeometry(0.085, 0.065, 0.84, 5).translate(s * 0.095, 0.47, 0), 2), P(new THREE.BoxGeometry(0.11, 0.09, 0.26).translate(s * 0.095, 0.045, 0.04), 3)); const q = s < 0 ? 5 : 6; L.push(P(new THREE.CylinderGeometry(0.062, 0.05, 0.56, 5).translate(s * 0.265, 1.14, 0), q), P(new THREE.SphereGeometry(0.052, 5, 4).translate(s * 0.265, 0.83, 0), q + 2)); }
+  if (v === 0) L.push(P(new THREE.SphereGeometry(0.128, 8, 4, 0, TAU, 0, 1.7).scale(1, 1.15, 1.08).translate(0, 1.69, -0.012), 4)); // hair
+  if (v === 1) L.push(P(new THREE.SphereGeometry(0.132, 8, 4, 0, TAU, 0, 1.45).scale(1, 1.2, 1.06).translate(0, 1.7, 0), 9), P(new THREE.SphereGeometry(0.05, 5, 4).translate(0, 1.88, 0), 9)); // woolly hat
+  if (v === 2) L.push(P(new THREE.ConeGeometry(0.1, 0.3, 8).translate(0, 1.92, 0), 9), P(new THREE.SphereGeometry(0.128, 8, 4, 0, TAU, 0, 1.6).translate(0, 1.69, -0.012), 4)); // party hat
+  if (v === 3) L.push(P(new THREE.SphereGeometry(0.13, 8, 5, 0, TAU, 0, 1.8).scale(1, 1.15, 1.08).translate(0, 1.69, -0.015), 4), P(new THREE.BoxGeometry(0.21, 0.36, 0.08).translate(0, 1.5, -0.1), 4)); // long hair
+  if (v !== 2) L.push(P(new THREE.TorusGeometry(0.1, 0.045, 5, 9).rotateX(Math.PI / 2).translate(0, 1.49, 0.01), 9)); // scarf
+  L.push(P(new THREE.BoxGeometry(0.075, 0.14, 0.015).translate(0.265, 0.8, 0.06), 10)); // phone
+  return mergeGeometries(L);
+}
+function nyMat(crowd) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), U = NYF.uni;
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, U);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow; varying float vPh;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGlow + vec3(.75, .9, 1.3) * vPh;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+        attribute float part; uniform float uT, uCheer, uFill; uniform vec4 uMe; varying float vPh;
+        float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        vec3 pal(float k, vec3 a, vec3 b, vec3 c, vec3 d) { return k < .25 ? a : k < .5 ? b : k < .75 ? c : d; }`)
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        vec2 sq = floor(instanceMatrix[3].xz * 50.) / 50. - vec2(${NYF.x.toFixed(1)}, ${NYF.z.toFixed(1)}); float sd = h1(sq), s2 = fract(sd * 57.31), s3 = fract(sd * 131.7), s4 = fract(sd * 293.3); vPh = 0.;
+        vec3 skin = pal(s2, vec3(.86, .6, .45), vec3(.72, .45, .3), vec3(.4, .22, .13), vec3(.9, .67, .53));
+        if (part > .5 && part < 1.5 || part > 6.5 && part < 8.5) vColor = skin;
+        else if (part > 1.5 && part < 2.5) vColor = pal(s3, vec3(.03, .045, .1), vec3(.06, .06, .07), vec3(.2, .15, .1), vec3(.08, .13, .25));
+        else if (part > 3.6 && part < 3.9) vColor = vec3(.01);
+        else if (part > 2.5 && part < 3.5) vColor = s4 < .4 ? vec3(.7) : vec3(.04);
+        else if (part > 3.9 && part < 4.5) vColor = pal(s4, vec3(.03, .02, .015), vec3(.14, .07, .03), vec3(.45, .28, .1), vec3(.07, .035, .02));
+        else if (part > 8.5 && part < 9.5) vColor = pal(h1(sq + 7.3), vec3(.75, .06, .06), vec3(.95, .65, .08), vec3(.08, .3, .7), vec3(.75, .12, .4));
+        else if (part > 9.5) vColor = vec3(.02);`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec2 nq = floor(instanceMatrix[3].xz * 50.) / 50. - vec2(${NYF.x.toFixed(1)}, ${NYF.z.toFixed(1)}); float ns = h1(nq), beat = uT * 6.597, ph = floor(fract(ns * 17.) * 2.) * 3.1416, ch = clamp(uCheer * 1.5 - fract(ns * 91.3) * .5, 0., 1.);
+        bool lft = (part > 4.5 && part < 5.5) || (part > 6.5 && part < 7.5), rgt = (part > 5.5 && part < 6.5) || (part > 7.5 && part < 8.5) || part > 9.5;
+        float film = step(.78, fract(ns * 23.7)), clap = step(fract(ns * 71.), .35), ar = 0.;
+        if (rgt) ar = mix(mix(-.15 + .12 * sin(beat * .5 + ph), -2.1 + .05 * sin(uT + ns * 9.), film), -2.85 + .25 * sin(beat + ns * 6.), ch * (1. - film));
+        if (lft) ar = mix(-.15 - .12 * sin(beat * .5 + ph), -2.85 + .25 * sin(beat + ns * 9.), ch);
+        if ((lft || rgt) && film < .5) ar = mix(ar, -1.25 + .1 * sin(beat), clap * (1. - ch) * step(.15, uCheer));
+        float ca = cos(ar), sa = sin(ar); if (lft || rgt) objectNormal.yz = mat2(ca, sa, -sa, ca) * objectNormal.yz;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        if (lft || rgt) { transformed.y -= 1.4; transformed.yz = mat2(ca, sa, -sa, ca) * transformed.yz; transformed.y += 1.4; }
+        if (part > 9.5) { if (film < .5) transformed *= 0.; else vPh = .9; }
+        float bob = abs(sin(beat * .5 + ph)) * (.035 + .3 * ch * step(.35, fract(ns * 37.))) ; transformed.y += bob;
+        float sway = sin(beat * .25 + ns * 6.28) * .045 * smoothstep(0., 1.6, transformed.y); transformed.x += sway; transformed.z += sway * .4;
+        if (fract(ns * 613.) > uFill) transformed *= 0.;`)
+      .replace('#include <project_vertex>', `
+        vec4 mvPosition = instanceMatrix * vec4(transformed, 1.);
+        { vec2 c = instanceMatrix[3].xz, dl = c - uMe.xy; float dd = length(dl); if (dd < uMe.w) mvPosition.xz += (dd > .01 ? dl / dd : vec2(1., 0.)) * (uMe.w - dd); }
+        mvPosition = modelViewMatrix * mvPosition; gl_Position = projectionMatrix * mvPosition;`);
+  };
+  m.customProgramCacheKey = () => 'nyf'; return m;
+}
+function buildFestival() {
+  if (!NYF_ON) return; NYF.on = true;
+  const cx = NYF.x, cz = NYF.z, y = NYF.y + 0.05, low = SETTINGS.quality === 'low', rng = mulberry32(3112), Y = String(nextYear());
+  const gb = new GB(), gl = new GB(), K = decorKit(gb, gl, y), P = makePrims(y), GY = heightAt, font = '"Anton", Impact, "Arial Black", sans-serif';
+  const std = o => new THREE.MeshStandardMaterial(o), add = (g, m, px, py, pz, sh = true) => { const o = new THREE.Mesh(g, m); o.position.set(px, py, pz); o.castShadow = sh; o.receiveShadow = true; scene.add(o); return o; };
+  const lit = (m, day, night) => { NYF.mats.push([m, day, night]); return m; };
+  // ---------- the square: paving with a pattern of rings and confetti ----------
+  const pave = canvasTex(low ? 1024 : 2048, low ? 1024 : 2048, (g, w) => {
+    g.fillStyle = '#8d8f98'; g.fillRect(0, 0, w, w); g.translate(w / 2, w / 2); g.scale(w / 1024, w / 1024);
+    for (let r = 500, k = 0; r > 20; r -= 24, k++) { g.fillStyle = k % 5 === 0 ? '#73778a' : k % 2 ? '#94969f' : '#878993'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.strokeStyle = 'rgba(40,42,54,.35)'; g.lineWidth = 1; g.stroke(); const n = Math.round(r / 5); for (let i = 0; i < n; i++) { const a = (i + (k % 2) / 2) / n * TAU; g.beginPath(); g.moveTo(Math.cos(a) * r, Math.sin(a) * r); g.lineTo(Math.cos(a) * (r - 24), Math.sin(a) * (r - 24)); g.stroke(); } }
+    for (let i = 0; i < 2600; i++) { const a = rng() * TAU, r = Math.sqrt(rng()) * 500; g.fillStyle = ['#ff3d81', '#ffd23a', '#3fd0ff', '#ffffff', '#7dff8a'][i % 5]; g.globalAlpha = 0.75; g.fillRect(Math.cos(a) * r, Math.sin(a) * r, 1.3, 0.8); } g.globalAlpha = 1;
+  }); pave.anisotropy = 8;
+  add(new THREE.CircleGeometry(NYF.R, 72).rotateX(-Math.PI / 2), lit(std({ map: pave, emissiveMap: pave, emissive: 0xffc890, emissiveIntensity: 0, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), 0, 0.3), cx, y, cz, false);
+  // the gravel path to the road in the north, following the hills
+  const path = new GB(), PX = z => lerp(1248, cx, smooth(-420, cz - NYF.R, z));
+  for (let z = -418; z < cz - NYF.R + 3; z += 4) { const a = PX(z), b = PX(z + 4), h = (x, zz) => GY(x, zz) + 0.1; for (const s of [-1, 0]) path.quad([a + s * 4, h(a + s * 4, z + 4), z + 4].map((v, i) => i === 0 ? b + s * 4 : v), [b + s * 4 + 4, h(b + s * 4 + 4, z + 4), z + 4], [a + s * 4 + 4, h(a + s * 4 + 4, z), z], [a + s * 4, h(a + s * 4, z), z], [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], colHex(0x9a8f7c)); if (Math.round(z + 418) % 16 === 0) for (const s of [-1, 1]) { const lx = a + s * 5, ly = GY(lx, z) - y; K.B(lx - 0.07, ly - 0.3, z - 0.07, lx + 0.07, ly + 3, z + 0.07, 0x2b2d33); K.G(lx - 0.2, ly + 3, z - 0.2, lx + 0.2, ly + 3.4, z + 0.2); addCircCol(lx, z, 0.15, ly + y - 1, ly + y + 3); } }
+  path.mesh(std({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), false);
+  addSign(1238, GY(1238, -408), -408, Math.PI, 6, ['OUD & NIEUW FESTIVAL', 'Volg het pad · tot het nieuwe jaar'], '#2a1050', '#ffd23a');
+  // ---------- entrance arch ----------
+  { const z = cz - NYF.R + 3; for (const s of [-1, 1]) { K.B(cx + s * 8 - 0.7, 0, z - 0.7, cx + s * 8 + 0.7, 8, z + 0.7, 0x2a1050, true); for (let i = 0; i < 10; i++) K.G(cx + s * 8 - 0.75, 0.6 + i * 0.75, z - 0.75, cx + s * 8 + 0.75, 0.72 + i * 0.75, z + 0.75); }
+    K.B(cx - 9, 8, z - 0.8, cx + 9, 11, z + 0.8, 0x2a1050); const t = canvasTex(1024, 160, (g, w, h) => { const a = g.createLinearGradient(0, 0, w, 0); a.addColorStop(0, '#ff3d81'); a.addColorStop(0.5, '#ffd23a'); a.addColorStop(1, '#3fd0ff'); g.fillStyle = '#160a30'; g.fillRect(0, 0, w, h); g.fillStyle = a; g.font = '900 104px ' + font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('OUD & NIEUW ' + Y, w / 2, h / 2 + 6, w - 40); });
+    for (const s of [-1, 1]) add(new THREE.PlaneGeometry(17, 2.65), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.5, 1.5, 1.5) }), cx, y + 9.5, z + s * 0.83, false).rotation.y = s < 0 ? Math.PI : 0; }
+  // ---------- the clock tower ----------
+  const tz = cz + 71, W = 6, TH = 46, stone = lit(std({ color: 0xd9cdb8, roughness: 0.8, map: TEX.detail, emissive: 0x8a6a4a, emissiveIntensity: 0 }), 0, 0.35), dark = std({ color: 0x2b3350, roughness: 0.5, metalness: 0.4 }), gold = lit(std({ color: 0xe0b040, metalness: 0.8, roughness: 0.25, emissive: 0x7a5200, emissiveIntensity: 0.2 }), 0.15, 0.9);
+  addBoxCol(cx - W - 1, tz - W - 1, cx + W + 1, tz + W + 1, y - 2, y + 60);
+  add(new THREE.BoxGeometry(W * 2 + 2, 3, W * 2 + 2), stone, cx, y + 1.5, tz); add(new THREE.BoxGeometry(W * 2, TH, W * 2), stone, cx, y + TH / 2, tz);
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { add(new THREE.BoxGeometry(1.6, TH + 2, 1.6), stone, cx + a * W, y + TH / 2 + 1, tz + b * W); add(new THREE.ConeGeometry(1.3, 4, 4).rotateY(Math.PI / 4), dark, cx + a * W, y + TH + 4, tz + b * W); add(new THREE.SphereGeometry(0.35, 10, 8), gold, cx + a * W, y + TH + 6.2, tz + b * W); }
+  for (const h of [16, 29.5, TH]) add(new THREE.BoxGeometry(W * 2 + 1.6, 0.7, W * 2 + 1.6), stone, cx, y + h, tz);
+  add(new THREE.ConeGeometry(W * 1.42, 11, 4).rotateY(Math.PI / 4), dark, cx, y + TH + 5.8, tz); add(new THREE.CylinderGeometry(0.16, 0.25, 12, 8), gold, cx, y + TH + 16, tz);
+  // the golden ball on the spire slides down during the last minute
+  NYF.ball = add(new THREE.IcosahedronGeometry(1.3, 2), lit(std({ color: 0xffe080, metalness: 0.6, roughness: 0.15, emissive: 0xffb020, emissiveIntensity: 0.6, flatShading: true }), 0.5, 2.6), cx, y + TH + 21, tz); NYF.ballY = [y + TH + 21, y + TH + 12.5];
+  const dial = canvasTex(1024, 1024, (g, w) => {
+    const c = w / 2; g.fillStyle = '#fff6df'; g.fillRect(0, 0, w, w); g.translate(c, c); const a = g.createRadialGradient(0, 0, 50, 0, 0, c); a.addColorStop(0, '#fffdf4'); a.addColorStop(0.8, '#fff0cc'); a.addColorStop(1, '#e8c988'); g.fillStyle = a; g.beginPath(); g.arc(0, 0, c, 0, TAU); g.fill();
+    g.strokeStyle = '#1a2040'; g.lineWidth = 10; g.beginPath(); g.arc(0, 0, 476, 0, TAU); g.stroke(); g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 432, 0, TAU); g.stroke(); g.beginPath(); g.arc(0, 0, 250, 0, TAU); g.stroke();
+    for (let i = 0; i < 60; i++) { g.save(); g.rotate(i / 60 * TAU); g.fillStyle = '#1a2040'; if (i % 5) g.fillRect(-3, -470, 6, 34); else { g.fillStyle = '#b8862a'; g.beginPath(); g.moveTo(0, -474); g.lineTo(13, -453); g.lineTo(0, -432); g.lineTo(-13, -453); g.fill(); } g.restore(); }
+    g.fillStyle = '#1a2040'; g.font = '700 104px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((n, i) => { g.save(); g.rotate(i / 12 * TAU); g.translate(0, -342); g.fillText(n, 0, 0, 130); g.restore(); });
+    for (let i = 0; i < 16; i++) { g.save(); g.rotate(i / 16 * TAU); g.fillStyle = i % 2 ? 'rgba(184,134,42,.35)' : 'rgba(26,32,64,.18)'; g.beginPath(); g.moveTo(0, -225); g.lineTo(26, -60); g.lineTo(-26, -60); g.fill(); g.restore(); }
+    g.font = '700 46px Georgia, serif'; g.fillStyle = '#b8862a'; g.fillText('SOLARA', 0, 130);
+  });
+  const dialM = lit(std({ map: dial, emissiveMap: dial, emissive: 0xffffff, emissiveIntensity: 0.2, roughness: 0.4 }), 0.12, 1.05), handM = std({ color: 0x10142a, roughness: 0.35, metalness: 0.5 }), secM = std({ color: 0xc8202a, roughness: 0.4, emissive: 0x7a0a10 });
+  for (let f = 0; f < 4; f++) {
+    const G = new THREE.Group(); G.position.set(cx, y + 37.8, tz); G.rotation.y = f * Math.PI / 2; scene.add(G); const R = 5.6, z = W + 0.1;
+    const M = (g, m, px, py, pz, par = G) => { const o = new THREE.Mesh(g, m); o.position.set(px, py, pz); par.add(o); return o; };
+    M(new THREE.CircleGeometry(R, 64), dialM, 0, 0, z); M(new THREE.TorusGeometry(R + 0.12, 0.3, 10, 64), gold, 0, 0, z + 0.05);
+    const hand = (len, w, m, dz) => { const h = new THREE.Group(); h.position.z = z + dz; G.add(h); const s = new THREE.Shape(); s.moveTo(-w * 0.4, -len * 0.16); s.lineTo(w * 0.4, -len * 0.16); s.lineTo(w * 0.5, len * 0.62); s.lineTo(w * 1.5, len * 0.7); s.lineTo(0, len); s.lineTo(-w * 1.5, len * 0.7); s.lineTo(-w * 0.5, len * 0.62); s.closePath(); M(new THREE.ExtrudeGeometry(s, { depth: 0.07, bevelEnabled: false }), m, 0, 0, 0, h); return h; };
+    NYF.hands.push([hand(3.3, 0.42, handM, 0.12), hand(4.9, 0.3, handM, 0.24), hand(5.1, 0.08, secM, 0.36)]); M(new THREE.CylinderGeometry(0.42, 0.42, 0.5, 20).rotateX(Math.PI / 2), gold, 0, 0, z + 0.3);
+    for (const s of [-1, 1]) for (const h of [-18, -28]) if (f) { M(new THREE.PlaneGeometry(1.6, 4.4), lit(new THREE.MeshStandardMaterial({ color: 0x2a3860, emissive: 0xffc46a, emissiveIntensity: 0, roughness: 0.2 }), 0, 1.1), s * 2.6, h, z + 0.02); M(new THREE.CircleGeometry(0.8, 16, 0, Math.PI), NYF.mats[NYF.mats.length - 1][0], s * 2.6, h + 2.2, z + 0.02); }
+  }
+  // the count-down board under the clock
+  { const c = NYF.cv = document.createElement('canvas'); c.width = 1024; c.height = 512; NYF.ctex = new THREE.CanvasTexture(c); NYF.ctex.colorSpace = THREE.SRGBColorSpace; NYF.cdM = new THREE.MeshBasicMaterial({ map: NYF.ctex, color: new THREE.Color(1.6, 1.6, 1.6) });
+    add(new THREE.BoxGeometry(23, 11.8, 0.6), dark, cx, y + 23, tz - W - 0.9); add(new THREE.PlaneGeometry(22, 11), NYF.cdM, cx, y + 23, tz - W - 1.23, false).rotation.y = Math.PI; }
+  // ---------- the stage ----------
+  const sz0 = cz + 47, sz1 = cz + 60, T = 1.5;
+  K.B(cx - 16, 0, sz0, cx + 16, T, sz1, 0x1b1d28, true); K.B(cx - 16.1, T - 0.12, sz0 - 0.1, cx + 16.1, T + 0.02, sz1, 0x3a3f55); for (let i = 0; i < 32; i++) K.G(cx - 15.9 + i, T - 0.45, sz0 - 0.06, cx - 15.3 + i, T - 0.3, sz0 + 0.02);
+  for (const s of [-1, 1]) for (const z of [sz0 + 0.8, sz1 - 0.8]) { for (const [a, b] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) K.B(cx + s * 16.5 + a - 0.06, 0, z + b - 0.06, cx + s * 16.5 + a + 0.06, 14, z + b + 0.06, 0xb8bcc6); for (let h = 0.5; h < 14; h += 0.9) { K.B(cx + s * 16.5 - 0.35, h, z - 0.37, cx + s * 16.5 + 0.35, h + 0.05, z - 0.33, 0xb8bcc6); K.B(cx + s * 16.5 - 0.35, h, z + 0.33, cx + s * 16.5 + 0.35, h + 0.05, z + 0.37, 0xb8bcc6); K.B(cx + s * 16.5 - 0.37, h + 0.45, z - 0.35, cx + s * 16.5 - 0.33, h + 0.5, z + 0.35, 0xb8bcc6); } addBoxCol(cx + s * 16.5 - 0.5, z - 0.5, cx + s * 16.5 + 0.5, z + 0.5, y, y + 14); }
+  for (const z of [sz0 + 0.8, sz1 - 0.8]) for (const h of [13.4, 14]) K.B(cx - 17, h, z - 0.1, cx + 17, h + 0.12, z + 0.1, 0xb8bcc6);
+  K.B(cx - 17.5, 14.1, sz0 - 0.5, cx + 17.5, 14.6, sz1 + 0.3, 0x15161e); K.B(cx - 17.5, 13.2, sz0 - 0.55, cx + 17.5, 14.9, sz0 - 0.45, 0x2a1050);
+  { const t = canvasTex(1024, 64, (g, w, h) => { g.fillStyle = '#2a1050'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd23a'; g.font = '900 46px ' + font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('★ LBT RADIO LIVE ★ OUD & NIEUW ★ LBT RADIO LIVE ★', w / 2, h / 2 + 3, w - 20); }); add(new THREE.PlaneGeometry(34, 1.5), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.5, 1.5, 1.5) }), cx, y + 14.05, sz0 - 0.6, false).rotation.y = Math.PI; }
+  // LED wall: moving colours and equaliser bars on the beat, drawn by a shader
+  NYF.led = new THREE.ShaderMaterial({ uniforms: { uT: NYF.uni.uT, uC: NYF.uni.uCheer, uFog: { value: 1 } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform float uT, uC; varying vec2 v; float h(float n){ return fract(sin(n * 91.7) * 4375.5); }
+      void main(){ vec2 q = floor(v * vec2(160., 56.)) / vec2(160., 56.); float b = uT * 2.1, k = 1. - fract(b), bar = floor(q.x * 32.), H = .12 + .75 * abs(sin(bar * .7 + uT * 1.7) * h(bar + floor(b * 2.))) * (.4 + .6 * k);
+        vec3 c = .5 + .5 * cos(6.283 * (q.x * .8 + uT * .07 + vec3(0., .33, .67))); vec2 r = (q - vec2(.5, .55)) * vec2(2.7, 1.); float d = length(r), ring = smoothstep(.06, 0., abs(d - fract(b * .5) * 1.5));
+        vec3 col = c * (.10 + .12 * sin(d * 18. - uT * 6.)) + c.brg * ring * .9; if (q.y < H * .8) col += c * (1.1 - q.y); col += uC * .5 * step(.93, h(q.x * 71. + q.y * 311. + floor(uT * 12.)));
+        vec2 g = fract(v * vec2(160., 56.)); col *= .55 + .45 * smoothstep(.0, .25, g.x) * smoothstep(0., .25, g.y); gl_FragColor = vec4(col * 1.6, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+  add(new THREE.PlaneGeometry(30, 10.5), NYF.led, cx, y + T + 5.6, sz1 - 1.4, false).rotation.y = Math.PI; K.B(cx - 15.4, T, sz1 - 1.35, cx + 15.4, T + 11.2, sz1 - 0.9, 0x111218);
+  // speakers, DJ booth, barriers
+  for (const s of [-1, 1]) { for (let i = 0; i < 6; i++) { K.B(cx + s * 13.4 - 1.1, 4.4 + i * 1.35, sz0 + 0.3 - (5 - i) * 0.08, cx + s * 13.4 + 1.1, 5.6 + i * 1.35, sz0 + 1.6, 0x14151b); for (const u of [-0.5, 0.5]) P.c(cx + s * 13.4 + u, 5 + i * 1.35, sz0 + 0.28 - (5 - i) * 0.08, 0.42, 0.04, 0x3a3d48, Math.PI / 2); } K.B(cx + s * 18.6 - 1.3, 0, sz0 - 1.5, cx + s * 18.6 + 1.3, 3.4, sz0 + 0.5, 0x14151b, true); for (const h of [0.9, 2.5]) { P.c(cx + s * 18.6, h, sz0 - 1.53, 0.68, 0.05, 0x3a3d48, Math.PI / 2); P.c(cx + s * 18.6, h, sz0 - 1.56, 0.25, 0.05, 0x8a8d98, Math.PI / 2); } }
+  K.B(cx - 2.6, T, sz0 + 4, cx + 2.6, T + 1.05, sz0 + 5.3, 0x2a1050); for (let i = 0; i < 9; i++) K.G(cx - 2.5 + i * 0.57, T + 0.12, sz0 + 3.97, cx - 2.35 + i * 0.57, T + 0.95, sz0 + 4); K.B(cx - 2.7, T + 1.05, sz0 + 3.9, cx + 2.7, T + 1.12, sz0 + 5.4, 0x15161e);
+  for (const u of [-1.5, 1.5]) { K.B(cx + u - 0.45, T + 1.12, sz0 + 4.2, cx + u + 0.45, T + 1.2, sz0 + 5.1, 0x2b2d36); P.c(cx + u, T + 1.2, sz0 + 4.65, 0.36, 0.03, 0x0a0a0c); P.c(cx + u, T + 1.23, sz0 + 4.65, 0.1, 0.01, 0xff3d81); } K.B(cx - 0.6, T + 1.12, sz0 + 4.2, cx + 0.6, T + 1.24, sz0 + 5.1, 0x3a3d48);
+  for (let x = cx - 40; x < cx + 40; x += 2.4) { K.B(x, 0.95, cz + 44, x + 2.3, 1.05, cz + 44.06, 0xc8ccd4); K.B(x, 0.12, cz + 44, x + 2.3, 0.2, cz + 44.06, 0xc8ccd4); for (let i = 0; i <= 8; i++) K.B(x + i * 0.28, 0.1, cz + 44.01, x + i * 0.28 + 0.03, 1, cz + 44.05, 0xc8ccd4); } addBoxCol(cx - 40, cz + 43.9, cx + 40, cz + 44.2, y - 1, y + 1.1);
+  // moving light beams above the stage
+  const bg = new THREE.ConeGeometry(2.6, 60, 14, 1, true).translate(0, -30, 0).rotateX(Math.PI);
+  for (let i = 0; i < (low ? 6 : 12); i++) { const n = low ? 6 : 12, c = [[1, 0.2, 0.5], [0.2, 0.7, 1], [1, 0.75, 0.15], [0.5, 0.3, 1]][i % 4], m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(...c) }, a: { value: 0 } }, vertexShader: 'varying float h; void main(){ h = position.y / 60.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 c; uniform float a; varying float h; void main(){ gl_FragColor = vec4(c, a * pow(1. - h, 1.6)); }' }), o = new THREE.Mesh(bg, m); o.position.set(cx - 15 + i * 30 / (n - 1), y + 14.6, sz0 + 1); o.renderOrder = 3; o.frustumCulled = false; scene.add(o); NYF.beams.push(o); K.B(o.position.x - 0.3, 14.6, sz0 + 0.7, o.position.x + 0.3, 15.1, sz0 + 1.3, 0x15161e); }
+  // ---------- the giant wheel ----------
+  { const wx = cx + 69, wz = cz - 8, R = 17, hy = 19.5, white = std({ color: 0xe8eaf2, roughness: 0.4, metalness: 0.3 }), G = NYF.wheel = new THREE.Group(); G.position.set(wx, y + hy, wz); scene.add(G); const wg = new GB();
+    for (const s of [-1, 1]) for (const q of [-1, 1]) { const l = Math.hypot(hy, 8), o = add(new THREE.BoxGeometry(0.5, l, 0.5), white, wx + s * 2.2, y + hy / 2, wz + q * 4); o.rotation.x = q * -Math.atan2(8, hy); addCircCol(wx + s * 2.2, wz + q * 8, 0.6, y, y + 6); }
+    const M = (g, m, x, a, r) => { const o = new THREE.Mesh(g, m); o.position.set(x, Math.sin(a) * r, Math.cos(a) * r); G.add(o); return o; }, n = 16; M(new THREE.CylinderGeometry(0.8, 0.8, 5.2, 14).rotateZ(Math.PI / 2), gold, 0, 0, 0); void wg;
+    for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.TorusGeometry(R, 0.18, 6, 64).rotateY(Math.PI / 2), white); t.position.x = s * 1.4; G.add(t); const t2 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.6, 0.1, 5, 48).rotateY(Math.PI / 2), white); t2.position.x = s * 1.4; G.add(t2); for (let i = 0; i < n; i++) { const a = i / n * TAU, o = M(new THREE.BoxGeometry(0.12, R, 0.12), white, s * 1.4, a, R / 2); o.rotation.x = Math.PI / 2 - a; } }
+    const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }), n * 16), m4 = new THREE.Matrix4(), col = new THREE.Color(); for (let i = 0, k = 0; i < n; i++) for (let j = 0; j < 16; j++, k++) { const a = i / n * TAU + (j > 9 ? (j - 9) / 6.5 * TAU / n : 0), r = j > 9 ? R : 2 + j * 1.6; m4.makeTranslation(j % 2 ? 1.6 : -1.6, Math.sin(a) * r, Math.cos(a) * r); bulbs.setMatrixAt(k, m4); bulbs.setColorAt(k, col.setHSL((i / n + j * 0.02) % 1, 1, 0.55).multiplyScalar(2.2)); } G.add(bulbs);
+    for (let i = 0; i < n; i++) { const a = i / n * TAU, C = new THREE.Group(), cm = std({ color: [0xff3d81, 0xffd23a, 0x3fa7e6, 0x5fcf6a][i % 4], roughness: 0.4 }); for (const [g, h] of [[new THREE.BoxGeometry(2, 1.1, 1.7), -1.7], [new THREE.BoxGeometry(2.2, 0.15, 1.9), 0.15]]) { const o = new THREE.Mesh(g, cm); o.position.y = h; o.castShadow = true; C.add(o); } for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const o = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.3, 0.08), white); o.position.set(u * 0.9, -0.5, v * 0.75); C.add(o); } if (i % 3 !== 2) for (const v of [-0.4, 0.35]) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), std({ color: 0xd9a27c })); h.position.set(0.2, -0.55, v); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.5, 8), std({ color: SHIRTS[(i * 3 + (v > 0 ? 1 : 0)) % SHIRTS.length] })); b.position.set(0.2, -0.95, v); C.add(h, b); } C.position.set(0, Math.sin(a) * R, Math.cos(a) * R); G.add(C); NYF.cabins.push(C); }
+    K.B(wx - 4, 0, wz - 3, wx + 3, 0.5, wz + 3, 0x3a3f55, true); }
+  // ---------- giant shining digits of the new year on the west side ----------
+  { const seg = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' }, dx = cx - 70, w = 4, h = 9, t = 1; [...Y].forEach((ch, i) => { const z0 = cz + 6 - i * 5.8, S = { a: [h - t, h, 0, w], d: [0, t, 0, w], g: [h / 2 - t / 2, h / 2 + t / 2, 0, w], b: [h / 2, h, w - t, w], c: [0, h / 2, w - t, w], f: [h / 2, h, 0, t], e: [0, h / 2, 0, t] }; for (const k of seg[ch]) { const [a, b, u0, u1] = S[k]; K.B(dx - 0.7, 1 + a, z0 - u1, dx + 0.4, 1 + b, z0 - u0, 0xffd23a); K.G(dx + 0.4, 1 + a + 0.18, z0 - u1 + 0.18, dx + 0.46, 1 + b - 0.18, z0 - u0 - 0.18); } K.B(dx - 1, 0, z0 - w - 0.4, dx + 1, 1, z0 + 0.4, 0x2a1050, true); }); }
+  // ---------- food and fireworks stalls ----------
+  const STALLS = [['Oliebollen', 0xe08a2a, [{ name: 'Oliebollen (3)', price: 5, food: 32 }, { name: 'Oliebol met krenten', price: 3, food: 16 }, { name: 'Appelbeignet', price: 4, food: 22 }]], ['Appelflappen', 0xb5562e, [{ name: 'Appelflap', price: 3, food: 20 }, { name: 'Berliner bol', price: 4, food: 24 }]], ['Vuurwerk', 0xff3d81, null], ['Warme dranken', 0x8e2f3a, [{ name: 'Warme chocomel', price: 4, drink: 32, energy: 5 }, { name: 'Muntthee', price: 3, drink: 35 }]], ['Friet', 0xffc531, [{ name: 'Friet met mayo', price: 5, food: 36 }, { name: 'Kroket', price: 3, food: 18 }]], ['Proosten', 0x2f8f5a, [{ name: 'Kinderchampagne', price: 4, drink: 30, energy: 6 }, { name: 'Cola', price: 3, drink: 30 }]],
+    ['Hamburgers', 0xd8322a, [{ name: 'Hamburger', price: 7, food: 45 }, { name: 'Broodje worst', price: 6, food: 38 }]], ['Suikerspin', 0xff8ac0, [{ name: 'Suikerspin', price: 4, food: 12, energy: 15 }, { name: 'Popcorn', price: 4, food: 18 }]], ['Vuurwerk', 0xff3d81, null], ['Erwtensoep', 0x4e7a2a, [{ name: 'Erwtensoep', price: 6, food: 40, drink: 10 }]], ['Pannenkoeken', 0x3a6fb0, [{ name: 'Pannenkoek met stroop', price: 6, food: 38 }]], ['Fris & water', 0x3fa7e6, [{ name: 'Water', price: 2, drink: 35 }, { name: 'Energiedrank', price: 5, drink: 20, energy: 25 }]]];
+  const people = [], put = (x, z, ry, s = 1) => people.push([x, z, ry, s]), awn = new GB();
+  STALLS.forEach(([name, col, items], k) => {
+    const s = k < 6 ? -1 : 1, x = cx + s * 51, z = cz - 40 + (k % 6) * 11.5, f = x - s * 1.4; K.B(x - 1.6, 0, z - 2.6, x + 1.6, 0.1, z + 2.6, 0x5a3c22); K.B(Math.min(f, f + s * 0.6), 0, z - 2.5, Math.max(f, f + s * 0.6), 1, z + 2.5, col, true); K.B(Math.min(f - s * 0.12, f + s * 0.7), 1, z - 2.6, Math.max(f - s * 0.12, f + s * 0.7), 1.07, z + 2.6, 0xd8b48a); K.B(Math.min(x + s * 1.5, x + s * 1.6), 0, z - 2.6, Math.max(x + s * 1.5, x + s * 1.6), 3, z + 2.6, 0xf1e4c8, true);
+    for (const q of [-1, 1]) K.B(f - 0.07, 0, z + q * 2.5 - 0.07, f + 0.07, 3, z + q * 2.5 + 0.07, 0x5a3c22);
+    for (let i = 0; i < 8; i++) { const c = colHex(i % 2 ? 0xffffff : col), z0 = z - 2.8 + i * 0.7; awn.quad([x + s * 1.7, y + 3.5, z0], [x + s * 1.7, y + 3.5, z0 + 0.7], [f - s * 0.9, y + 2.75, z0 + 0.7], [f - s * 0.9, y + 2.75, z0], [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], c); K.B(f - s * 0.9 - 0.02, 2.5, z0, f - s * 0.9 + 0.02, 2.76, z0 + 0.7, i % 2 ? 0xffffff : col); }
+    for (let i = 0; i < 9; i++) K.G(f - s * 0.7 - 0.06, 2.6, z - 2.4 + i * 0.6 - 0.06, f - s * 0.7 + 0.06, 2.72, z - 2.4 + i * 0.6 + 0.06);
+    const sg = add(new THREE.PlaneGeometry(4.4, 0.96), new THREE.MeshBasicMaterial({ map: signTex(name.toUpperCase(), '#' + col.toString(16).padStart(6, '0')), toneMapped: false }), f - s * 0.95, y + 3.35, z, false); sg.rotation.y = -s * Math.PI / 2; K.B(f - s * 0.88 - 0.03, 2.85, z - 2.25, f - s * 0.88 + 0.03, 3.85, z + 2.25, 0x15161e);
+    for (let i = 0; i < 12; i++) { const gz = z - 2.1 + (i % 6) * 0.84, gx = f + s * (0.12 + (i > 5 ? 0.3 : 0)); if (!items) { P.b(gx, 1.07, gz, 0.2, 0.2 + (i % 3) * 0.1, 0.24, [0xff3d81, 0xffd23a, 0x3fa7e6, 0x5fcf6a][i % 4]); P.c(gx, 1.27 + (i % 3) * 0.1, gz, 0.03, 0.12, 0xffffff); } else if (/Olie|Appel|Pann|Hamb/.test(name)) { P.c(gx, 1.07, gz, 0.19, 0.02, 0xffffff); for (let j = 0; j < 4; j++) P.s(gx + Math.cos(j * 1.6) * 0.08, 1.14, gz + Math.sin(j * 1.6) * 0.08, 0.065, [0xb8763a, 0xc98a4a][j % 2]); } else { P.c(gx, 1.07, gz, 0.06, 0.16, [col, 0xffffff, 0x2b2d33][i % 3]); } }
+    if (items) { SHOP_ITEMS_EXTRA['ny' + k] = items; NYF.fires.push([x + s, y + 3.6, z, 'smoke', 0.8]); }
+    MARKET.stalls.push({ name, ny: true, x: f - s * 1.2, z, y, shop: { name: items ? 'Festivalkraam: ' + name : 'Vuurwerk Knallebal', sell: items ? 'ny' + k : 'fireworks', dead: false } });
+    detPerson(9100 + k, x + s * 0.3, z, y + 0.1, -s * Math.PI / 2, { at: [cx, cz], r: 170 });
+    const L = 3 + Math.floor(rng() * 4); for (let i = 0; i < L; i++) put(f - s * (2.6 + i * 0.85), z + 1.5 + (rng() - 0.5) * 0.4, s * Math.PI / 2 + (rng() - 0.5) * 0.6, 0.9 + rng() * 0.15);
+  });
+  awn.mesh(std({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }));
+  // ---------- light strings, standing tables, fire baskets, benches ----------
+  const poles = []; for (const [px, pz] of [[-42, -45], [-42, -15], [-42, 15], [42, -45], [42, -15], [42, 15], [-13, -58], [13, -28]]) { const x = cx + px, z = cz + pz; K.B(x - 0.12, 0, z - 0.12, x + 0.12, 7, z + 0.12, 0x2b2d33, true); K.G(x - 0.3, 7, z - 0.3, x + 0.3, 7.6, z + 0.3); poles.push([x, z]); }
+  const line = (a, b) => { const n = Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) / 1.3); for (let i = 1; i < n; i++) { const f = i / n; P.star = P.star || []; P.star.push({ x: lerp(a[0], b[0], f), y: y + 7 - Math.sin(f * Math.PI) * 2, z: lerp(a[1], b[1], f), color: new THREE.Color().setHSL((i * 0.13) % 1, 0.75, 0.6).multiplyScalar(2) }); } };
+  for (const [a, b] of [[0, 6], [3, 6], [0, 7], [3, 7], [1, 7], [4, 7], [0, 1], [1, 2], [3, 4], [4, 5]]) line(poles[a], poles[b]);
+  instChunks(new THREE.SphereGeometry(0.13, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }), P.star, { shadow: false, size: 200 });
+  const spots = []; for (let i = 0; i < 14; i++) { const x = cx + (i % 2 ? 1 : -1) * (14 + (i * 7) % 22), z = cz - 62 + Math.floor(i / 2) * 8.5; if (poles.some(p => Math.hypot(p[0] - x, p[1] - z) < 2)) continue; spots.push([x, z, 1.4]); P.c(x, 0, z, 0.4, 1, 0x7a4a2a); P.c(x, 1, z, 0.58, 0.06, 0xe8dcc0); for (let j = 0; j < 4; j++) P.c(x + Math.cos(j * 1.7) * 0.3, 1.06, z + Math.sin(j * 1.7) * 0.3, 0.035, 0.16, [0xffe08a, 0xffffff, 0xff8ac0, 0x8ad0ff][j]); addCircCol(x, z, 0.55, y, y + 1.1); const n = 3 + i % 3; for (let j = 0; j < n; j++) { const a = j / n * TAU + i; put(x + Math.cos(a) * 1.05, z + Math.sin(a) * 1.05, Math.atan2(-Math.cos(a), -Math.sin(a)), 0.92 + rng() * 0.14); } }
+  for (const [px, pz] of [[-10, -46], [10, -40], [-30, -56], [30, -56], [-33, 0], [33, 0]]) { const x = cx + px, z = cz + pz; P.c(x, 0, z, 0.55, 0.65, 0x2b2d33); P.c(x, 0.62, z, 0.6, 0.05, 0x44464f); addCircCol(x, z, 0.6, y, y + 1); NYF.fires.push([x, y + 0.75, z, 'fire', 16]); spots.push([x, z, 2]); for (let j = 0; j < 7; j++) { const a = j / 7 * TAU; put(x + Math.cos(a) * 1.7, z + Math.sin(a) * 1.7, Math.atan2(-Math.cos(a), -Math.sin(a)), 0.9 + rng() * 0.15); } }
+  // ---------- launch pads behind the clock ----------
+  NYF.pads = [-90, -60, -30, 0, 30, 60, 90].map(o => { const x = cx + o, z = cz + 118 + (Math.abs(o) < 40 ? 8 : 0), h = GY(x, z); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const u = x - 1.5 + i, v = z - 1 + j; gb.box(u - 0.4, h, v - 0.4, u + 0.4, h + 0.8, v + 0.4, 2, colHex(i % 2 ? 0x5a3c22 : 0x3a3f55)); P.c(u, h - y + 0.8, v, 0.2, 0.3, 0x15161e); } return [x, h + 1, z]; });
+  // ---------- the crowd in front of the stage and little groups everywhere else ----------
+  const dens = low ? 2.1 : SETTINGS.quality === 'medium' ? 1.4 : 1.08;
+  for (let z = cz + 43; z > cz + 4; z -= dens) for (let x = cx - 38; x < cx + 38; x += dens) { if (Math.abs(x - cx) < 1.7 || rng() < 0.06 + (cz + 43 - z) / 39 * 0.3) continue; const px = x + (rng() - 0.5) * 0.6, pz = z + (rng() - 0.5) * 0.6; if (Math.hypot(px - cx, pz - cz) < NYF.R - 10 && !spots.some(q => Math.hypot(q[0] - px, q[1] - pz) < q[2] + 0.9)) put(px, pz, (rng() - 0.5) * 0.5 - (px - cx) * 0.008, 0.88 + rng() * 0.2); }
+  for (let i = 0; i < (low ? 60 : SETTINGS.quality === 'medium' ? 170 : 300); i++) { const x = cx + (rng() - 0.5) * 76, z = cz - 74 + rng() * 76; if (Math.abs(x - cx) < 4.5 || Math.hypot(x - cx, z - cz) > NYF.R - 7 || spots.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + 2.2) || poles.some(p => Math.hypot(p[0] - x, p[1] - z) < 1.8)) continue; spots.push([x, z, 1]); const n = 2 + Math.floor(rng() * 4); for (let j = 0; j < n; j++) { const a = j / n * TAU + i; put(x + Math.cos(a) * 0.8, z + Math.sin(a) * 0.8, Math.atan2(-Math.cos(a), -Math.sin(a)) + (rng() - 0.5) * 0.4, 0.68 + (rng() < 0.2 ? 0 : 0.24) + rng() * 0.12); } }
+  const mat = nyMat(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color(), coats = [0x1c2a4a, 0xb02a30, 0x2b2d33, 0x3a6a4a, 0xd8a030, 0x6a3a7a, 0xc8c4ba, 0x2f6fb0, 0x7a5236, 0xe07a9a, 0x4a4f5a, 0xe8e4da], cells = new Map();
+  people.forEach((p, i) => { const k = Math.floor((p[0] - cx + 90) / 45) + ':' + Math.floor((p[1] - cz + 90) / 45) + ':' + (i * 7 % 4); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(p); });
+  const geos = [0, 1, 2, 3].map(nyPersonGeo);
+  for (const [k, l] of cells) { const im = new THREE.InstancedMesh(geos[+k.split(':')[2]], mat, l.length); l.forEach((p, i) => { q.setFromAxisAngle(_up, p[2]); m4.compose(v3.set(p[0], y, p[1]), q, sc.setScalar(p[3])); im.setMatrixAt(i, m4); im.setColorAt(i, c.set(coats[Math.floor(rng() * coats.length)])); }); im.castShadow = false; im.receiveShadow = true; im.computeBoundingSphere(); im.boundingSphere.radius += 2; scene.add(im); NYF.crowd.push(im); }
+  NYF.people = people.length;
+  // ---------- detailed people who really walk around, dance and play music ----------
+  const loops = [[[-3, -80], [-2, -20], [-2, 2], [2, 2], [3, -50], [3, -80]], [[-43, -50], [-44, 18], [-40, 18], [-39, -50]], [[43, 18], [44, -50], [39, -50], [40, 18]], [[-36, -50], [0, -52], [36, -48], [0, -54]], [[0, -10], [0, 38], [0.6, 38], [0.6, -12]], [[40, 24], [60, -22], [58, 6], [42, 20]], [[-60, -30], [-61, 8], [-56, 8], [-56, -30]]];
+  for (let n = 0; n < (low ? 10 : 24); n++) { const L = loops[n % loops.length].map(([a, b]) => ({ x: cx + a + (rng() - 0.5) * 1.2, z: cz + b + (rng() - 0.5) * 1.5 })); for (let s = 0; s < n % L.length; s++) L.push(L.shift()); const w = addWalker(9200 + n, y, L, 1 + rng() * 0.5); if (n % 3 === 0) giveDrink(w.hum, [0xffe08a, 0x8e2f3a][n % 2]); }
+  const beat = t => t * 6.597, far = { at: [cx, cz], r: 190 };
+  detPerson(9300, cx, sz0 + 6.3, y + T, Math.PI, { ...far, outfit: { skin: 0xb5764e, hair: 0x15100c, shirt: 0x15161e, pants: 0x22242e, shoes: 0xffffff, shorts: false, tank: false, long: true, bald: false, cap: 0xff3d81 }, pose: (h, t) => { h.hips.position.y += Math.abs(Math.sin(beat(t) / 2)) * 0.06; h.armL.rotation.x = -1.2 + Math.sin(beat(t) / 2) * 0.12; h.armR.rotation.x = NYF.cheer > 0.4 || Math.sin(t * 0.4) > 0.2 ? -2.8 + Math.sin(beat(t)) * 0.2 : -1.2; } });
+  for (let i = 0; i < 6; i++) { const u = [-10.5, -7.5, -4.6, 4.6, 7.5, 10.5][i]; detPerson(9310 + i, cx + u, sz0 + 2.4 + (i % 2) * 1.2, y + T, Math.PI, { ...far, outfit: { skin: SKINS[i % SKINS.length], hair: HAIRS[i % HAIRS.length], shirt: i % 2 ? 0xffd23a : 0xff3d81, pants: 0x15161e, shoes: 0xffffff, shorts: false, tank: false, long: true, bald: false }, pose: (h, t) => { const b = beat(t) / 2, k = Math.floor(t / 4) % 3; h.hips.position.y += Math.abs(Math.sin(b)) * 0.1; h.hips.rotation.y = Math.sin(b) * 0.35; h.legL.rotation.x = Math.max(0, Math.sin(b)) * -0.6; h.legR.rotation.x = Math.max(0, -Math.sin(b)) * -0.6; h.kneeL.rotation.x = Math.max(0, Math.sin(b)) * 0.9; h.kneeR.rotation.x = Math.max(0, -Math.sin(b)) * 0.9; h.armL.rotation.x = k === 0 ? -2.7 + Math.sin(b * 2) * 0.3 : k === 1 ? Math.sin(b) * 1.4 : -1.5; h.armR.rotation.x = k === 0 ? -2.7 - Math.sin(b * 2) * 0.3 : k === 1 ? -Math.sin(b) * 1.4 : -1.5; h.armL.rotation.z = k === 2 ? 0.9 + Math.sin(b) * 0.5 : 0.25; h.armR.rotation.z = k === 2 ? -0.9 - Math.sin(b) * 0.5 : -0.25; } }); }
+  P.flush(); gb.mesh(std({ vertexColors: true, roughness: 0.7 })); gl.mesh(NYF.bulbM = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.8, 0.9) }), false);
+  PLACES.nyfest = { x: cx, z: cz - NYF.R - 6 };
+}
+// ---------- the count-down board ----------
+function nyBoard(ms) {
+  const s = Math.ceil(ms / 1000), D = realDate(), tick = Math.floor(gameNow() / 500) % 2, key = s > 0 ? 's' + s : 'n' + tick; if (key === NYF.txt) return; NYF.txt = key;
+  const g = NYF.cv.getContext('2d'), F = '"Anton", Impact, "Arial Black", sans-serif', a = g.createLinearGradient(0, 0, 1024, 512); a.addColorStop(0, '#12062c'); a.addColorStop(1, '#2c0a3c'); g.fillStyle = a; g.fillRect(0, 0, 1024, 512); g.strokeStyle = '#ffd23a'; g.lineWidth = 12; g.strokeRect(10, 10, 1004, 492); g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowBlur = 24;
+  const T = (t, y, px, c) => { g.font = `900 ${px}px ${F}`; g.fillStyle = c; g.shadowColor = c; g.fillText(t, 512, y, 950); };
+  if (s <= 0) { T('GELUKKIG NIEUWJAAR!', 120, 92, tick ? '#ffffff' : '#ff3d81'); T(String(D.getFullYear()), 330, 280, tick ? '#ffd23a' : '#3fd0ff'); }
+  else if (s <= 60) { T(s <= 10 ? 'AFTELLEN MAAR!' : 'NOG EVEN…', 80, 66, '#ffffff'); T(String(s), 305, 360, s <= 10 ? '#ff3d81' : '#ffd23a'); }
+  else { const p = v => String(v).padStart(2, '0'); T('NOG TOT ' + nextYear(), 88, 76, '#ffffff'); T(`${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`, 265, 215, '#ffd23a'); T('uren      minuten      seconden', 425, 44, '#3fd0ff'); }
+  g.shadowBlur = 0; NYF.ctex.needsUpdate = true;
+}
+// ---------- the firework show: worked out from the clock, so everybody sees the same show at the same moment ----------
+// returns how wild it is: 0 = nothing, 1 = a shell now and then, 2 = short show, 3 = big show, 4 = the finale
+function nyPhase(ms, D) {
+  const h = D.getHours() + D.getMinutes() / 60, sec = (D.getMinutes() * 60 + D.getSeconds()) % 1800;
+  if (ms <= 0) return ms > -30000 ? 4 : ms > -540000 ? 3 : ms > -720000 ? 4 : h < 2 ? 1 : 0;
+  if (ms < 60000) return 0; // hold your breath
+  if (sec < 60) return 2; // a short show every half hour, also by day
+  return SUN_DIR.y < 0.02 ? 1 : 0;
+}
+function nyShow(ms, D) {
+  const slot = Math.floor(gameNow() / 250); if (NYF.slot == null || slot - NYF.slot > 6 || slot < NYF.slot) NYF.slot = slot - 1;
+  while (NYF.slot < slot) {
+    const n = ++NYF.slot, ph = nyPhase(ms, D); if (!ph) continue; const r = mulberry32((n * 2654435761) >>> 0), pads = NYF.pads, C = FW_NAMES, sec = Math.floor(n / 4), scene_ = Math.floor(sec / 12) % 7, col = C[Math.floor(sec / 12) * 3 % C.length], col2 = C[(Math.floor(sec / 12) * 5 + 2) % C.length];
+    const sh = (i, o) => { const p = pads[i]; fwShell(p[0], p[1], p[2], { S: 3, h: 115 + r() * 40, T: 2.1, dx: (r() - 0.5) * 24, dz: (r() - 0.5) * 16, ...o }); };
+    if (ph === 1) { if (n % 36 === 0) sh(1 + Math.floor(r() * 5), { kind: FW_SHELLS[Math.floor(r() * FW_SHELLS.length)], color: C[Math.floor(r() * C.length)] }); continue; }
+    if (ph === 2) { if (n % 5 === 0) sh(Math.floor(r() * 7), { kind: FW_SHELLS[Math.floor(n / 5) % FW_SHELLS.length], color: C[Math.floor(r() * C.length)] }); continue; }
+    // the big show: every 12 seconds another scene
+    const k = n % 48;
+    if (scene_ === 0) { if (n % 3 === 0) sh((n / 3) % 7, { kind: pickR(r, ['bol', 'wissel', 'dubbel', 'chrysant']), color: col, c2: col2 }); }               // a wave from left to right
+    else if (scene_ === 1) { if (k % 8 === 0) for (const i of [1, 3, 5]) sh(i, { kind: 'wilg', h: 125 + (i === 3 ? 25 : 0), S: 3.3, dx: 0, dz: 0 }); }     // three golden willows at a time
+    else if (scene_ === 2) { if (n % 2 === 0) { const i = (n / 2) % 7; sh(i, { kind: 'palm', color: i % 2 ? 'oranje' : 'groen', h: 80, S: 2.1, T: 1.6, dx: (i - 3) * 5 }); } }
+    else if (scene_ === 3) { if (k % 6 === 0) sh([3, 1, 5, 2, 4, 0, 6, 3][k / 6], { kind: ['hart', 'smiley', 'ster', 'vlinder', 'spiraal', 'saturnus', 'hart', 'ring'][k / 6], color: C[Math.floor(r() * C.length)], S: 3.4, dx: 0, dz: 0 }); }
+    else if (scene_ === 4) { if (n % 2 === 0) sh(Math.floor(r() * 7), { kind: n % 4 ? 'flikker' : 'knetter', color: 'zilver', h: 80 + r() * 70 }); }
+    else if (scene_ === 5) { if (k % 4 === 0) for (const i of [0, 6]) sh(i, { kind: 'kruis', color: col, dx: (i ? -1 : 1) * (10 + k), h: 95 + k, dz: 0 }); }     // crossing from both sides
+    else { if (k === 0) sh(3, { kind: 'jaar', color: 'goud', S: 4.4, h: 130, dx: 0, dz: 0 }); if (n % 3 === 0) sh(n % 2 ? 0 : 6, { kind: 'paardenstaart', h: 70, S: 1.8 }); }
+    if (ph === 4) { sh(Math.floor(r() * 7), { kind: pickR(r, ['bol', 'chrysant', 'wissel', 'knetter', 'saturnus', 'palm', 'dubbel']), color: C[Math.floor(r() * C.length)], h: 80 + r() * 95, S: 3 }); if (n % 16 === 0) sh(3, { kind: 'jaar', S: 4.6, h: 140, dx: 0, dz: 0 }); }
+    if (n % 6 === 0) for (const p of [pads[1], pads[5]]) for (let i = -2; i <= 2; i++) star(p[0], p[1], p[2], i * 7, 34, 0, { life: 1.9, size: 0.6, c: FW_COLORS[col], drag: 0.5, grav: 9, tail: 12, len: 0.4, type: 1 }); // a fan of comets low down
+  }
+}
+const pickR = (r, a) => a[Math.floor(r() * a.length)];
+// ---------- music: four on the floor with a little melody ----------
+function nyMusic(d, quiet) {
+  const t = performance.now() / 1000; if (!AUDIO.ctx || d > 230 || quiet) { NYF.stepT = t; return; }
+  if (t - NYF.stepT > 0.6) NYF.stepT = t; if (t < NYF.stepT) return; NYF.stepT += 60 / 126 / 4; const s = NYF.step++, b = s % 16, bar = Math.floor(s / 16), v = 0.16 * smooth(230, 25, d), root = [110, 87.3, 130.8, 98][bar % 4], brk = bar % 16 > 13;
+  if (b % 4 === 0 && !brk) AUDIO.tone(150, 0.2, 'sine', v * 2.4, 42); if (b % 4 === 2) AUDIO.tone(7200, 0.035, 'square', v * 0.09); if (b === 4 || b === 12) { AUDIO.tone(1900, 0.07, 'sawtooth', v * 0.16, 500); }
+  if (b % 4 !== 0) AUDIO.tone(root / (b % 4 === 3 ? 1 : 2), 0.11, 'sawtooth', v * 0.42);
+  const sc = [4, 5, 6, 8, 6, 5, 4, 3], on = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0]; if (on[b] && bar % 8 > 1) AUDIO.tone(root * sc[(b + bar) % 8] / (bar % 2 ? 1 : 1), 0.17, 'triangle', v * 0.5); if (brk) AUDIO.tone(220 + s % 32 * 28, 0.09, 'square', v * 0.12);
+}
+function nyNoise(vol) { // the murmur and cheering of a big crowd
+  if (!AUDIO.ctx || !AUDIO.noise) return;
+  if (!NYF.snd) { if (vol < 0.002) return; const c = AUDIO.ctx, s = c.createBufferSource(); s.buffer = AUDIO.noise; s.loop = true; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = 0.8; const g = c.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); g.connect(AUDIO.master); s.start(); NYF.snd = { g, f }; }
+  NYF.snd.g.gain.setTargetAtTime(vol, AUDIO.ctx.currentTime, 0.25); NYF.snd.f.frequency.setTargetAtTime(560 + NYF.cheer * 600, AUDIO.ctx.currentTime, 0.3);
+}
+function updateFestival(dt) {
+  const ms = nyMs(), s = Math.ceil(ms / 1000), D = realDate();
+  // everybody on the island hears the count-down
+  if (GAME.playing && ms > 0 && ms < 3600500) {
+    const say = (k, f) => { if (NYF.said !== k) { NYF.said = k; f(); } };
+    if (s <= 10) say('c' + s, () => { UI.banner(String(s), `Aftellen naar ${nextYear()}!`, 'win', 950); AUDIO.beep(s <= 3 ? 990 : 660, 0.18); });
+    else if ([3600, 1800, 600, 300, 60].includes(s)) say('m' + s, () => UI.banner(s === 60 ? 'Nog 1 minuut!' : s === 3600 ? 'Nog 1 uur!' : `Nog ${s / 60} minuten!`, `Kom naar het oud en nieuw-festival voor ${nextYear()} 🎆`, 'win', 5000));
+  }
+  if (!NYF.on) return;
+  const cam = camera.position, d = Math.hypot(cam.x - NYF.x, cam.z - NYF.z), near = d < 700, night = 1 - smooth(-0.05, 0.25, SUN_DIR.y), t = performance.now() / 1000, h = D.getHours();
+  if (GAME.playing && d < 1300) nyShow(ms, D);
+  const since = -ms / 1000, ph = nyPhase(ms, D), want = s <= 10 && s > 0 ? 0.6 : since >= 0 && since < 720 ? 1 : ph >= 2 ? 0.7 : 0.12 + 0.12 * Math.sin(t * 0.21); NYF.cheer += (want - NYF.cheer) * Math.min(1, dt * 3);
+  nyMusic(Math.hypot(ME.x - NYF.x, ME.z - NYF.z - 40), !GAME.playing || (s <= 10 && s > 0)); nyNoise(GAME.playing ? (0.035 + NYF.cheer * 0.16) * smooth(200, 40, d) : 0);
+  for (const m of NYF.crowd) m.visible = d < 520; if (!near) { for (const b of NYF.beams) b.visible = false; return; }
+  const U = NYF.uni; U.uT.value = t % 3600; U.uCheer.value = NYF.cheer; U.uGlow.value = night * 0.3; U.uFill.value = isNYD(D) && h >= 4 ? 0.35 : 1.01; const me = CARSIM || ME; U.uMe.value.set(me.x, me.z, 0, CARSIM ? 3.4 : 1.0);
+  nyBoard(ms); for (const [m, a, b] of NYF.mats) m.emissiveIntensity = lerp(a, b, night);
+  NYF.bulbM.color.setRGB(1.3 + 1.5 * night, 1 + 1.0 * night, 0.6 + 0.4 * night); NYF.cdM.color.setScalar(1.15 + 0.5 * night);
+  // the hands show the real time
+  const sec = D.getSeconds() + D.getMilliseconds() / 1000, mn = D.getMinutes() + sec / 60, hr = (D.getHours() % 12) + mn / 60, sj = Math.floor(sec) + smooth(0.8, 1, sec % 1); for (const [a, b, c] of NYF.hands) { a.rotation.z = -hr / 12 * TAU; b.rotation.z = -mn / 60 * TAU; c.rotation.z = -sj / 60 * TAU; }
+  NYF.ball.position.y = ms <= 0 ? NYF.ballY[1] : lerp(NYF.ballY[1], NYF.ballY[0], clamp(ms / 60000, 0, 1)); NYF.ball.rotation.y = t;
+  NYF.wheel.rotation.x = t * 0.09; for (const c of NYF.cabins) c.rotation.x = -t * 0.09 + Math.sin(t + c.position.y) * 0.04;
+  NYF.beams.forEach((b, i) => { b.visible = night > 0.05; b.material.uniforms.a.value = night * (0.16 + 0.1 * NYF.cheer); b.rotation.set(-0.35 + 0.35 * Math.sin(t * 0.8 + i * 0.7), 0, 0.5 * Math.sin(t * 0.55 + i * 1.3)); });
+  if (d < 130) for (const f of NYF.fires) if (Math.random() < dt * f[4]) FX.burst(f[3], f[0], f[1], f[2], 0, 1, 0, 1);
+  // confetti over the crowd at midnight
+  if (since >= 0 && since < 45 && Math.random() < dt * 60) for (let i = 0; i < 4; i++) star(NYF.x + (Math.random() - 0.5) * 70, NYF.y + 16 + Math.random() * 8, NYF.z + 5 + Math.random() * 38, Math.random() * 4 - 2, 1, Math.random() * 4 - 2, { life: 6, size: 0.12, c: fwCol('regenboog'), drag: 1.8, grav: 4, type: 2 });
 }
 
 // ======================= CHARACTER & CAR MODELS =======================
@@ -11099,11 +11384,25 @@ function fuelTick(dt) {
 }
 
 // ======================= DAY & NIGHT, FOOD / DRINK / ENERGY, SLEEPING =======================
-// One game day lasts 24 real minutes (1 game hour = 1 minute). A full food and drink bar lasts exactly one day.
+// The game runs on the real clock: when it is 15:00 in real life it is 15:00 on the island, and it is light when it is really light outside.
+// Food and drink still last 24 minutes (DAY_MS), otherwise you would hardly ever have to eat.
 const DAY_MS = 24 * 60000;
 const DAY = { off: 0 };
-// game hour 0..24; shared clock in multiplayer (sleeping only moves your own clock forward)
-function gameHour() { if (!GAME.playing) return 17.6; return (((gameNow() + DAY.off) / DAY_MS * 24 + 9) % 24 + 24) % 24; }
+function gameHour() { const d = realDate(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600 + d.getMilliseconds() / 36e5; }
+// real sunrise and sunset for today (the Netherlands, or roughly your own time zone elsewhere), in hours on your clock
+const SUNT = { key: '', up: 6.5, down: 20 };
+function sunTimes() {
+  const d = realDate(), key = d.toDateString(); if (key === SUNT.key) return SUNT; SUNT.key = key;
+  const off = -d.getTimezoneOffset() / 60, nl = off === 1 || off === 2, lat = (nl ? 52.1 : 40) * Math.PI / 180, lon = nl ? 5.2 : off * 15, n = (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5;
+  const B = TAU * (n - 81) / 364, eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B), dec = 0.4093 * Math.sin(TAU * (284 + n) / 365), noon = 12 + off - lon / 15 - eot / 60;
+  const w = Math.acos(clamp((Math.sin(-0.01454) - Math.sin(lat) * Math.sin(dec)) / (Math.cos(lat) * Math.cos(dec)), -1, 1)) / TAU * 24; SUNT.up = noon - w; SUNT.down = noon + w; return SUNT;
+}
+// the light in the game was made for a sun from 06:30 to 20:00: stretch the real day over that
+function sunHour(h = gameHour()) {
+  const { up, down } = sunTimes(), night = 24 - (down - up); if (h >= up && h <= down) return 6.5 + (h - up) / (down - up) * 13.5;
+  const p = h > down ? h - down : h + 24 - down; return (20 + (p < 1.6 ? p * 0.75 : night - p < 1.6 ? 10.5 - (night - p) * 0.75 : 1.2 + (p - 1.6) / Math.max(0.1, night - 3.2) * 8.1)) % 24;
+}
+const isDark = () => { const h = gameHour(), s = sunTimes(); return h < s.up || h > s.down; };
 const isNight = () => { const h = gameHour(); return h >= 21 || h < 6; };
 const fmtClock = h => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 
@@ -11205,27 +11504,25 @@ function homeSpot() {
 const canSleep = () => isNight() || gameHour() >= 20 || NEED.energy < 50;
 function homePrompt() {
   const s = homeSpot(); if (!s) return '';
-  if (s === 'bed') return WANT.stars > 0 ? 'Je kunt niet slapen terwijl de politie je zoekt' : canSleep() ? 'E · Slapen tot de ochtend' : 'Je bent nog niet moe (slapen kan vanaf 20:00)';
-  const day = Math.floor((gameNow() + DAY.off) / DAY_MS);
-  return NEED.fridgeDay === day ? 'De koelkast is leeg (morgen weer vol)' : 'E · Pak iets uit de koelkast (gratis)';
+  if (s === 'bed') return WANT.stars > 0 ? 'Je kunt niet slapen terwijl de politie je zoekt' : canSleep() ? 'E · Slapen (energie weer 100%)' : 'Je bent nog niet moe (slapen kan vanaf 20:00)';
+  const day = Math.floor(gameNow() / DAY_MS);
+  return NEED.fridgeDay === day ? 'De koelkast is leeg (over een tijdje weer vol)' : 'E · Pak iets uit de koelkast (gratis)';
 }
 function homeInput() {
   if (!INPUT.pressed.KeyE || MENU.open) return;
   const s = homeSpot(); if (!s) return;
   if (s === 'bed' && WANT.stars === 0 && canSleep()) sleep();
-  if (s === 'fridge') { const day = Math.floor((gameNow() + DAY.off) / DAY_MS); if (NEED.fridgeDay !== day) { NEED.fridgeDay = day; feed(40, 40, 0); UI.feed('Lekker! Eten +40 · Drinken +40', 'm'); AUDIO.tone(520, 0.1, 'triangle', 0.1); } }
+  if (s === 'fridge') { const day = Math.floor(gameNow() / DAY_MS); if (NEED.fridgeDay !== day) { NEED.fridgeDay = day; feed(40, 40, 0); UI.feed('Lekker! Eten +40 · Drinken +40', 'm'); AUDIO.tone(520, 0.1, 'triangle', 0.1); } }
 }
-// fade to black, wake up at 07:00 the next morning with full energy
+// fade to black, wake up with full energy; the clock is the real one, so it does not jump
 function sleep() {
   UI.sleeping = true; const el = $('sleepfade'); el.classList.add('on');
   setTimeout(() => {
-    const h = gameHour(), until = ((7 - h) + 24) % 24 || 24;
-    DAY.off += until / 24 * DAY_MS;
+    const until = 8;
     NEED.energy = 100; DRUNK.n = 0; NEED.food = Math.max(5, NEED.food - until * 1.2); NEED.drink = Math.max(5, NEED.drink - until * 1.4);
     if (OWN.furn.has('bed')) ME.hp = 100;
-    saveNeeds(); try { localStorage.setItem('lbt_dayoff', String(DAY.off)); } catch (e) { }
-    questEvent('sleep');
-    UI.banner('Goedemorgen!', `Het is ${fmtClock(gameHour())} · Energie 100%`, 'win', 2600);
+    saveNeeds(); questEvent('sleep');
+    UI.banner(gameHour() >= 5 && gameHour() < 12 ? 'Goedemorgen!' : 'Lekker geslapen!', `Het is ${fmtClock(gameHour())} · Energie 100%`, 'win', 2600);
   }, 1400);
   setTimeout(() => { el.classList.remove('on'); UI.sleeping = false; }, 2600);
 }
@@ -11241,7 +11538,7 @@ for (const pal of ['noon', 'gold', 'night']) for (const k in DN[pal]) DN[pal][k]
 const DN_LIGHT = new THREE.Vector3().copy(SUN_DIR);
 const MOON_DIR = new THREE.Vector3(0.35, 0.8, -0.45).normalize();
 function updateDayNight() {
-  const h = gameHour(); if (Math.abs(h - DN.lastH) < 0.002) return; DN.lastH = h;
+  const h = sunHour(); if (Math.abs(h - DN.lastH) < 0.002) return; DN.lastH = h;
   const ang = (h - 6.5) / 13.5 * Math.PI; // sunrise 06:30, sunset 20:00
   SUN_DIR.set(Math.cos(ang) * 0.8, Math.sin(ang) * 0.9, 0.45).normalize();
   const elev = SUN_DIR.y, dusk = smooth(-0.18, 0.04, elev), day = smooth(0.1, 0.5, elev);
@@ -11336,7 +11633,7 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 const QUEST_POOL = [
   { id: 'robshop', make() { const s = pick(SHOPS.filter(s => !s.sell && !s.dead)); return { title: `Overval ${s.name}`, desc: 'Richt op de winkelier en houd E ingedrukt.', reward: 380, target: s.door, on: (t, d) => t === 'rob_shop' && d === s }; } },
   { id: 'robped', make() { return { title: 'Beroof 2 voetgangers', desc: 'Richt op iemand op straat en houd E ingedrukt.', reward: 220, need: 2, on: t => t === 'rob_ped' }; } },
-  { id: 'market', make() { const s = pick(MARKET.stalls); return s ? { title: `Koop iets bij de marktkraam: ${s.name}`, desc: 'De markt is op het plein naast de kroeg (Mk op de kaart).', reward: 150, target: { x: s.x, z: s.z }, on: (t, d) => t === 'buy' && d.name === s.shop.name } : null; } },
+  { id: 'market', make() { const s = pick(MARKET.stalls.filter(q => q.shop.sell.startsWith('mk'))); return s ? { title: `Koop iets bij de marktkraam: ${s.name}`, desc: 'De markt is op het plein naast de kroeg (Mk op de kaart).', reward: 150, target: { x: s.x, z: s.z }, on: (t, d) => t === 'buy' && d.name === s.shop.name } : null; } },
   { id: 'light', make() { return PLACES.light ? { title: 'Ga naar de vuurtoren', desc: 'Punta Faro, aan de kust van het eiland.', reward: 260, target: PLACES.light, radius: 28 } : null; } },
   { id: 'tower', make() { return PLACES.tower ? { title: 'Klim naar de radiotoren op Monte Fuego', desc: 'Lopend, met een auto of met een helikopter.', reward: 360, target: PLACES.tower, radius: 30 } : null; } },
   { id: 'f1', make() { return TKS.f1 ? { title: 'Eindig in de top 3 van de F1-race', desc: 'Pak een F1-auto in de pitstraat van Circuito Solara.', reward: 450, target: TKS.f1.P[0], on: (t, d) => t === 'race' && d.kind === 'f1' && d.pos <= 3 } : null; } },
@@ -11366,7 +11663,8 @@ const QUEST_POOL = [
   { id: 'phone', make() { return { title: 'Laat de monteur je auto repareren', desc: 'Druk op P en bel Garage Rápido bij een kapotte auto.', reward: 160, on: t => t === 'phone_repair' }; } },
   // ---- fireworks ----
   { id: 'buyfw', make() { const s = SHOPS.find(s => s.sell === 'fireworks'); return s ? { title: 'Koop vuurwerk bij Vuurwerk Knallebal', desc: 'Vergeet de aansteker niet! (V op de kaart)', reward: 150, target: s.door, on: t => t === 'buy_fw' } : null; } },
-  { id: 'lightfw', when: () => dayOfYear() === YEAR_DAYS, make() { return { title: 'Steek een pot vuurwerk af', desc: 'Het is oudejaarsdag! Kies met T, steek aan met V.', reward: 250, on: (t, d) => t === 'fw_light' && d.kind === 'pot' }; } },
+  { id: 'nyfest', when: () => NYF.on, make() { return { title: 'Bezoek het oud en nieuw-festival', desc: 'Op de plek van de megakerstboom (NJ op de kaart).', reward: 200, target: { x: NYF.x, z: NYF.z }, radius: 60 }; } },
+  { id: 'lightfw', when: () => true, make() { return { title: 'Steek een pot vuurwerk af', desc: 'Kopen bij Vuurwerk Knallebal. Kies met T, steek aan met V.', reward: 250, on: (t, d) => t === 'fw_light' && d.kind === 'pot' }; } },
   // ---- school, skatepark & bikes ----
   { id: 'lesson', when: () => { const h = gameHour(); return h >= 7 && h < 14; }, make() { return SCHOOL.door ? { title: 'Volg een les op school', desc: 'Ga aan een tafeltje zitten in een klaslokaal (08:00–15:00).', reward: 200, target: SCHOOL.door, on: t => t === 'lesson' } : null; } },
   { id: 'skatepark', make() { return SKATE.cx != null ? { title: 'Ga naar de skatebaan', desc: 'Skate Solara, in de westelijke wijk (Sk op de kaart).', reward: 130, target: { x: SKATE.cx, z: SKATE.cz }, radius: 25 } : null; } },
@@ -11405,8 +11703,8 @@ const QUEST_POOL = [
   { id: 'duik', make() { return { title: 'Vind een schatkist onder water', desc: 'Huur duikspullen bij Koraalbaai (Du op de kaart) en zoek het scheepswrak.', reward: 380, target: DV.desk, on: t => t === 'schat' }; } },
   { id: 'ski', make() { return PISTE.top ? { title: 'Ski van Monte Blanco af', desc: 'Pak ski\'s op de top (Sl op de kaart) en ga van de start naar de FINISH.', reward: 320, target: PISTE.top, on: t => t === 'ski' } : null; } },
   { id: 'job', make() { return YARD.desk ? { title: 'Maak een baantje helemaal af', desc: 'Kies er een op het Werkplein (Wp op de kaart) of met je telefoon (P).', reward: 350, target: YARD.desk, on: t => t === 'job' } : null; } },
-  { id: 'ticket', when: () => { const h = gameHour(); return h >= 12 && h < 16 && !stTicketOk(); }, make() { return ST.booth ? { title: 'Koop een kaartje voor het voetbal', desc: 'Bij het stadion, van 13:00 tot 17:00 (St op de kaart).', reward: 120, target: ST.booth, on: t => t === 'ticket' } : null; } },
-  { id: 'match', when: () => stTicketOk() && gameHour() >= 17 && gameHour() < 20, make() { return { title: 'Kijk de voetbalwedstrijd', desc: 'Poort open om 19:00, aftrap om 20:00. Blijf zitten tot het eind.', reward: 300, target: ST.gate, on: t => t === 'match' }; } },
+  { id: 'ticket', when: () => stSalesOpen() && !stTicketOk(), make() { return ST.booth ? { title: 'Koop een kaartje voor het voetbal', desc: 'Bij het stadion (St op de kaart). Elk half uur is er een wedstrijd.', reward: 120, target: ST.booth, on: t => t === 'ticket' } : null; } },
+  { id: 'match', when: () => stTicketOk() && stHour() < 19.5, make() { return { title: 'Kijk de voetbalwedstrijd', desc: `Aftrap om ${stKick()}, de poort gaat 5 minuten eerder open. Blijf zitten tot het eind.`, reward: 300, target: ST.gate, on: t => t === 'match' }; } },
   { id: 'storm', when: () => WX.kind === 'regen' || WX.kind === 'onweer', make() { let t0 = 0; return { title: 'Sta 20 seconden buiten in de regen', desc: 'Niet in een auto en niet binnen. Lekker nat worden!', reward: 180, info: () => t0 ? `${Math.min(20, Math.floor((performance.now() - t0) / 1000))}/20 s` : '', check: () => { if (CARSIM || ME.dead || WX.rainVis < 0.4) { t0 = 0; return false; } if (!t0) t0 = performance.now(); return performance.now() - t0 >= 20000; } }; } },
   { id: 'night', when: () => isNight(), make() { return { title: 'Maak een nachtelijke wandeling langs het strand', desc: 'Loop (niet rijden) naar Playa Dorada.', reward: 180, target: { x: CX(3) + 80, z: CMAXZ + 25 }, radius: 22, vehicle: 'foot' }; } },
 ];
@@ -11458,32 +11756,43 @@ function questBlip() { const q = QUEST.cur; return q && q.target ? { x: q.target
 function loadQuests() { try { QUEST.done = parseInt(localStorage.getItem('lbt_quests_done'), 10) || 0; } catch (e) { QUEST.done = 0; } QUEST.cur = null; QUEST.nextT = gameNow() + 2500; }
 
 // ======================= CALENDAR + FIREWORKS =======================
-// A year has 12 days (one game day = 24 real minutes). Day 12 is New Year's Eve: that's when you may set off fireworks
-// (and in the first two hours of day 1). Buy them at Vuurwerk Knallebal, pick one with T, light it with V (you need a lighter).
-const YEAR_DAYS = 12;
-function dayNumber() { return Math.floor((gameNow() + DAY.off) / DAY_MS + 9 / 24); }
-function dayOfYear() { return ((dayNumber() % YEAR_DAYS) + YEAR_DAYS) % YEAR_DAYS + 1; }
-// years you've played: counts up every New Year (saved)
-function yearNumber() { try { return parseInt(localStorage.getItem('lbt_year'), 10) || 1; } catch (e) { return 1; } }
-const fireworksAllowed = () => { const d = dayOfYear(), h = gameHour(); return d === YEAR_DAYS || (d === 1 && h < 2); };
+// The game runs on the real date and time (see 08i_life.js). Fireworks may be lit all year round: buy them at Vuurwerk Knallebal
+// (or at the New Year festival), pick one with T, light it with V (you need a lighter).
+const realDate = () => new Date(gameNow());
+function dayNumber() { const d = realDate(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
+const isNYE = (d = realDate()) => d.getMonth() === 11 && d.getDate() === 31, isNYD = (d = realDate()) => d.getMonth() === 0 && d.getDate() === 1;
+const nextYear = () => { const d = realDate(); return isNYD(d) ? d.getFullYear() : d.getFullYear() + 1; };
 const FW_DEF = { name: 'Vuurwerk Knallebal', sign: 'VUURWERK', col: '#ff3d81', wall: 0x2a1f3a, pay: [300, 800], dur: 6, stars: 2, sell: 'fireworks' };
-const FW_COLORS = { rood: [3.2, 0.4, 0.35], groen: [0.4, 3, 0.6], blauw: [0.5, 0.9, 3.4], goud: [3.2, 2.2, 0.6], paars: [2.4, 0.6, 3.2], wit: [3, 3, 3], roze: [3.2, 0.9, 2.2] };
+const FW_COLORS = { rood: [2.6, 0.1, 0.08], groen: [0.1, 2.0, 0.18], blauw: [0.12, 0.35, 3.0], goud: [2.5, 1.25, 0.16], paars: [1.5, 0.14, 2.6], wit: [2.2, 2.2, 2.2], roze: [2.6, 0.22, 1.3], oranje: [2.7, 0.6, 0.05], turkoois: [0.06, 1.7, 1.9], zilver: [1.6, 1.8, 2.3] };
+const FW_NAMES = Object.keys(FW_COLORS);
 const FW_ITEMS = [
   { id: 'lighter', name: 'Aansteker', price: 5, info: 'Nodig om vuurwerk aan te steken', once: true },
-  ...['rood', 'groen', 'blauw', 'goud', 'paars', 'wit'].map(c => ({ id: 'pot_' + c, kind: 'pot', color: c, name: `Pot ${c}`, price: c === 'goud' ? 50 : 40, info: '8 knallende bollen in de lucht' })),
-  { id: 'pot_regenboog', kind: 'pot', color: 'regenboog', name: 'Pot regenboog', price: 70, info: '12 bollen in alle kleuren' },
+  ...['rood', 'groen', 'blauw', 'goud', 'paars', 'wit'].map(c => ({ id: 'pot_' + c, kind: 'pot', color: c, name: `Pot ${c}`, price: c === 'goud' ? 50 : 40, info: '8 schoten: bollen, staarten en geknetter', shots: 8, mix: ['bol', 'chrysant', 'knetter'] })),
+  { id: 'pot_regenboog', kind: 'pot', color: 'regenboog', name: 'Pot regenboog', price: 70, info: '12 schoten in alle kleuren', shots: 12, mix: ['bol', 'chrysant', 'wissel', 'ring'] },
+  { id: 'cake_flikker', kind: 'pot', color: 'zilver', name: 'Cake Flikkerstorm', price: 90, info: '16 schoten witte en groene flikkersterren', shots: 16, gap: 0.45, mix: ['flikker', 'flikker', 'kruis'], tilt: 0.3 },
+  { id: 'cake_goud', kind: 'pot', color: 'goud', name: 'Cake Gouden Regen', price: 120, info: '14 schoten met lange gouden treurwilgen', shots: 14, gap: 0.6, mix: ['wilg', 'wilg', 'palm'], tilt: 0.25 },
+  { id: 'cake_finale', kind: 'pot', color: 'regenboog', name: 'Showbox De Finale', price: 300, info: '50 schoten met alle effecten en een groot slot', shots: 50, gap: 0.32, mix: ['bol', 'palm', 'kruis', 'saturnus', 'wilg', 'flikker', 'chrysant', 'knetter', 'dubbel', 'wissel'], tilt: 0.38, big: 1.2, finale: true },
+  ...[['wilg', 'goud', 'Gouden Wilg', 'Lange gouden slierten tot bijna op de grond'], ['palm', 'oranje', 'Palmboom', 'Dikke gloeiende palmtakken'], ['hart', 'roze', 'Hart', 'Een groot hart in de lucht'], ['smiley', 'goud', 'Smiley', 'Een lachend gezicht'], ['ster', 'wit', 'Ster', 'Een vijfpuntige ster'], ['saturnus', 'blauw', 'Saturnus', 'Een bol met een ring eromheen'], ['spiraal', 'paars', 'Spiraal', 'Een draaiende sterrenspiraal'], ['vlinder', 'turkoois', 'Vlinder', 'Twee paar gekleurde vleugels'], ['jaar', 'goud', 'Nieuwjaar', 'Schrijft het nieuwe jaartal in de lucht']]
+    .map(([k, c, n, info]) => ({ id: 'pijl_' + k, kind: 'rocket', shell: k, color: c, name: `Vuurpijl ${n}`, price: k === 'jaar' ? 45 : 25, info })),
+  { id: 'candle_mix', kind: 'candle', color: 'regenboog', name: 'Romeinse kaars', price: 18, info: '10 gloeiende ballen met een staart' },
+  { id: 'whistle', kind: 'whistle', color: 'zilver', name: 'Gillende keukenmeid', price: 10, info: 'Vliegt gillend alle kanten op' },
+  { id: 'spinner', kind: 'spinner', color: 'regenboog', name: 'Grondbloem', price: 6, info: 'Draait over de grond en wisselt van kleur' },
+  { id: 'sparkler', kind: 'sparkler', color: 'goud', name: 'Sterretje', price: 3, info: '25 seconden vonkjes in je hand' },
+  { id: 'volcano', kind: 'fountain', color: 'goud', volcano: true, name: 'Vulkaan', price: 35, info: '15 seconden lava, vonken en geknetter' },
+  { id: 'roll', kind: 'roll', color: 'rood', name: 'Chinese rol', price: 40, info: '200 knallen achter elkaar met een klapper als slot' },
   { id: 'bang_rotje', kind: 'bang', power: 0.6, name: 'Rotje', price: 3, info: 'Klein maar luid' },
   { id: 'bang_strijker', kind: 'bang', power: 1, name: 'Strijker', price: 6, info: 'Harde knal' },
   { id: 'bang_cobra', kind: 'bang', power: 1.7, name: 'Cobra', price: 15, info: 'Enorme knal' },
   ...['rood', 'groen', 'goud', 'roze'].map(c => ({ id: 'fountain_' + c, kind: 'fountain', color: c, name: `Fonteintje ${c}`, price: 12, info: '8 seconden vonkenregen' })),
   { id: 'fountain_regenboog', kind: 'fountain', color: 'regenboog', name: 'Fonteintje regenboog', price: 18, info: 'Vonken in alle kleuren' },
 ];
-const FW = { active: [], sel: 0, light: null, lastDay: null, ambientT: 0 };
-const fwCol = c => c === 'regenboog' ? Object.values(FW_COLORS)[Math.floor(Math.random() * 7)] : FW_COLORS[c] || FW_COLORS.wit;
+const FW = { active: [], sel: 0, light: null, lastDay: null, ambientT: 0, queue: [], sent: null, seq: 0, seen: new Map(), booms: 0, count: 0 };
+const fwName = c => c === 'regenboog' ? FW_NAMES[Math.floor(Math.random() * FW_NAMES.length)] : FW_COLORS[c] ? c : 'wit';
+const fwCol = c => FW_COLORS[fwName(c)];
 const fwOwned = () => FW_ITEMS.filter(it => it.kind && (OWN.fw[it.id] || 0) > 0);
 // ---------- shop menu ----------
 function renderFireworksMenu(list, T) {
-  T('Vuurwerk Knallebal', fireworksAllowed() ? 'Het is oudejaarsdag: vandaag mag je afsteken! (T = kiezen, G = aansteken)' : `Afsteken mag alleen op dag ${YEAR_DAYS} (vandaag is dag ${dayOfYear()}). Kopen kan altijd.`);
+  T('Vuurwerk Knallebal', 'Vuurwerk mag altijd! T = kiezen · V = aansteken');
   for (const it of FW_ITEMS) {
     const n = it.once ? (OWN.lighter ? 1 : 0) : (OWN.fw[it.id] || 0);
     if (it.once && OWN.lighter) { menuRow(list, it.name, it.info, 'In bezit', false, () => { }); continue; }
@@ -11493,6 +11802,139 @@ function renderFireworksMenu(list, T) {
       saveOwned(); AUDIO.tone(700, 0.08, 'triangle', 0.08); questEvent('buy_fw'); renderMenu();
     });
   }
+}
+
+// ---------- the star engine: every spark flies on the GPU, so thousands of them with long tails cost almost nothing ----------
+// A star starts at p0 with speed v, slowed by the air (drag) and pulled down (grav). `lag` makes a copy run a bit behind: that draws its tail.
+const STARS = { N: 0, next: 0, lo: 1e9, hi: -1, mesh: null, t0: performance.now() };
+const starNow = () => (performance.now() - STARS.t0) / 1000;
+function initStars() {
+  const N = STARS.N = SETTINGS.quality === 'low' ? 14000 : SETTINGS.quality === 'medium' ? 30000 : 52000, g = new THREE.BufferGeometry();
+  const A = (n, k) => { const a = new THREE.BufferAttribute(new Float32Array(N * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
+  STARS.at = [A('position', 3), A('aV', 3), A('aT', 4), A('aC', 3), A('aD', 3), A('aK', 4)];
+  for (let i = 0; i < N; i++) STARS.at[2].array[i * 4] = -1e6;
+  STARS.u = { uT: { value: 0 }, uPR: { value: renderer.getPixelRatio() }, uDay: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, uniforms: STARS.u, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: `attribute vec3 aV, aC, aD; attribute vec4 aT, aK; uniform float uT, uPR; varying vec3 vC; varying float vA;
+      void main(){
+        float age = uT - aT.x, t = age - aT.z, life = aT.y; vA = 0.; vC = aC; gl_PointSize = 0.; gl_Position = vec4(2., 2., 2., 1.);
+        if (t < 0. || age > life) return;
+        float d = max(aK.y, .001), e = 1. - exp(-d * t), f = age / life, ty = aT.w, sd = aK.w;
+        vec3 p = position + (d < .05 ? aV * t : aV * e / d); p.y -= d < .05 ? .5 * aK.z * t * t : aK.z * (t - e / d) / d;
+        float a = 1. - smoothstep(.6, 1., f), s = aK.x;
+        if (ty > .5 && ty < 1.5) a *= mix(1., step(.45, fract(sin(floor(uT * 14. + sd * 40.) * 12.9 + sd * 78.) * 4375.)), smoothstep(.35, .6, f));   // glitter
+        else if (ty > 1.5 && ty < 2.5) { float k = step(.72, fract(uT * (2.2 + sd * 1.6) + sd * 9.)); a = k * (1. - smoothstep(.85, 1., f)); s *= 1. + k * .7; } // strobe
+        else if (ty > 2.5 && ty < 3.5) vC = mix(aC, aD, smoothstep(.38, .52, f));                                                                    // colour change
+        else if (ty > 3.5) { float c = step(.62, f); a = mix(a, step(.6, fract(sin(floor(uT * 26.) * 7.1 + sd * 311.) * 917.)), c); vC = mix(aC, aD, c); s *= mix(1., 1.35, c); } // crackle
+        vC = mix(vec3(2.6, 2.4, 2.), vC, smoothstep(0., .06, f + aT.z * 2.));
+        vA = a; vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
+        float ps = s * uPR * (620. / max(1., -mv.z)); vA *= min(1., ps / 1.3); gl_PointSize = clamp(ps, 1.3, 70.);
+      }`,
+    fragmentShader: `uniform float uDay; varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; if (d > 1. || vA < .01) discard;
+        float k = exp(-d * d * 3.2) - .04; gl_FragColor = vec4(vC * (k + .5 * smoothstep(.35, 0., d)) * vA, clamp(k * vA * uDay * 1.3, 0., 1.));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  STARS.mesh = new THREE.Points(g, mat); STARS.mesh.frustumCulled = false; STARS.mesh.renderOrder = 4; scene.add(STARS.mesh);
+  FW.light = new THREE.PointLight(0xffffff, 0, 260, 1.5); scene.add(FW.light);
+}
+// o: life, size, c, c2, drag, grav, type (0 plain, 1 glitter, 2 strobe, 3 colour change, 4 crackle), tail (number of copies), len (seconds the tail is long)
+function star(x, y, z, vx, vy, vz, o) {
+  if (!STARS.mesh) return;
+  const n = 1 + (o.tail || 0), [P, V, T, C, D, K] = STARS.at, t0 = starNow(), sd = Math.random(), c2 = o.c2 || o.c, len = o.len || 0.3;
+  for (let k = 0; k < n; k++) {
+    const i = STARS.next, q = n > 1 ? k / (n - 1) : 0, dim = k ? (1 - q) * 0.6 + 0.06 : 1; STARS.next = (i + 1) % STARS.N; if (i < STARS.lo) STARS.lo = i; if (i > STARS.hi) STARS.hi = i;
+    const a = i * 3, b = i * 4;
+    P.array[a] = x; P.array[a + 1] = y; P.array[a + 2] = z; V.array[a] = vx; V.array[a + 1] = vy; V.array[a + 2] = vz;
+    T.array[b] = t0; T.array[b + 1] = o.life; T.array[b + 2] = q * len; T.array[b + 3] = o.type || 0;
+    const tc = k && o.ct ? o.ct : o.c, td = k && o.ct ? o.ct : c2;
+    C.array[a] = tc[0] * dim; C.array[a + 1] = tc[1] * dim; C.array[a + 2] = tc[2] * dim; D.array[a] = td[0] * dim; D.array[a + 1] = td[1] * dim; D.array[a + 2] = td[2] * dim;
+    K.array[b] = o.size * (1 - q * 0.65); K.array[b + 1] = o.drag == null ? 1.3 : o.drag; K.array[b + 2] = o.grav == null ? 3 : o.grav; K.array[b + 3] = k ? (sd + k * 0.13) % 1 : sd;
+  }
+}
+function flushStars() {
+  STARS.u.uT.value = starNow(); STARS.u.uDay.value = smooth(-0.02, 0.2, SUN_DIR.y); STARS.u.uPR.value = renderer.getPixelRatio();
+  if (STARS.hi < 0) return;
+  for (const a of STARS.at) { if (a.clearUpdateRanges) { a.clearUpdateRanges(); a.addUpdateRange(STARS.lo * a.itemSize, (STARS.hi - STARS.lo + 1) * a.itemSize); } a.needsUpdate = true; }
+  STARS.lo = 1e9; STARS.hi = -1;
+}
+// ---------- shapes that are drawn flat in the sky, turned towards whoever is watching ----------
+const FW_SHAPES = {
+  hart: Array.from({ length: 64 }, (_, i) => { const a = i / 64 * TAU; return [Math.pow(Math.sin(a), 3), (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 16, 0]; }),
+  smiley: [...Array.from({ length: 48 }, (_, i) => [Math.cos(i / 48 * TAU), Math.sin(i / 48 * TAU), 0]), ...Array.from({ length: 17 }, (_, i) => { const a = Math.PI * (1.17 + 0.66 * i / 16); return [Math.cos(a) * 0.6, Math.sin(a) * 0.6, 1]; }), ...[-1, 1].flatMap(s => Array.from({ length: 6 }, (_, i) => [s * 0.34 + Math.cos(i / 6 * TAU) * 0.08, 0.3 + Math.sin(i / 6 * TAU) * 0.12, 2]))],
+  ster: Array.from({ length: 70 }, (_, i) => { const k = i / 70 * 10, j = Math.floor(k), f = k - j, P = n => { const a = Math.PI / 2 + n * Math.PI / 5, r = n % 2 ? 0.42 : 1; return [Math.cos(a) * r, Math.sin(a) * r]; }, a = P(j), b = P(j + 1); return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), 0]; }),
+  spiraal: Array.from({ length: 96 }, (_, i) => { const arm = i % 3, f = Math.floor(i / 3) / 32, a = arm / 3 * TAU + f * 4.4; return [Math.cos(a) * (0.12 + f * 0.9), Math.sin(a) * (0.12 + f * 0.9), arm]; }),
+  vlinder: Array.from({ length: 110 }, (_, i) => { const a = i / 110 * TAU, r = (Math.exp(Math.cos(a)) - 2 * Math.cos(4 * a) + Math.pow(Math.sin(a / 12), 5)) / 3.9; return [Math.sin(a) * r * 1.1, Math.cos(a) * r, i % 5 === 0 ? 1 : 0]; }),
+};
+function fwText(txt) { // letters made of stars, read from a tiny canvas
+  if (FW_SHAPES['t' + txt]) return FW_SHAPES['t' + txt];
+  const c = document.createElement('canvas'), w = c.width = 26 * txt.length, h = c.height = 44, g = c.getContext('2d', { willReadFrequently: true }), out = []; g.font = '900 42px "Arial Black", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(txt, w / 2, h / 2 + 2, w - 4);
+  const d = g.getImageData(0, 0, w, h).data; for (let y = 1; y < h; y += 3) for (let x = 1; x < w; x += 3) if (d[(y * w + x) * 4 + 3] > 120) out.push([(x - w / 2) / (h / 2), -(y - h / 2) / (h / 2), Math.floor(x / w * txt.length)]);
+  return FW_SHAPES['t' + txt] = out;
+}
+const smokeC = () => { const k = lerp(0.045, 0.45, smooth(-0.05, 0.2, SUN_DIR.y)); return [k, k, k * 1.15]; };
+const fwBall = (i, n) => { const u = 1 - 2 * (i + 0.5) / n, a = i * 2.39996 + Math.random() * 0.25, r = Math.sqrt(1 - u * u); return [Math.cos(a) * r, u, Math.sin(a) * r]; };
+const FW_SHELLS = ['bol', 'chrysant', 'wilg', 'palm', 'ring', 'saturnus', 'hart', 'smiley', 'ster', 'spiraal', 'vlinder', 'dubbel', 'flikker', 'knetter', 'kruis', 'wissel', 'paardenstaart', 'jaar'];
+// one shell bursts. S = size (1 = shop firework, 2 to 3 = professional)
+function fwBurst(kind, x, y, z, color, S = 1, col2) {
+  const Q = SETTINGS.quality === 'low' ? 0.5 : SETTINGS.quality === 'medium' ? 0.75 : 1, dist = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z); if (dist > 1500) return;
+  const n = v => Math.max(8, Math.round(v * Q)), tl = v => Math.round(v * Q), nm = fwName(color), c = FW_COLORS[nm], c2 = FW_COLORS[col2 ? fwName(col2) : fwName('regenboog')], sz = 0.42 + 0.36 * S, sp = 17 * S, gold = FW_COLORS.goud, W = FW_COLORS.wit;
+  const ball = (N, v, o, jit = 0.12) => { for (let i = 0; i < N; i++) { const b = fwBall(i, N), s = v * (1 - jit + Math.random() * jit * 2); star(x, y, z, b[0] * s, b[1] * s, b[2] * s, { ...o, life: o.life * (0.85 + Math.random() * 0.3) }); } };
+  const flat = (pts, v, o, cols) => { const a = Math.atan2(camera.position.x - x, camera.position.z - z), ca = Math.cos(a), sa = Math.sin(a); for (const [px, py, k] of pts) star(x, y, z, px * ca * v, py * v + 1.5, -px * sa * v, { ...o, c: cols ? cols[k % cols.length] : o.c }); };
+  const ring = (N, v, o, tx = 0.35, tz = 0.2) => { for (let i = 0; i < N; i++) { const a = i / N * TAU, X = Math.cos(a), Z = Math.sin(a); star(x, y, z, X * v, (X * tx + Z * tz) * v, Z * v, o); } };
+  let snd = 'boem';
+  switch (kind) {
+    case 'chrysant': ball(n(85), sp * 1.15, { life: 2.3, size: sz, c, drag: 1.25, grav: 2.6, tail: tl(9), len: 0.42, type: 1 }); ball(n(26), sp * 0.45, { life: 1.5, size: sz * 0.9, c: c2, tail: 2, len: 0.12 }); break;
+    case 'wilg': ball(n(70), sp * 0.95, { life: 4.4, size: sz * 0.95, c: gold, ct: [2.4, 1.15, 0.2], drag: 0.95, grav: 6.2, tail: tl(16), len: 1.15, type: 1 }); snd = 'diep'; break;
+    case 'palm': for (let i = 0; i < 13; i++) { const a = i / 13 * TAU, u = 0.35 + (i % 3) * 0.3, r = Math.sqrt(1.3 - u * u * 0.7); star(x, y, z, Math.cos(a) * r * sp, u * sp, Math.sin(a) * r * sp, { life: 3.1, size: sz * 1.5, c, ct: gold, drag: 0.9, grav: 7, tail: tl(26), len: 0.95 }); } ball(n(18), sp * 0.3, { life: 1.2, size: sz * 0.8, c: W, type: 4, c2: W }); snd = 'diep'; break;
+    case 'ring': ring(n(54), sp, { life: 2.1, size: sz * 1.1, c, tail: tl(3), len: 0.12, grav: 2 }, Math.random() - 0.5, Math.random() - 0.5); break;
+    case 'saturnus': ball(n(70), sp * 0.6, { life: 2.2, size: sz, c, grav: 2, tail: 1, len: 0.06 }); ring(n(60), sp * 1.35, { life: 2.3, size: sz, c: c2, grav: 2, tail: tl(3), len: 0.12 }); break;
+    case 'hart': flat(FW_SHAPES.hart, sp * 1.05, { life: 2.8, size: sz * 1.25, c, grav: 1.4, tail: 2, len: 0.09 }); break;
+    case 'smiley': flat(FW_SHAPES.smiley, sp * 1.05, { life: 2.9, size: sz * 1.25, grav: 1.4, tail: 1, len: 0.05 }, [gold, FW_COLORS.rood, FW_COLORS.blauw]); break;
+    case 'ster': flat(FW_SHAPES.ster, sp * 1.1, { life: 2.7, size: sz * 1.2, c, grav: 1.4, tail: 2, len: 0.09 }); break;
+    case 'spiraal': flat(FW_SHAPES.spiraal, sp * 1.15, { life: 2.7, size: sz * 1.15, grav: 1.4, tail: tl(4), len: 0.2 }, [c, c2, W]); break;
+    case 'vlinder': flat(FW_SHAPES.vlinder, sp * 1.15, { life: 2.8, size: sz * 1.15, grav: 1.4, tail: 2, len: 0.1 }, [c, c2]); break;
+    case 'jaar': flat(fwText(String(nextYear())), sp * 0.85, { life: 3.6, size: sz * 1.05, grav: 1, drag: 1.6, type: 1 }, [gold, W, FW_COLORS.roze, FW_COLORS.turkoois]); break;
+    case 'dubbel': ball(n(95), sp * 1.1, { life: 2.3, size: sz, c, tail: tl(3), len: 0.13 }); fwLater(0.28, () => { ball(n(60), sp * 0.6, { life: 1.9, size: sz, c: c2, tail: tl(2), len: 0.1 }); fwSound('boem', x, y, z, S * 0.7); }); break;
+    case 'flikker': ball(n(85), sp * 0.85, { life: 4.2, size: sz * 1.25, c: Math.random() < 0.5 ? W : c, drag: 1.5, grav: 2, type: 2 }, 0.4); break;
+    case 'knetter': ball(n(105), sp, { life: 2.5, size: sz, c, c2: [3.4, 3.1, 2.2], type: 4, tail: tl(2), len: 0.1 }, 0.25); fwLater(1.45, () => fwSound('knetter', x, y, z, S)); break;
+    case 'kruis': { const N = 9, T = 0.75, d = 1.0, e = 1 - Math.exp(-d * T); for (let i = 0; i < N; i++) { const b = fwBall(i, N), v = sp * 1.0; star(x, y, z, b[0] * v, b[1] * v, b[2] * v, { life: T, size: sz * 1.4, c: W, ct: c, drag: d, grav: 3, tail: tl(10), len: 0.35 }); const X = x + b[0] * v * e, Y = y + b[1] * v * e - 3 * (T - e), Z = z + b[2] * v * e; fwLater(T, () => { for (let j = 0; j < 6; j++) { const a = j / 6 * TAU, w = sp * 0.5; star(X, Y, Z, Math.cos(a) * w, Math.sin(a) * w, Math.sin(a * 2 + i) * w * 0.5, { life: 1.5, size: sz, c, tail: tl(7), len: 0.26 }); } }); } fwLater(T, () => fwSound('knetter', x, y, z, S * 0.7)); break; }
+    case 'wissel': ball(n(120), sp * 1.05, { life: 2.7, size: sz * 1.05, c, c2, type: 3, grav: 2.4, tail: tl(2), len: 0.1 }, 0.05); break;
+    case 'paardenstaart': for (let i = 0; i < n(46); i++) { const a = Math.random() * TAU, r = Math.random() * 0.45; star(x, y, z, Math.cos(a) * r * sp, (0.5 + Math.random() * 0.4) * sp, Math.sin(a) * r * sp, { life: 3.8, size: sz, c: gold, ct: [2.4, 1.1, 0.2], drag: 0.8, grav: 8, tail: tl(14), len: 0.9, type: 1 }); } snd = 'diep'; break;
+    default: ball(n(120), sp, { life: 2.1, size: sz * 1.05, c, tail: tl(2), len: 0.1 }); ball(n(30), sp * 0.4, { life: 1.4, size: sz * 0.9, c: c2 });
+  }
+  ball(10, 5 * S, { life: 0.35, size: sz * 2.2, c: W, drag: 3, grav: 0 }); // the flash in the middle
+  if (dist < 420) for (let i = 0; i < 5; i++) FX.emit(x, y, z, (Math.random() - 0.5) * 5 * S, (Math.random() - 0.3) * 4 * S, (Math.random() - 0.5) * 5 * S, 3, 2.5 * S, ...smokeC(), -0.1, 0.8); // smoke that drifts away
+  fwFlash(x, y, z, kind === 'wilg' ? gold : c, S); fwSound(snd, x, y, z, S); FW.count++;
+}
+// ---------- sound: the bang arrives later when it is far away, just like in real life ----------
+function fwSound(type, x, y, z, S = 1) {
+  const ctx = AUDIO.ctx; if (!ctx || !AUDIO.noise || FW.booms > 9) return;
+  const d = Math.hypot(x - AUDIO.L.x, y - AUDIO.L.y, z - AUDIO.L.z); if (d > 900) return;
+  const at = AUDIO.at(x, y, z), g0 = clamp(S * 1.1 / (1 + d / 75), 0, 1.3), t = ctx.currentTime + Math.min(2.2, d / 340), out = AUDIO.out(g0, at.pan); FW.booms++; setTimeout(() => FW.booms--, 260);
+  const nz = (t, len, f0, f1, vol, ty = 'lowpass') => { const s = ctx.createBufferSource(); s.buffer = AUDIO.noise; const f = ctx.createBiquadFilter(); f.type = ty; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random()); s.stop(t + len + 0.02); };
+  if (type === 'knetter') { for (let i = 0; i < 16; i++) nz(t + Math.random() * 0.9, 0.035, 5200, 2600, 0.35, 'highpass'); return; }
+  if (type === 'plop') { nz(t, 0.16, 900, 200, 0.6); return; }
+  const deep = type === 'diep' ? 0.7 : 1; nz(t, 0.09, 6000, 1500, 0.5); nz(t, 0.8 / deep, 900 * deep, 90, 1);
+  const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(105 * deep, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.5); const g = ctx.createGain(); g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6 / deep); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.9);
+}
+function fwBoom(x, y, z, vol) { fwSound('boem', x, y, z, vol); }
+function fwFlash(x, y, z, c, k) {
+  if (!FW.light) return; const hg = Math.max(0.5, y - Math.max(0, heightAt(x, z))), I = Math.min(2200 * k * k, 25 + 5 * Math.pow(hg, 1.5)); if (I < FW.light.intensity * 0.6) return;
+  FW.light.position.set(x, y, z); FW.light.color.setRGB(Math.min(1, c[0] / 3), Math.min(1, c[1] / 3), Math.min(1, c[2] / 3)); FW.light.intensity = Math.min(16000, I);
+}
+const fwLater = (s, f) => FW.queue.push([starNow() + s, f]);
+// a shell goes up with a glowing tail and bursts at height h; dx/dz = how far it drifts
+function fwShell(x, y, z, o = {}) {
+  const S = o.S || 1, h = o.h || 34, G = 9.8, T = o.T || 1.0 + h / 75, vy = h / T + 0.5 * G * T, vx = (o.dx || 0) / T, vz = (o.dz || 0) / T;
+  const go = () => {
+    star(x, y, z, vx, vy, vz, { life: T, size: 0.5 * Math.sqrt(S) + 0.1, c: [3, 2.2, 1.1], ct: o.tailCol || [2.6, 1.3, 0.3], drag: 0.001, grav: G, tail: SETTINGS.quality === 'low' ? 7 : 18, len: 0.3, type: 1 });
+    if (o.sound !== false) { fwSound('plop', x, y, z, S); if (Math.random() < 0.3 && Math.hypot(x - ME.x, z - ME.z) < 260) AUDIO.tone(700, T * 0.9, 'sine', 0.018, 2300); }
+    fwLater(T, () => fwBurst(o.kind || 'bol', x + (o.dx || 0), y + h, z + (o.dz || 0), o.color || 'regenboog', S, o.c2));
+  };
+  if (o.delay) fwLater(o.delay, go); else go();
 }
 // ---------- lighting your own ----------
 function fwInput() {
@@ -11504,80 +11946,115 @@ function fwInput() {
   OWN.fw[it.id]--; saveOwned();
   const fx = Math.sin(ME.yaw), fz = Math.cos(ME.yaw), x = ME.x + fx * 1.2, z = ME.z + fz * 1.2;
   placeFirework(it, x, surfaceAt(x, z, ME.y + 0.5), z, true);
-  FX.burst('fire', ME.x + fx * 0.5, ME.y + 1.0, ME.z + fz * 0.5, 0, 1, 0, 3);
-  if (!fireworksAllowed()) { UI.feed(`Vuurwerk mag alleen op dag ${YEAR_DAYS}! De politie komt eraan`, 'k'); ensureWanted(1); }
-  else questEvent('fw_light', it);
+  FW.sent = [++FW.seq, FW_ITEMS.indexOf(it), r2(x), r2(z)];
+  FX.burst('fire', ME.x + fx * 0.5, ME.y + 1.0, ME.z + fz * 0.5, 0, 1, 0, 3); questEvent('fw_light', it);
 }
-const FW_GEO = {};
-function placeFirework(it, x, y, z, mine) {
-  const c = fwCol(it.color === 'regenboog' ? 'roze' : it.color), col = new THREE.Color(Math.min(1, c[0] / 3), Math.min(1, c[1] / 3), Math.min(1, c[2] / 3));
-  let mesh = null;
-  if (mine) {
-    const g = it.kind === 'pot' ? new THREE.CylinderGeometry(0.28, 0.3, 0.45, 12) : it.kind === 'fountain' ? new THREE.ConeGeometry(0.18, 0.4, 10) : new THREE.CylinderGeometry(0.035, 0.035, it.kind === 'bang' ? 0.12 + it.power * 0.06 : 0.2, 8);
-    mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })); mesh.position.set(x, y + (it.kind === 'pot' ? 0.22 : 0.15), z); scene.add(mesh);
+// friends see (and hear) what you light: the last one you lit travels along with your position
+function fwPresence(p) { if (FW.sent) p.fw = FW.sent; }
+function fwRemote() {
+  for (const [id, r] of REMOTE) {
+    const f = r.pres && r.pres.fw; if (!Array.isArray(f) || !r.d.ok) continue;
+    const old = FW.seen.get(id); if (old === f[0]) continue; FW.seen.set(id, f[0]); if (old == null && f[0] !== 1) continue; // lit before you came in
+    const it = FW_ITEMS[f[1] | 0], x = +f[2], z = +f[3]; if (!it || !it.kind || !(Math.hypot(x - r.d.x, z - r.d.z) < 25) || FW.active.length > 40) continue;
+    placeFirework(it, x, surfaceAt(x, z, r.d.y + 0.5), z, false, r);
   }
-  FW.active.push({ it, x, y, z, t: 0, fuse: mine ? (it.kind === 'bang' ? 1.4 : 2.2) : 0, mesh, shots: it.kind === 'pot' ? (it.color === 'regenboog' ? 12 : 8) : 0, next: 0, shells: [] });
 }
-// ---------- effects ----------
-function fwBoom(x, y, z, vol) { AUDIO.crash(x, y, z, vol); setTimeout(() => AUDIO.tone(55 + Math.random() * 30, 0.35, 'sine', 0.12 * Math.min(1, vol)), 30); }
-function fwFlash(x, y, z, c, k) {
-  if (!FW.light) { FW.light = new THREE.PointLight(0xffffff, 0, 120, 1.6); scene.add(FW.light); }
-  FW.light.position.set(x, y, z); FW.light.color.setRGB(c[0] / 3, c[1] / 3, c[2] / 3); FW.light.intensity = 1800 * k;
+// ---------- the fireworks themselves as little models: printed labels, tubes, fuses, a bottle for the rockets ----------
+const FW_TEX = {};
+function fwLabel(it) {
+  if (FW_TEX[it.id]) return FW_TEX[it.id];
+  const c = fwCol(it.color === 'regenboog' ? 'paars' : it.color || 'rood'), h = k => `rgb(${c.map(v => Math.round(Math.min(1, v / 3.2) * 255 * k)).join(',')})`;
+  return FW_TEX[it.id] = canvasTex(256, 128, (g, w, H) => {
+    const a = g.createLinearGradient(0, 0, 0, H); a.addColorStop(0, h(0.9)); a.addColorStop(1, h(0.35)); g.fillStyle = a; g.fillRect(0, 0, w, H);
+    g.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 12; i++) { g.save(); g.translate((i * 67) % w, (i * 41) % H); g.rotate(i); for (let k = 0; k < 4; k++) { g.rotate(Math.PI / 4); g.fillRect(-9, -0.8, 18, 1.6); } g.restore(); }
+    g.fillStyle = '#12131c'; g.fillRect(0, H * 0.32, w, H * 0.4); g.strokeStyle = '#ffd23a'; g.lineWidth = 4; g.strokeRect(-6, H * 0.32, w + 12, H * 0.4);
+    g.fillStyle = '#fff'; g.font = '900 30px "Anton", Impact, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(it.name.toUpperCase(), w / 2, H * 0.53, w - 14);
+  });
 }
-function shellBurst(x, y, z, color) {
-  const n = 110, sp = 13 + Math.random() * 5;
-  for (let i = 0; i < n; i++) {
-    const u = Math.random() * 2 - 1, a = Math.random() * TAU, r = Math.sqrt(1 - u * u), s = sp * (0.85 + Math.random() * 0.3), c = fwCol(color);
-    FX.emit(x, y, z, r * Math.cos(a) * s, u * s, r * Math.sin(a) * s, 1.5 + Math.random() * 0.8, 0.9 + Math.random() * 0.5, c[0], c[1], c[2], 4, 1.3);
+function fwModel(it) {
+  const g = new THREE.Group(), M = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  const lab = new THREE.MeshStandardMaterial({ map: fwLabel(it), roughness: 0.55 }), S = (c, r = 0.7) => new THREE.MeshStandardMaterial({ color: c, roughness: r }), Cy = (a, b, h, n = 12) => new THREE.CylinderGeometry(a, b, h, n);
+  let fuse = 0.4;
+  if (it.kind === 'pot') {
+    const n = it.shots > 30 ? 6 : it.shots > 12 ? 4 : 3, w = 0.17 * n + 0.06, h = it.shots > 30 ? 0.5 : 0.36;
+    M(new THREE.BoxGeometry(w, h, w), lab, 0, h / 2); M(new THREE.BoxGeometry(w + 0.03, 0.03, w + 0.03), S(0x1b1c24), 0, 0.015);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const x = (i - (n - 1) / 2) * 0.17, z = (j - (n - 1) / 2) * 0.17; M(Cy(0.07, 0.07, 0.05, 10), S(0xc9a24a), x, h + 0.02, z); M(Cy(0.052, 0.052, 0.052, 10), S(0x1a1410), x, h + 0.022, z); }
+    fuse = h + 0.08;
+  } else if (it.kind === 'rocket') {
+    M(Cy(0.06, 0.07, 0.2), new THREE.MeshStandardMaterial({ color: 0x2f8f5a, transparent: true, opacity: 0.6, roughness: 0.1 }), 0, 0.1); M(Cy(0.025, 0.05, 0.1), new THREE.MeshStandardMaterial({ color: 0x2f8f5a, transparent: true, opacity: 0.6, roughness: 0.1 }), 0, 0.25);
+    const r = g.rocket = new THREE.Group(); g.add(r); const add = (o, y) => { g.remove(o); o.position.set(0, y, 0); r.add(o); };
+    add(M(Cy(0.008, 0.008, 0.9, 5), S(0xb08850)), 0.5); add(M(Cy(0.05, 0.05, 0.3), lab), 0.92); add(M(new THREE.ConeGeometry(0.065, 0.14, 12), S(0xd8322a)), 1.14); add(M(Cy(0.052, 0.052, 0.02), S(0xffd23a)), 0.79); fuse = 0.76;
+  } else if (it.kind === 'candle') { for (let i = 0; i < 7; i++) M(Cy(0.045, 0.045, 0.1), S(i % 2 ? 0xffffff : 0x2f6fd0), 0, 0.05 + i * 0.1); M(Cy(0.09, 0.12, 0.08), S(0x8a6a42), 0, 0.04); fuse = 0.74; }
+  else if (it.kind === 'fountain') { const k = it.volcano ? 1.8 : 1; M(new THREE.ConeGeometry(0.17 * k, 0.42 * k, 16, 1, true), lab, 0, 0.21 * k); M(Cy(0.02 * k, 0.045 * k, 0.05), S(0x1a1410), 0, 0.4 * k); M(Cy(0.19 * k, 0.19 * k, 0.03, 16), S(0x1b1c24), 0, 0.015); fuse = 0.44 * k; }
+  else if (it.kind === 'spinner') { M(Cy(0.06, 0.06, 0.03, 8), S(0xd8322a), 0, 0.03); for (let i = 0; i < 4; i++) M(Cy(0.018, 0.018, 0.09, 6).rotateZ(Math.PI / 2), S([0xffd23a, 0x3fa7e6][i % 2]), Math.cos(i * Math.PI / 2) * 0.06, 0.03, Math.sin(i * Math.PI / 2) * 0.06).rotation.y = i * Math.PI / 2 + 1.57; fuse = 0.06; }
+  else if (it.kind === 'sparkler') { M(Cy(0.004, 0.004, 0.42, 5), S(0x8a8d95, 0.3), 0, 0.21); M(Cy(0.01, 0.01, 0.26, 6), S(0x55565c), 0, 0.3); fuse = 0.43; }
+  else if (it.kind === 'roll') { for (let i = 0; i < 40; i++) { const a = i * 0.5, r = 0.07 + i * 0.006; const m = M(Cy(0.016, 0.016, 0.07, 6), S(0xc8202a), Math.cos(a) * r, 0.04, Math.sin(a) * r); m.rotation.z = 0.2; } M(Cy(0.05, 0.05, 0.1), lab, 0.36, 0.05); fuse = 0.09; }
+  else if (it.kind === 'whistle') { M(Cy(0.02, 0.02, 0.16, 8), lab, 0, 0.08); fuse = 0.17; }
+  else { const p = it.power, b = M(Cy(0.022 * (0.7 + p * 0.5), 0.022 * (0.7 + p * 0.5), 0.1 + p * 0.07, 10), lab, 0, 0.03); b.rotation.z = Math.PI / 2; const e = M(Cy(0.004, 0.004, 0.06, 4), S(0x6f8f4a), 0.09 + p * 0.03, 0.045); e.rotation.z = -1; fuse = 0.06; }
+  M(Cy(0.005, 0.005, 0.07, 4), S(0x5f9a4a), 0.02, fuse).rotation.z = -0.5; g.fuse = fuse + 0.03; return g;
+}
+function placeFirework(it, x, y, z, mine, r) {
+  const mesh = fwModel(it); mesh.position.set(x, y, z); mesh.rotation.y = Math.random() * 6; scene.add(mesh);
+  FW.active.push({ it, x, y, z, t: 0, fuse: it.kind === 'sparkler' ? 0.3 : it.kind === 'bang' ? 1.4 : 2.2, mesh, shots: it.shots || 0, next: 0, mine, r, seed: Math.random() * 9 });
+}
+function fwTick(f, dt, lt) { // returns true when it's finished
+  const it = f.it, k = it.kind, R = Math.random, top = f.y + f.mesh.fuse, near = Math.hypot(f.x - camera.position.x, f.z - camera.position.z) < 220;
+  if (k === 'pot') {
+    if (f.shots > 0 && lt >= f.next) {
+      const n = it.shots - f.shots, last = it.finale && f.shots <= 10; f.shots--; f.next = lt + (last ? 0.12 : (it.gap || 0.62) * (0.8 + R() * 0.4));
+      const a = it.tilt ? (n % 7 - 3) / 3 * it.tilt : 0, w = f.mesh.rotation.y, h = (26 + R() * 9) * (it.big || 1);
+      fwShell(f.x, f.y + 0.4, f.z, { kind: it.mix[n % it.mix.length], color: it.color, S: last ? 1.35 : it.big || 1, h, dx: Math.sin(w) * a * h + R() * 3 - 1.5, dz: Math.cos(w) * a * h + R() * 3 - 1.5 });
+      for (let i = 0; i < 8; i++) star(f.x, top, f.z, R() * 4 - 2, 5 + R() * 7, R() * 4 - 2, { life: 0.35, size: 0.14, c: FW_COLORS.goud, grav: 9 }); f.mesh.scale.y = 0.93; setTimeout(() => { f.mesh.scale.y = 1; }, 70);
+    }
+    return f.shots <= 0 && lt > f.next + 3;
   }
-  for (let i = 0; i < 25; i++) FX.emit(x, y, z, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, 0.6 + Math.random() * 0.6, 0.5, 3, 3, 2.6, 2, 2);
-  fwFlash(x, y, z, fwCol(color), 1); fwBoom(x, y, z, 1.4);
+  if (k === 'rocket') { if (!f.go) { f.go = 1; f.mesh.rocket.visible = false; AUDIO.tone(420, 1.1, 'sawtooth', near ? 0.03 : 0, 1900); fwShell(f.x, f.y + 0.9, f.z, { kind: it.shell, color: it.color, S: 1.25, h: 44 + R() * 8, dx: R() * 6 - 3, dz: R() * 6 - 3 }); } return lt > 5; }
+  if (k === 'candle') { if (lt >= f.next && f.next < 9.5) { f.next = lt + 0.95; const c = fwCol(it.color), h = 15 + R() * 4; star(f.x, top, f.z, R() * 2 - 1, h, R() * 2 - 1, { life: 1.8, size: 0.34, c, drag: 0.3, grav: 9, tail: 18, len: 0.28, ct: [2.6, 1.6, 0.5] }); fwSound('plop', f.x, f.y, f.z, 0.8); } if (near && R() < dt * 40) star(f.x, top, f.z, R() - 0.5, 2 + R() * 2, R() - 0.5, { life: 0.5, size: 0.09, c: FW_COLORS.goud, grav: 6 }); return lt > 11.5; }
+  if (k === 'fountain') {
+    const L = it.volcano ? 15 : 8, p = it.volcano ? 1.5 + 0.5 * Math.sin(lt * 1.7) : 1;
+    if (lt < L && near) {
+      f.acc = (f.acc || 0) + dt * (it.volcano ? 130 : 85); while (f.acc >= 1) { f.acc--; const c = fwCol(it.color), a = R() * TAU, s = R() * 1.3 * p; star(f.x, top, f.z, Math.cos(a) * s, (6 + R() * 3.5) * p, Math.sin(a) * s, { life: 1.0 + R() * 0.5, size: 0.13 * p, c: it.volcano && R() < 0.35 ? FW_COLORS.rood : c, c2: FW_COLORS.wit, drag: 0.5, grav: 9, tail: 4, len: 0.1, type: R() < 0.3 ? 4 : 1 }); }
+      if (R() < dt * 9) AUDIO.tone(2400 + R() * 900, 0.04, 'sawtooth', 0.008); if (it.volcano && R() < dt * 3) fwSound('knetter', f.x, f.y, f.z, 0.5); if (R() < dt * 4) FX.burst('smoke', f.x, top, f.z, 0, 1, 0, 1); fwFlash(f.x, f.y + 2.5, f.z, fwCol(it.color), 0.2 * p);
+    }
+    return lt > L + 0.8;
+  }
+  if (k === 'sparkler') {
+    const h = f.mine ? PLAYER : f.r && f.r.hum; if (h && lt < 25) { h.root.updateMatrixWorld(true); const q = _v1.set(0, -0.62, 0.06); h.armR.localToWorld(q); f.x = q.x; f.y = q.y; f.z = q.z; f.mesh.position.copy(q); const u = 0.43 - lt / 25 * 0.26; if (near) { f.acc = (f.acc || 0) + dt * 70; while (f.acc >= 1) { f.acc--; const b = fwBall(Math.floor(R() * 60), 60), s = 1.4 + R() * 1.6; star(f.x, f.y + u, f.z, b[0] * s, b[1] * s, b[2] * s, { life: 0.22 + R() * 0.2, size: 0.055, c: [3.2, 2.5, 1.2], drag: 4, grav: 3, tail: 4, len: 0.06 }); } if (R() < dt * 8) AUDIO.tone(4200 + R() * 1500, 0.02, 'square', 0.004); fwFlash(f.x, f.y + 0.6, f.z, FW_COLORS.goud, 0.12); } }
+    return lt >= 25 || !h || (f.mine && (CARSIM || ME.dead));
+  }
+  if (k === 'spinner') { const a = lt * 26, s = Math.min(1, lt) * 1.4; f.x += Math.cos(lt * 1.9 + f.seed) * s * dt; f.z += Math.sin(lt * 2.3 + f.seed) * s * dt; f.mesh.position.set(f.x, f.y + 0.03 + Math.abs(Math.sin(lt * 5)) * 0.05, f.z); f.mesh.rotation.y = a; const c = FW_COLORS[FW_NAMES[Math.floor(lt * 1.3 + f.seed) % FW_NAMES.length]]; if (near && lt < 7) for (let i = 0; i < 3; i++) { const q = a + i * TAU / 3; star(f.x, f.y + 0.08, f.z, Math.cos(q) * 5, 0.6 + R(), Math.sin(q) * 5, { life: 0.5, size: 0.1, c, drag: 2, grav: 4, tail: 4, len: 0.09 }); } if (near && R() < dt * 14) AUDIO.tone(900 + R() * 500, 0.05, 'sawtooth', 0.012); fwFlash(f.x, f.y + 0.7, f.z, c, 0.15); return lt > 7; }
+  if (k === 'roll') { const n = Math.min(200, Math.floor(lt * 30)); while (f.next < n) { f.next++; if (near && f.next % 2 === 0) { const a = f.next * 0.4, q = 0.35 * (1 - f.next / 220), x = f.x + Math.cos(a) * q, z = f.z + Math.sin(a) * q; for (let i = 0; i < 5; i++) star(x, f.y + 0.08, z, R() * 5 - 2.5, 1 + R() * 4, R() * 5 - 2.5, { life: 0.25, size: 0.12, c: [3.3, 2.4, 1], grav: 9 }); if (f.next % 4 === 0) fwSound('plop', x, f.y, z, 1.3); if (R() < 0.15) FX.burst('smoke', x, f.y + 0.2, z, 0, 1, 0, 1); star(x, f.y + 0.1, z, R() * 3 - 1.5, 2 + R() * 2, R() * 3 - 1.5, { life: 1.6, size: 0.05, c: [1.6, 0.1, 0.1], drag: 1.5, grav: 5 }); } } if (n >= 200 && !f.done) { f.done = true; fwBang(f, 0.95); } return lt > 8; }
+  if (k === 'whistle') { f.vx = (f.vx || 0) + (R() - 0.5) * 160 * dt; f.vz = (f.vz || 0) + (R() - 0.5) * 160 * dt; f.x += f.vx * dt; f.z += f.vz * dt; const h = Math.sin(Math.min(1, lt / 3) * Math.PI) * 7 + 0.1; f.mesh.position.set(f.x, f.y + h, f.z); f.mesh.rotation.set(lt * 20, 0, lt * 13); if (near) star(f.x, f.y + h, f.z, R() - 0.5, -1, R() - 0.5, { life: 0.6, size: 0.18, c: FW_COLORS.zilver, tail: 3, len: 0.08, type: 1 }); if (near && lt >= f.next) { f.next = lt + 0.11; AUDIO.tone(2300 + Math.sin(lt * 9) * 700, 0.14, 'sine', 0.05, 2900 + R() * 500); } if (lt > 3) { f.y += h; fwBang(f, 0.7); return true; } return false; }
+  if (k === 'bang') { if (!f.done) { f.done = true; f.mesh.visible = false; fwBang(f, it.power); } return lt > 2; }
+  return true;
 }
-function launchShell(f, color, tilt = 0.12) {
-  const a = Math.random() * TAU, tl = Math.random() * tilt;
-  f.shells.push({ x: f.x, y: f.y + 0.5, z: f.z, vx: Math.cos(a) * tl * 30, vy: 30 + Math.random() * 6, vz: Math.sin(a) * tl * 30, color, t: 0, life: 1.5 + Math.random() * 0.5 });
-  AUDIO.tone(500, 0.9, 'sine', 0.04, 1600);
+function fwBang(f, p) {
+  const R = Math.random; FX.burst('smoke', f.x, f.y + 0.3, f.z, 0, 1, 0, Math.round(6 * p));
+  for (let i = 0; i < 36 * p; i++) { const b = fwBall(i, Math.ceil(36 * p)), s = (6 + R() * 6) * p; star(f.x, f.y + 0.15, f.z, b[0] * s, Math.abs(b[1]) * s, b[2] * s, { life: 0.4 + R() * 0.3, size: 0.16, c: [3.3, 2.5, 1.2], drag: 3, grav: 8, tail: 3, len: 0.05 }); }
+  fwFlash(f.x, f.y + 1, f.z, FW_COLORS.wit, 0.5 * p); fwSound('boem', f.x, f.y, f.z, 0.9 * p); AUDIO.shot(f.x, f.y, f.z, false, 2);
+  if (Math.hypot(ME.x - f.x, ME.z - f.z) < 1.2 * p && !CARSIM) applyDamage(10 * p, null, 'crash');
 }
 function updateFireworks(dt) {
-  const now = gameNow();
-  // calendar events: new year!
-  const d = dayNumber();
-  if (FW.lastDay != null && d !== FW.lastDay && GAME.playing) {
-    if (dayOfYear() === 1) { const y = yearNumber() + 1; try { localStorage.setItem('lbt_year', String(y)); } catch (e) { } UI.banner('Gelukkig Nieuwjaar!', `Jaar ${y} is begonnen`, 'win', 5000); }
-    else if (dayOfYear() === YEAR_DAYS) UI.feed('Het is oudejaarsdag: vandaag mag je vuurwerk afsteken!', 'm');
-    else UI.feed(`Een nieuwe dag: dag ${dayOfYear()} van ${YEAR_DAYS}`, '');
-  }
+  const d = dayNumber(), D = realDate(), h = gameHour();
+  // real midnight on New Year's Eve
+  if (FW.lastDay != null && d !== FW.lastDay && GAME.playing && isNYD(D)) { UI.banner(`Gelukkig Nieuwjaar!`, `Welkom in ${D.getFullYear()} 🎆`, 'win', 9000); AUDIO.stinger('win'); }
   FW.lastDay = d;
-  // the city celebrates too: from 22:00 on day 12 until 01:30 on day 1, shells go up around you
-  const h = gameHour(), party = (dayOfYear() === YEAR_DAYS && h >= 21) || (dayOfYear() === 1 && h < 1.5);
-  if (party && GAME.playing) {
+  // the whole island celebrates: on New Year's Eve from 17:00 until 02:00 people set off fireworks around you (at the festival the big show does that)
+  const party = (isNYE(D) && h >= 17) || (isNYD(D) && h < 2);
+  if (party && GAME.playing && !(typeof nyNear === 'function' && nyNear())) {
     FW.ambientT -= dt;
-    const peak = (dayOfYear() === 1 && h < 0.5) ? 0.25 : 0.9;
-    if (FW.ambientT <= 0) { FW.ambientT = peak * (0.5 + Math.random()); const a = Math.random() * TAU, r = 60 + Math.random() * 140, cols = ['rood', 'groen', 'blauw', 'goud', 'paars', 'wit', 'regenboog']; const f = { x: ME.x + Math.cos(a) * r, y: CH + 2, z: ME.z + Math.sin(a) * r, shells: [] }; launchShell(f, pick(cols), 0.2); FW.active.push({ it: { kind: 'ambient' }, x: f.x, y: f.y, z: f.z, t: 0, fuse: 0, mesh: null, shots: 0, shells: f.shells }); }
+    if (FW.ambientT <= 0) { const peak = isNYD(D) && h < 0.5; FW.ambientT = (peak ? 0.35 : h >= 22 || h < 2 ? 1.6 : 4) * (0.5 + Math.random()); const a = Math.random() * TAU, r = 60 + Math.random() * 160, x = ME.x + Math.cos(a) * r, z = ME.z + Math.sin(a) * r; fwShell(x, Math.max(0, heightAt(x, z)) + 1, z, { kind: pick(FW_SHELLS), S: 1 + Math.random() * 0.6, h: 45 + Math.random() * 30, dx: Math.random() * 12 - 6, dz: Math.random() * 12 - 6 }); }
   }
-  if (FW.light && FW.light.intensity > 0) FW.light.intensity = Math.max(0, FW.light.intensity - dt * 9000);
+  fwRemote();
+  const now = starNow(); for (let i = FW.queue.length - 1; i >= 0; i--) if (FW.queue[i] && FW.queue[i][0] <= now) { const q = FW.queue.splice(i, 1)[0]; if (now - q[0] < 1.5) q[1](); }
+  if (FW.light && FW.light.intensity > 0) { FW.light.intensity *= Math.exp(-dt * 5); if (FW.light.intensity < 3) FW.light.intensity = 0; }
   for (let i = FW.active.length - 1; i >= 0; i--) {
-    const f = FW.active[i]; f.t += dt;
-    if (f.t < f.fuse) { if (Math.random() < dt * 30) FX.emit(f.x, f.y + 0.35, f.z, (Math.random() - 0.5) * 2, 1.5 + Math.random(), (Math.random() - 0.5) * 2, 0.25, 0.12, 3, 2.4, 1, 6, 1); continue; }
-    const k = f.it.kind, lt = f.t - f.fuse;
-    if (k === 'pot') { if (f.shots > 0 && lt >= f.next) { f.shots--; f.next = lt + 0.55 + Math.random() * 0.25; launchShell(f, f.it.color); } }
-    else if (k === 'fountain') {
-      if (lt < 8) { const n = Math.floor(dt * 160 + Math.random()); for (let j = 0; j < n; j++) { const c = fwCol(f.it.color), a = Math.random() * TAU, s = Math.random() * 1.6; FX.emit(f.x, f.y + 0.35, f.z, Math.cos(a) * s, 6 + Math.random() * 4, Math.sin(a) * s, 0.9 + Math.random() * 0.4, 0.22, c[0], c[1], c[2], 9, 0.8); } if (Math.random() < dt * 6) AUDIO.tone(2400 + Math.random() * 800, 0.05, 'sawtooth', 0.01); }
-    } else if (k === 'bang' && !f.done) {
-      f.done = true; const p = f.it.power;
-      FX.burst('spark', f.x, f.y + 0.2, f.z, 0, 1, 0, Math.round(20 * p)); FX.burst('smoke', f.x, f.y + 0.3, f.z, 0, 1, 0, Math.round(6 * p));
-      fwFlash(f.x, f.y + 1, f.z, FW_COLORS.wit, 0.25 * p); fwBoom(f.x, f.y, f.z, 1.2 * p); AUDIO.shot(f.x, f.y, f.z, false, 2);
-      if (Math.hypot(ME.x - f.x, ME.z - f.z) < 1.2 * p && !CARSIM) applyDamage(10 * p, null, 'crash');
-    }
-    // shells rising, then bursting
-    for (let j = f.shells.length - 1; j >= 0; j--) {
-      const s = f.shells[j]; s.t += dt; s.vy -= 9 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
-      if (Math.random() < 0.8) FX.emit(s.x, s.y, s.z, (Math.random() - 0.5), -1, (Math.random() - 0.5), 0.45, 0.25, 3, 2.2, 1, 2, 1);
-      if (s.t > s.life) { shellBurst(s.x, s.y, s.z, s.color); f.shells.splice(j, 1); }
-    }
-    const done = (k === 'pot' && f.shots <= 0 && !f.shells.length && lt > 1) || (k === 'fountain' && lt > 8.5) || (k === 'bang' && lt > 2) || (k === 'ambient' && !f.shells.length);
-    if (done) { if (f.mesh) { scene.remove(f.mesh); f.mesh.geometry.dispose(); } FW.active.splice(i, 1); }
+    const f = FW.active[i]; f.t += dt; let end = false;
+    if (f.t < f.fuse) { if (Math.random() < dt * 60) star(f.x, f.y + f.mesh.fuse + 0.04 * (1 - f.t / f.fuse), f.z, (Math.random() - 0.5) * 1.6, 0.8 + Math.random() * 1.4, (Math.random() - 0.5) * 1.6, { life: 0.25, size: 0.06, c: [3.2, 2.4, 1], drag: 2, grav: 5, tail: 2, len: 0.03 }); }
+    else end = fwTick(f, dt, f.t - f.fuse);
+    if (end) { scene.remove(f.mesh); f.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); }); FW.active.splice(i, 1); }
   }
+  flushStars();
   // HUD line
   const el = $('fwhud'), own = fwOwned();
   el.classList.toggle('hidden', !own.length || !!CARSIM);
@@ -11752,6 +12229,7 @@ function taxiDests() {
   { const p = VV.blocks.find(q => q.type === 'park' && q.i === 5); if (p) out.push({ n: 'Parque Verde (de vijver)', x: p.cx + 2, z: p.cz + 14 }); }
   for (const v of VILLAS) if (villaMine(v)) out.push({ n: `Mijn villa: ${v.name}`, x: v.front.x, z: v.front.z });
   { const fs = VILLAS.filter(v => !villaMine(v)).sort((a, b) => Math.hypot(a.cx - ME.x, a.cz - ME.z) - Math.hypot(b.cx - ME.x, b.cz - ME.z))[0]; if (fs) out.push({ n: `Villa te koop: ${fs.name} (${fmtCash(fs.price)})`, x: fs.sign.x + 2, z: fs.sign.z + 1 }); }
+  if (NYF_ON) out.unshift({ n: '🎆 Oud en nieuw-festival', x: NYF.x, z: NYF.z - 80 });
   if (XMAS_ON) out.push({ n: 'De megakerstboom', x: MEGA.x - 8, z: MEGA.z + 70 });
   return out;
 }
@@ -13046,6 +13524,7 @@ const WX_MSG = {
 const WX_PARAMS = ['over', 'rain', 'snow', 'fog', 'storm'];
 const WX = { kind: 'zon', shown: null, over: 0, rain: 0, snow: 0, fog: 0, storm: 0, rainVis: 0, snowVis: 0, wet: 0, grip: 1, flash: 0, boltT: 0, nextBolt: 8, t: 0, sig: '', sndG: null };
 function wxKindAt(block) {
+  { const d = new Date(block * WX_BLOCK), h = d.getHours(); if ((isNYE(d) && h >= 17) || (isNYD(d) && h < 2)) return 'zon'; } // a clear sky for the New Year fireworks
   const r = mulberry32(hashStr('lbt-weer:' + block))(); let total = 0;
   for (const k in WX_KINDS) total += WX_KINDS[k].w;
   let x = r * total; for (const k in WX_KINDS) { x -= WX_KINDS[k].w; if (x <= 0) return k; }
@@ -13053,7 +13532,7 @@ function wxKindAt(block) {
 }
 const wxNow = () => wxKindAt(Math.floor(gameNow() / WX_BLOCK));
 const wxNext = () => wxKindAt(Math.floor(gameNow() / WX_BLOCK) + 1);
-const wxIcon = () => WX.kind === 'zon' ? (isNight() ? '🌙' : '☀') : WX_KINDS[WX.kind].icon;
+const wxIcon = () => WX.kind === 'zon' ? (isDark() ? '🌙' : '☀') : WX_KINDS[WX.kind].icon;
 function wxIndoor() { return !!villaInsideOf(ME.x, ME.z) || !!bizInside() || HOTEL.inside || PUB.inside || homeInside(ME.x, ME.z) || schoolInside(ME.x, ME.z) || CAS.inside; }
 
 // ---------- rain: streaks that live in a box around the camera, moved entirely on the GPU ----------
@@ -13893,7 +14372,7 @@ function updateSocial(dt) {
   for (const r of REMOTE.values()) if (r.hum && r.pres) wearStyle(r.hum, cleanWear(r.pres.cl), num(r.pres.xw) & 3);
 }
 function socialPresence(p) {
-  if (EM.id) p.em = EM.id; if (STYLE.wear.some(Boolean)) p.cl = STYLE.wear; if (STYLE.pet) p.pt = [STYLE.pet, STYLE.pets[STYLE.pet] || ''];
+  fwPresence(p); if (EM.id) p.em = EM.id; if (STYLE.wear.some(Boolean)) p.cl = STYLE.wear; if (STYLE.pet) p.pt = [STYLE.pet, STYLE.pets[STYLE.pet] || ''];
   const o = DEAL.out; if (o) p.of = [o.to, o.id, o.kind, o.key, o.ex, o.price]; if (DEAL.ans) p.oa = DEAL.ans.msg; if (DEAL.conf.length) p.oc = DEAL.conf.map(c => c.msg);
   return p;
 }
@@ -13991,6 +14470,7 @@ const UI = {
     if (MOTO.pits2) out.push({ x: MOTO.pits2.x, z: MOTO.pits2.z, kind: 'tag', a: { t: 'Hp', c: '#1d6fd0' } });
     for (const p of BIZP.spots) out.push({ x: p.door.x, z: p.door.z, kind: 'tag', a: { t: 'Bz', c: BIZ.own[p.id] ? '#1d8f4a' : '#c9a227' } });
     for (const v of VILLAS) out.push(villaMine(v) ? { x: v.cx, z: v.cz, kind: 'myvilla' } : { x: v.cx, z: v.cz, kind: 'tag', a: { t: 'Vi', c: '#2a9d8f' } });
+    if (NYF_ON) out.push({ x: NYF.x, z: NYF.z, kind: 'tag', a: { t: 'NJ', c: '#ff3d81' } });
     if (XMAS_ON) out.push({ x: MEGA.x, z: MEGA.z, kind: 'tag', a: { t: 'XL', c: '#1d7a3a' } });
     if (PLACES.king) out.push({ x: PLACES.king.x, z: PLACES.king.z - 12, kind: 'king' });
     out.push({ x: MTB.camp.x, z: MTB.camp.z, kind: 'tag', a: { t: 'Mb', c: '#3f7a2c' } }, { x: DV.desk.x, z: DV.desk.z, kind: 'tag', a: { t: 'Du', c: '#0b8fa8' } });
@@ -14153,10 +14633,10 @@ const UI = {
     ['shop', null, 'Winkel overvallen'], ['shopx', null, 'Net overvallen'], ['hotel', null, 'Hotel (overvallen)'], ['search', null, 'Politie zoekt hier'],
     ['buy', { sell: 'super' }, 'Supermarkt'], ['buy', { sell: 'food' }, 'Eten'], ['buy', { sell: 'drink' }, 'Drinken'], ['buy', { sell: 'cafe' }, 'Café'],
     ['buy', { sell: 'pub' }, 'Kroeg'], ['buy', { sell: 'market' }, 'Markt'], ['buy', { sell: 'fireworks' }, 'Vuurwerk'], ['buy', { sell: 'clothes' }, 'Kleding'], ['buy', { sell: 'pets' }, 'Dierenwinkel'], ['tag', XMKT_TAG, XMKT_NAME],
-    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['light', null, 'Vuurtoren'], ['tag', { t: 'Vi', c: '#2a9d8f' }, 'Villa te koop / te huur'], ['myvilla', null, 'Jouw villa'], ...(XMAS_ON ? [['tag', { t: 'XL', c: '#1d7a3a' }, 'Megakerstboom']] : []), ['king', null, 'Standbeeld The King'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
+    ['tag', { t: 'Sk', c: '#8e44ad' }, 'Skatebaan'], ['light', null, 'Vuurtoren'], ['tag', { t: 'Vi', c: '#2a9d8f' }, 'Villa te koop / te huur'], ['myvilla', null, 'Jouw villa'], ...(NYF_ON ? [['tag', { t: 'NJ', c: '#ff3d81' }, 'Oud & nieuw']] : []), ...(XMAS_ON ? [['tag', { t: 'XL', c: '#1d7a3a' }, 'Megakerstboom']] : []), ['king', null, 'Standbeeld The King'], ['tag', { t: 'Sc', c: '#2f6fd0' }, 'School'], ['tag', { t: 'Ca', c: '#b8860b' }, 'Casino'], ['tag', { t: 'Wp', c: '#1d5fa8' }, 'Werkplein (baantjes)'], ['tag', { t: 'St', c: '#ff7a1f' }, 'Voetbalstadion'], ['tag', { t: 'Sl', c: '#3aa0d8' }, 'Skipistes (top)'], ['tag', { t: 'Dp', c: '#1b6f9a' }, 'Sneeuwdorp & gondel'], ['tag', { t: 'Hu', c: '#8a5a34' }, 'Berghut'], ['tag', { t: 'We', c: '#b5562e' }, 'Woestijndorp'], ['tag', { t: 'Mb', c: '#3f7a2c' }, 'Mountainbiken'], ['tag', { t: 'Du', c: '#0b8fa8' }, 'Duiken'], ['job', null, 'Doel van je baantje'], ['sguns', null, 'Wapenhandel'], ['sdealer', null, 'Autohandel'],
     ['sgarage', null, 'Garage'], ['gas', null, 'Tankstation'], ['sair', null, 'Vliegveld'], ['race', null, 'F1-race'], ['brace', null, 'Bootrace'],
   ],
-  MINI_LEGEND: ['Thuis', 'Opdracht', 'Jouw auto', 'Politieauto', 'Winkel overvallen', 'Supermarkt', 'Eten', 'Drinken', 'Garage', 'Tankstation', XMKT_NAME, 'Markt'],
+  MINI_LEGEND: ['Thuis', 'Opdracht', 'Jouw auto', 'Politieauto', 'Winkel overvallen', 'Supermarkt', 'Eten', 'Drinken', 'Garage', 'Tankstation', XMKT_NAME, 'Oud & nieuw', 'Markt'],
   legendRow(kind, a, label, px) {
     const d = document.createElement('div'); d.className = 'lg';
     const c = document.createElement('canvas'), r = window.devicePixelRatio || 1; c.width = c.height = Math.round(px * r); const g = c.getContext('2d');
@@ -14314,13 +14794,13 @@ async function boot() {
   const step = async (p, t) => { bar.style.width = p + '%'; txt.textContent = t; await nextFrame(); };
   await step(4, 'Terrein vormen…');
   for (let iz = 0; iz < NV; iz++) { for (let ix = 0; ix < NV; ix++) H[iz * NV + ix] = baseHeight(-HALF + ix * CELL, -HALF + iz * CELL); if (iz % 60 === 0) await step(4 + iz / NV * 22, 'Terrein vormen…'); }
-  await step(28, 'Wegen aanleggen…'); buildRoadNetwork(); carveRoads(); indexRoads(); planGasStations(); planSnow();
+  await step(28, 'Wegen aanleggen…'); buildRoadNetwork(); carveRoads(); indexRoads(); planGasStations(); planSnow(); planFestival();
   await step(36, 'Texturen schilderen…'); buildTextures();
   await step(46, 'Zee en lucht…'); buildEnvironment(); buildTerrain(); buildWater(); buildRoadMeshes();
-  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildBizPlaza(); buildEast(); buildVerde(); buildMegaTree(); buildKingStatue(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildCross(); buildForest(); buildDive(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
+  await step(56, 'Solara City bouwen…'); buildCity(); buildShops(); buildHome(); buildHotel(); buildPub(); buildMarket(); buildSchool(); buildSkatepark(); buildBikeSpots(); buildChristmas(); buildXmasMarket(); buildDetails(); buildStores(); buildAirport(); buildTrack(); buildPier(); buildLighthouse(); buildMafiaButton(); buildRadioTower(); buildVillas(); buildBizPlaza(); buildEast(); buildVerde(); buildMegaTree(); buildFestival(); buildKingStatue(); buildCasino(); buildJobYard(); buildStadium(); buildSledRun(); buildCross(); buildForest(); buildDive(); buildBeachProps(); buildBoats(); buildBoatCourse(); buildBlinkers();
   await step(70, 'Palmbomen planten…'); buildVegetation(); collectSpawns();
   for (const sp of ESC_SPAWNS) if (inCityRect(sp.x, sp.z, 80)) RESPAWNS.push(sp); if (RESPAWNS.length < 2) RESPAWNS.push(...ESC_SPAWNS);
-  await step(80, 'Inwoners en verkeer…'); buildPeds(); buildCars(); FX.init();
+  await step(80, 'Inwoners en verkeer…'); buildPeds(); buildCars(); FX.init(); initStars();
   await step(88, 'Kaart tekenen…'); UI.init();
   PLAYER = new Humanoid(outfitFor('x'), { gun: true }); scene.add(PLAYER.root); PLAYER.root.visible = false;
   // warm up police models so the first chase doesn't hitch
@@ -14335,7 +14815,7 @@ async function boot() {
   $('loading').classList.add('hidden');
   showTitle();
   requestAnimationFrame(frame);
-  window.__TH = { EM, EMOTES, startEmote, DEAL, STYLE, PETS, MYPET, TUNE_PARTS, tuneChanged, setTune, closeMenu, sendOffer, saveStyle, getPlayer: () => PLAYER, MOTO, crossE, motoTick, roadNearest, desertD, BIZ, BIZP, updateBiz, bizCollect, bizSigns, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, dayOfYear, fireworksAllowed, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
+  window.__TH = { EM, EMOTES, startEmote, DEAL, STYLE, PETS, MYPET, TUNE_PARTS, tuneChanged, setTune, closeMenu, sendOffer, saveStyle, getPlayer: () => PLAYER, MOTO, crossE, motoTick, roadNearest, desertD, BIZ, BIZP, updateBiz, bizCollect, bizSigns, MTB, WOOD, DIVE, DV, HULL, trailAt, mtbCrash, diveMap: () => DIVE, GANG, gangTeleport, BOOMS, boomFX, explode, openMenu, AB, TANK, JETGUN, GEAR, snowAt, ST, STAD, CAS, JOB, JOBS, YARD, PISTE, SNOWM, isSnow, takeJob, makeMatch, stTime, renderMenu, scene, renderer, camera, surfaceAt, MY_MV, ridePose, MAFIA, mafiaPrompt, startMafiaHunt, ARMY, HOUSES, TOWN, BASE, EASTROADS, WPN, SHELLS, setCam: (y, p) => { CAM.yaw = y; CAM.pitch = p; }, PHONE, ICE, openPhone, XMKT, XMAS, FW, OWN, isNYE, NYF, nyMs, nyShow, nyPhase, fwShell, fwBurst, FW_SHELLS, STARS, sunHour, realDate, gameHour, placeFirework, FW_ITEMS, SCHOOL, SKATE, QUEST, questEvent, newQuest, SEATS, DOORS, WALKERS, MARKET, hotelNav, PUB, hitGuest, hitMugger, castShot, HOTEL, MUG, hotelSpot, spawnMugger, NEED, DAY, HOME, gameHour, buyShopAt, homeSpot, GAS, TKS, RACE, TRACK, PLACES, PLATFORMS, FUEL, enterCar, exitCar, fuelSpot, groundAt, trackDist, updateRace, GAME, ME, NET, CARS, PEDS, REMOTE, INPUT, CAM, startSolo, startMulti, UI, ESC_SPAWNS, POL, WANT, SHOPS, ROB, addWanted, placeMe, OWN, STORES, MENU, openMenu, equip, spawnPersonal, getPCAR: () => PCAR, getCARSIM: () => CARSIM, AIRPORT, AP, AIRFX, airFlight, SKI, PISTES, SM, SKV, GHOST, DES, GAS, heightAt, placeName, inland, skiPrompt, ROADS, BLOCKS, naturalHeight, baseHeight, VV, verdeH, MEGA, taxiDests, VILLAS, VOWN, villaInsideOf, setDoor, DRUNK, BASE, camPos: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z }), WX, WX_KINDS, wxKindAt, skyUniforms };
 }
 function render() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
@@ -14381,10 +14861,6 @@ function beginPlay() {
   GAME.playing = true; CAM.mode = 'play';
   $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); AVED.close();
   ME.cash = loadCash(); ME.robs = 0; loadOwned(); loadNeeds(); refreshHome(); loadQuests();
-  DAY.off = NET.mode === 'solo' ? (() => { try { const v = parseFloat(localStorage.getItem('lbt_dayoff')); if (isFinite(v)) return v; } catch (e) { } return -(gameNow() % DAY_MS); })() : 0;
-  // a brand-new solo game starts on day 10, so New Year's Eve is not too far away
-  let hasDay = false; try { hasDay = !!localStorage.getItem('lbt_dayoff'); } catch (e) { }
-  if (NET.mode === 'solo' && !hasDay) { DAY.off += ((10 - dayOfYear() + YEAR_DAYS) % YEAR_DAYS) * DAY_MS; try { localStorage.setItem('lbt_dayoff', String(DAY.off)); } catch (e) { } }
   FW.lastDay = null; ME.mags = {}; ME.ammo = WPN[ME.wp].mag;
   scene.remove(PLAYER.root); PLAYER = new Humanoid(playerOutfit(GAME.name, cleanAvatar(SETTINGS.avatar)), { gun: true }); scene.add(PLAYER.root);
   PLAYER.setWeapon(ME.wp);
@@ -14513,7 +14989,7 @@ function gameUpdate(dt) {
   if (CARSIM) updateCar(dt); else if (ME.ride) updateRide(dt); else updateOnFoot(dt);
   updateTank(dt); updateJet(dt);
   if (CARSIM) fuelTick(dt);
-  updateSocial(dt); updatePhone(); updateBiz(); updateCross(); updateVillas(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateForest(dt); updateDive(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
+  updateSocial(dt); updatePhone(); updateBiz(); updateCross(); updateVillas(); updateGear(); updateSled(dt); updateBase(dt); updateAirport(dt); updateSki(dt); updateForest(dt); updateDive(dt); updateCasino(dt); updateStadium(dt); updateIceRace(dt); updateChristmas(dt); updateXmasMarket(dt); updateDetails(dt); questTick(); updateJobs(dt); fwInput(); updateFestival(dt); updateFireworks(dt); updateNeeds(dt); updateHotel(dt); updateMuggers(dt); updateMafia(dt); updateGang(dt); updateBooms(dt); updatePub(dt); updateMarket(dt); updateSchool(dt); updateWalkers(dt); updateDoors(dt);
   indoorLight(!!bizInside() || HOTEL.inside || PUB.inside || CAS.inside || homeInside(ME.x, ME.z), ME.x, ME.y, ME.z);
   updateRace(dt);
   updateWeapon(dt);
